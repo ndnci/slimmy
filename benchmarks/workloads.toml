@@ -34,8 +34,10 @@ touch = "crates/core/main.rs"
 run = "cargo build --offline --locked"
 
 [[workload.step]]
-name = "tests"
-run = "cargo test --offline --locked --workspace"
+# Library tests only: ripgrep 14.1.1's integration tests look for the `rg` binary where
+# older cargo versions put it, and fail with current ones on any filesystem.
+name = "unit tests"
+run = "cargo test --offline --locked --workspace --lib"
 
 [[workload.step]]
 name = "launch ×100"

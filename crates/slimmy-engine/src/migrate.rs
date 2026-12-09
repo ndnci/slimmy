@@ -55,7 +55,7 @@ pub struct AdoptOptions {
     pub assume_idle: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MigrationReport {
     pub path: PathBuf,
     pub files: u64,

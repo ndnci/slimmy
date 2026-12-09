@@ -7,6 +7,7 @@
 mod apply;
 mod fingerprint;
 mod layout;
+mod lock;
 pub mod managed;
 mod migrate;
 pub mod plan;
@@ -15,6 +16,7 @@ mod state;
 pub use apply::External;
 pub use fingerprint::{Fingerprint, fingerprint};
 pub use layout::Layout;
+pub use lock::JobLock;
 pub use managed::{Managed, Origin};
 pub use migrate::{AdoptOptions, MigrationReport, Recovered};
 pub use plan::PlanOptions;
@@ -90,6 +92,33 @@ impl Engine {
             uid: slimmy_platform::current_uid(),
             state: Mutex::new(state),
         })
+    }
+
+    /// Take the machine-wide job lock. Every operation that changes managed data must hold it.
+    pub fn job_lock(&self, what: &str) -> Result<JobLock> {
+        // Brief holders exist (the daemon checking its mounts): give them a moment before
+        // reporting that something else is running.
+        let deadline = Instant::now() + std::time::Duration::from_secs(3);
+        loop {
+            match JobLock::acquire(&self.layout.data_dir.join("jobs.lock"), what) {
+                Err(Error::Busy(_)) if Instant::now() < deadline => std::thread::sleep(std::time::Duration::from_millis(50)),
+                other => return other,
+            }
+        }
+    }
+
+    /// The job lock if it is free right now, without waiting.
+    pub fn try_job_lock(&self, what: &str) -> Option<JobLock> {
+        JobLock::acquire(&self.layout.data_dir.join("jobs.lock"), what).ok()
+    }
+
+    /// A small value kept across restarts (pause state, last cycle...).
+    pub fn setting(&self, key: &str) -> Option<String> {
+        self.state().get(key).ok().flatten()
+    }
+
+    pub fn set_setting(&self, key: &str, value: &str) -> Result<()> {
+        self.state().set(key, value)
     }
 
     pub fn volumes(&self) -> Vec<Volume> {
@@ -225,6 +254,11 @@ impl Engine {
                 ManagedStatus { origin: m.origin, location: m.location, state: state.to_string(), disk_bytes }
             })
             .collect()
+    }
+
+    /// The managed directories without measuring them: cheap enough to call often.
+    pub fn managed_brief(&self) -> Vec<Managed> {
+        managed::list(&self.layout, &self.volumes(), self.uid)
     }
 
     fn find_managed(&self, volumes: &[Volume], path: &Path) -> Result<Managed> {

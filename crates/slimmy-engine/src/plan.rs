@@ -11,7 +11,8 @@ use std::path::Path;
 /// Below this, moving a directory into a store is not worth the disruption.
 pub const MIN_WORTHWHILE_SAVINGS: u64 = 16 << 20;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct PlanOptions {
     /// Offer (never pre-select) the deletion of regenerable directories.
     pub include_cleanup: bool,

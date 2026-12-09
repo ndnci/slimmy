@@ -125,8 +125,10 @@ pub fn run_one(corpus: &Path, work: &Path, config: &StoreConfig) -> Result<Sampl
     // Read everything back through a store that has nothing cached.
     let mut store = Store::open(&store_dir, config.options()?)?;
     let mut files: Vec<(u64, u64)> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     store.walk(&mut |_, attr| {
-        if attr.kind == Kind::File && attr.size > 0 {
+        // A file with several names (hard links) is one file: read it once.
+        if attr.kind == Kind::File && attr.size > 0 && seen.insert(attr.ino) {
             files.push((attr.ino, attr.size));
         }
         Ok(())
@@ -294,6 +296,7 @@ mod tests {
         let text = "fn main() { println!(\"hello\"); }\n".repeat(4000);
         std::fs::write(corpus.join("a/one.rs"), &text).expect("write");
         std::fs::write(corpus.join("a/two.rs"), &text).expect("write");
+        std::fs::hard_link(corpus.join("a/one.rs"), corpus.join("a/one-again.rs")).expect("link");
         std::fs::write(corpus.join("noise.bin"), (0..200_000u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8).collect::<Vec<_>>())
             .expect("write");
         let config = StoreConfig { codec: "zstd".into(), level: 3, block_kib: 128 };

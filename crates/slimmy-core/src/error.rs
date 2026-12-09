@@ -133,21 +133,27 @@ impl From<&Error> for ErrorInfo {
 impl ErrorInfo {
     /// Rebuild a typed error on the receiving side of an IPC call.
     pub fn into_error(self) -> Error {
-        let m = self.message;
+        // The message was produced by `Display`, which starts with the variant's own words;
+        // they are taken off again so that a round trip does not repeat them.
+        let message = self.message;
+        let rebuild = |make: fn(String) -> Error| {
+            let prefix = make(String::new()).to_string();
+            make(message.strip_prefix(&prefix).unwrap_or(&message).to_string())
+        };
         match self.code.as_str() {
-            "config" => Error::Config(m),
-            "invalid" => Error::Invalid(m),
-            "unsupported" => Error::Unsupported(m),
-            "busy" => Error::Busy(m),
-            "permission-denied" => Error::PermissionDenied(m),
-            "not-found" => Error::NotFound(m),
-            "integrity" => Error::Integrity(m),
+            "config" => rebuild(Error::Config),
+            "invalid" => rebuild(Error::Invalid),
+            "unsupported" => rebuild(Error::Unsupported),
+            "busy" => rebuild(Error::Busy),
+            "permission-denied" => rebuild(Error::PermissionDenied),
+            "not-found" => rebuild(Error::NotFound),
+            "integrity" => rebuild(Error::Integrity),
             "cancelled" => Error::Cancelled,
-            "refused" => Error::Refused(m),
-            "docker" => Error::Docker(m),
-            "db" => Error::Db(m),
+            "refused" => rebuild(Error::Refused),
+            "docker" => rebuild(Error::Docker),
+            "db" => rebuild(Error::Db),
             "daemon-unavailable" => Error::DaemonUnavailable,
-            _ => Error::Protocol(m),
+            _ => Error::Protocol(message),
         }
     }
 }
