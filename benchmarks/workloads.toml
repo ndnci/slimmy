@@ -1,0 +1,403 @@
+# Benchmark workloads: real projects at pinned versions.
+#
+# Each workload names the directory Slimmy would manage (`managed`). The runner places that
+# directory on every backend in turn and runs the same steps, in order, several times.
+# A workload whose `requires` programs are missing is reported as skipped, never estimated.
+#
+# Steps:
+#   clean = true   empty the managed directory first (a cold build)
+#   touch = "f"    bump the modification time of a source file first (an incremental build)
+
+[[workload]]
+name = "rust-ripgrep"
+title = "Rust CLI — ripgrep 14.1.1"
+ecosystem = "rust"
+requires = ["git", "cargo"]
+git = "https://github.com/BurntSushi/ripgrep"
+rev = "14.1.1"
+managed = "target"
+corpus = "Rust (target/ of ripgrep)"
+prepare = ["cargo fetch --locked"]
+
+[[workload.step]]
+name = "cold build"
+clean = true
+run = "cargo build --offline --locked"
+
+[[workload.step]]
+name = "no-op build"
+run = "cargo build --offline --locked"
+
+[[workload.step]]
+name = "incremental build"
+touch = "crates/core/main.rs"
+run = "cargo build --offline --locked"
+
+[[workload.step]]
+name = "tests"
+run = "cargo test --offline --locked --workspace"
+
+[[workload.step]]
+name = "launch ×100"
+run = "i=0; while [ $i -lt 100 ]; do target/debug/rg --version >/dev/null || exit 1; i=$((i+1)); done"
+
+[[workload]]
+name = "rust-worktrees"
+title = "Rust — two Git worktrees of ripgrep built at the same time"
+ecosystem = "rust"
+requires = ["git", "cargo"]
+git = "https://github.com/BurntSushi/ripgrep"
+rev = "14.1.1"
+managed = "targets"
+corpus = "Rust (two worktrees' target/)"
+prepare = [
+    "cargo fetch --locked",
+    "test -d ../rust-worktrees-second || git worktree add --quiet --detach ../rust-worktrees-second HEAD",
+]
+
+[[workload.step]]
+name = "cold build ×2 in parallel"
+clean = true
+run = """
+cargo build --offline --locked --target-dir targets/first & first=$!
+(cd ../rust-worktrees-second && cargo build --offline --locked --target-dir ../rust-worktrees/targets/second) & second=$!
+wait $first && wait $second
+"""
+
+[[workload.step]]
+name = "no-op build ×2 in parallel"
+run = """
+cargo build --offline --locked --target-dir targets/first & first=$!
+(cd ../rust-worktrees-second && cargo build --offline --locked --target-dir ../rust-worktrees/targets/second) & second=$!
+wait $first && wait $second
+"""
+
+[[workload]]
+name = "js-react-next"
+title = "JavaScript — React 19, Next.js, Vite, TypeScript (npm)"
+ecosystem = "javascript"
+requires = ["node", "npm"]
+managed = "node_modules"
+corpus = "JavaScript (node_modules)"
+prepare = [
+    "npm install --package-lock-only --no-audit --no-fund --loglevel=error",
+    "npm ci --no-audit --no-fund --loglevel=error",
+    "rm -rf node_modules",
+]
+
+[workload.files]
+"package.json" = """
+{
+  "name": "slimmy-bench-web",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "dependencies": {
+    "next": "15.5.4",
+    "react": "19.1.1",
+    "react-dom": "19.1.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.1.13",
+    "@types/react-dom": "19.1.9",
+    "@vitejs/plugin-react": "5.0.3",
+    "typescript": "5.9.2",
+    "vite": "7.1.7"
+  }
+}
+"""
+"tsconfig.json" = """
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": false,
+    "types": ["vite/client"]
+  },
+  "include": ["src"]
+}
+"""
+"vite.config.ts" = """
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+
+export default defineConfig({ plugins: [react()], build: { outDir: 'dist' } })
+"""
+"index.html" = """
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8" /><title>bench</title></head>
+  <body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>
+</html>
+"""
+"src/main.tsx" = """
+import { StrictMode, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+
+function Counter() {
+  const [count, setCount] = useState(0)
+  return <button onClick={() => setCount(count + 1)}>clicked {count} times</button>
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <Counter />
+  </StrictMode>,
+)
+"""
+
+[[workload.step]]
+name = "npm ci"
+clean = true
+run = "npm ci --no-audit --no-fund --loglevel=error"
+
+[[workload.step]]
+name = "tsc type check"
+run = "node_modules/.bin/tsc --noEmit -p ."
+
+[[workload.step]]
+name = "vite build"
+run = "node_modules/.bin/vite build --logLevel error"
+
+[[workload]]
+name = "js-pnpm-monorepo"
+title = "JavaScript — pnpm monorepo (3 packages)"
+ecosystem = "javascript"
+requires = ["node", "pnpm"]
+managed = "node_modules"
+prepare = [
+    "pnpm install --lockfile-only --silent",
+    "pnpm install --frozen-lockfile --silent",
+    "rm -rf node_modules packages/*/node_modules",
+]
+
+[workload.files]
+"pnpm-workspace.yaml" = """
+packages:
+  - "packages/*"
+"""
+"package.json" = """
+{ "name": "slimmy-bench-monorepo", "private": true, "version": "1.0.0", "devDependencies": { "typescript": "5.9.2" } }
+"""
+"packages/ui/package.json" = """
+{ "name": "@bench/ui", "version": "1.0.0", "main": "index.js", "dependencies": { "react": "19.1.1", "react-dom": "19.1.1" } }
+"""
+"packages/ui/index.js" = "module.exports = { name: 'ui', react: require('react').version }\n"
+"packages/api/package.json" = """
+{ "name": "@bench/api", "version": "1.0.0", "main": "index.js", "dependencies": { "fastify": "5.6.1", "zod": "4.1.11" } }
+"""
+"packages/api/index.js" = "module.exports = { name: 'api', fastify: typeof require('fastify'), zod: typeof require('zod') }\n"
+"packages/web/package.json" = """
+{ "name": "@bench/web", "version": "1.0.0", "main": "index.js", "dependencies": { "@bench/ui": "workspace:*", "@bench/api": "workspace:*", "vite": "7.1.7" } }
+"""
+"packages/web/index.js" = "console.log(JSON.stringify([require('@bench/ui'), require('@bench/api')]))\n"
+
+[[workload.step]]
+name = "pnpm install"
+clean = true
+run = "rm -rf packages/*/node_modules && pnpm install --frozen-lockfile --offline --silent"
+
+[[workload.step]]
+name = "resolve and run"
+run = "node packages/web/index.js >/dev/null"
+
+[[workload]]
+name = "python-numpy-pandas"
+title = "Python — virtualenv with NumPy and pandas"
+ecosystem = "python"
+requires = ["python3"]
+managed = ".venv"
+corpus = "Python (.venv with NumPy and pandas)"
+prepare = [
+    "python3 -m venv .tools",
+    ".tools/bin/pip download --quiet --dest wheels --only-binary=:all: -r requirements.txt",
+]
+
+[workload.files]
+"requirements.txt" = "numpy==2.3.5\npandas==2.3.3\n"
+"compute.py" = """
+import numpy as np
+import pandas as pd
+
+rng = np.random.default_rng(42)
+frame = pd.DataFrame({"key": rng.integers(0, 1000, 500_000), "value": rng.normal(size=500_000)})
+summary = frame.groupby("key")["value"].agg(["mean", "std", "count"])
+assert len(summary) == 1000
+print(round(float(summary["mean"].abs().max()), 6))
+"""
+
+[[workload.step]]
+name = "create venv and install"
+clean = true
+run = "python3 -m venv .venv && .venv/bin/pip install --quiet --no-input --no-index --find-links wheels -r requirements.txt"
+
+[[workload.step]]
+name = "import ×10"
+run = "i=0; while [ $i -lt 10 ]; do .venv/bin/python -c 'import numpy, pandas' || exit 1; i=$((i+1)); done"
+
+[[workload.step]]
+name = "compute"
+run = ".venv/bin/python compute.py >/dev/null"
+
+[[workload]]
+name = "cpp-zstd"
+title = "C — Zstandard 1.5.7 library (make, gcc)"
+ecosystem = "cpp"
+requires = ["git", "make", "gcc"]
+git = "https://github.com/facebook/zstd"
+rev = "v1.5.7"
+managed = "build-out"
+corpus = "C/C++ (zstd sources and objects)"
+corpus_dir = "."
+
+[[workload.step]]
+name = "cold build"
+clean = true
+run = "make -s -C lib -j\"$(nproc)\" libzstd.a BUILD_DIR=\"$PWD/build-out\""
+
+[[workload.step]]
+name = "no-op build"
+run = "make -s -C lib -j\"$(nproc)\" libzstd.a BUILD_DIR=\"$PWD/build-out\""
+
+[[workload.step]]
+name = "incremental build"
+touch = "lib/compress/zstd_compress.c"
+run = "make -s -C lib -j\"$(nproc)\" libzstd.a BUILD_DIR=\"$PWD/build-out\""
+
+[[workload]]
+name = "php-symfony"
+title = "PHP — Symfony 7.3 components (Composer)"
+ecosystem = "php"
+requires = ["php", "composer"]
+managed = "vendor"
+corpus = "PHP (vendor/ of a Symfony application)"
+prepare = [
+    "composer update --no-install --no-interaction --no-progress --quiet",
+    "composer install --no-interaction --no-progress --quiet --prefer-dist",
+    "rm -rf vendor",
+]
+
+[workload.files]
+"composer.json" = """
+{
+  "name": "slimmy/bench-symfony",
+  "type": "project",
+  "require": {
+    "php": ">=8.2",
+    "symfony/console": "7.3.*",
+    "symfony/framework-bundle": "7.3.*",
+    "symfony/http-client": "7.3.*",
+    "symfony/serializer": "7.3.*",
+    "symfony/validator": "7.3.*",
+    "symfony/yaml": "7.3.*",
+    "twig/twig": "^3.21"
+  },
+  "config": { "sort-packages": true, "allow-plugins": false }
+}
+"""
+"check.php" = """
+<?php
+require __DIR__ . '/vendor/autoload.php';
+$app = new Symfony\\Component\\Console\\Application('bench');
+$yaml = Symfony\\Component\\Yaml\\Yaml::dump(['ok' => true]);
+$twig = new Twig\\Environment(new Twig\\Loader\\ArrayLoader(['t' => '{{ 1 + 1 }}']));
+exit($twig->render('t') === '2' && $yaml === "ok: true\\n" ? 0 : 1);
+"""
+
+[[workload.step]]
+name = "composer install"
+clean = true
+run = "composer install --no-interaction --no-progress --quiet --prefer-dist"
+
+[[workload.step]]
+name = "optimized autoload dump"
+run = "composer dump-autoload --optimize --quiet"
+
+[[workload.step]]
+name = "autoload and run ×20"
+run = "i=0; while [ $i -lt 20 ]; do php check.php || exit 1; i=$((i+1)); done"
+
+[[workload]]
+name = "go-hugo"
+title = "Go — Hugo 0.151.0 (module and build caches)"
+ecosystem = "go"
+requires = ["git", "go"]
+git = "https://github.com/gohugoio/hugo"
+rev = "v0.151.0"
+managed = "gocache"
+env = { GOFLAGS = "-mod=mod" }
+prepare = ["go mod download"]
+
+[[workload.step]]
+name = "cold build"
+clean = true
+run = "GOCACHE=\"$PWD/gocache\" go build -o gocache/hugo ."
+
+[[workload.step]]
+name = "no-op build"
+run = "GOCACHE=\"$PWD/gocache\" go build -o gocache/hugo ."
+
+[[workload]]
+name = "jvm-gradle"
+title = "Java — Gradle build of a library project"
+ecosystem = "jvm"
+requires = ["java", "gradle"]
+managed = "build"
+
+[workload.files]
+"settings.gradle" = "rootProject.name = 'slimmy-bench'\n"
+"build.gradle" = """
+plugins { id 'java-library' }
+repositories { mavenCentral() }
+dependencies {
+    implementation 'com.google.guava:guava:33.5.0-jre'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.13.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+test { useJUnitPlatform() }
+"""
+"src/main/java/bench/Words.java" = """
+package bench;
+
+import com.google.common.base.Splitter;
+import java.util.List;
+
+public final class Words {
+    private Words() {}
+
+    public static List<String> split(String text) {
+        return Splitter.on(' ').omitEmptyStrings().splitToList(text);
+    }
+}
+"""
+"src/test/java/bench/WordsTest.java" = """
+package bench;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import org.junit.jupiter.api.Test;
+
+class WordsTest {
+    @Test
+    void splits() {
+        assertEquals(3, Words.split("a b  c").size());
+    }
+}
+"""
+
+[[workload.step]]
+name = "cold build"
+clean = true
+run = "gradle --quiet --no-daemon build -x test"
+
+[[workload.step]]
+name = "no-op build"
+run = "gradle --quiet --no-daemon build -x test"
+
+[[workload.step]]
+name = "tests"
+run = "gradle --quiet --no-daemon test"

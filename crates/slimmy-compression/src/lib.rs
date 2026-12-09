@@ -139,6 +139,11 @@ pub fn hash(data: &[u8]) -> [u8; 32] {
     *blake3::hash(data).as_bytes()
 }
 
+/// Version of the Zstandard library compiled into this build.
+pub fn zstd_version() -> String {
+    zstd::zstd_safe::version_string().to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
