@@ -1,14 +1,13 @@
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
-}
+//! Duplicate detection and safe merging.
+//!
+//! Finding: size, then a partial hash, then a full BLAKE3 over the survivors. Merging: the
+//! kernel compares the bytes again and shares the extents in one atomic step, so the two files
+//! stay independent (copy-on-write) and keep their own permissions, ownership, timestamps and
+//! extended attributes. Hard links are never created: writing through one name of a hard link
+//! would silently change a file that belongs to another project.
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+mod find;
+mod merge;
 
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
-    }
-}
+pub use find::{Candidate, FindOptions, FindReport, Group, find};
+pub use merge::{MergeOutcome, Skip, SkipReason, merge, storage_classes};

@@ -6,6 +6,7 @@
 //! report the rest as unavailable instead of guessing.
 
 pub mod activity;
+pub mod extents;
 pub mod fsmeta;
 pub mod notify;
 pub mod resources;
