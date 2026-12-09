@@ -1,14 +1,23 @@
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
-}
+//! Storage backends for Slimmy.
+//!
+//! * [`format`], [`segment`], [`log`] and [`tree`] define and read the store format. They have
+//!   no database dependency and are all the rescue tool needs.
+//! * `store` (feature `index`) is the full read-write store with its SQLite index.
+//! * `backend` (feature `index`) describes what each backend can do on a given volume.
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+pub mod format;
+pub mod log;
+pub mod segment;
+pub mod tree;
 
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
-    }
-}
+#[cfg(feature = "index")]
+pub mod backend;
+#[cfg(feature = "index")]
+pub mod native;
+#[cfg(feature = "index")]
+pub mod store;
+#[cfg(feature = "index")]
+pub mod transfer;
+
+#[cfg(feature = "index")]
+pub use store::{Attr, FsError, FsResult, Store, StoreOptions};
