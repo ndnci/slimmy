@@ -187,13 +187,13 @@ pub fn import_tree(store: &mut Store, src: &Path, progress: Progress<'_>) -> Res
                     store.mknod(parent, name, Kind::Symlink, mode, uid, gid, 0, Some(target.as_os_str().as_bytes())).map_err(Error::from)?.ino
                 }
                 Kind::File => {
-                    if md.nlink() > 1 {
-                        if let Some(existing) = links.get(&(md.dev(), md.ino())) {
-                            store.link(*existing, parent, name).map_err(Error::from)?;
-                            report.hardlinks += 1;
-                            progress(report.bytes, &path)?;
-                            continue;
-                        }
+                    if md.nlink() > 1
+                        && let Some(existing) = links.get(&(md.dev(), md.ino()))
+                    {
+                        store.link(*existing, parent, name).map_err(Error::from)?;
+                        report.hardlinks += 1;
+                        progress(report.bytes, &path)?;
+                        continue;
                     }
                     let ino = store.mknod(parent, name, Kind::File, mode, uid, gid, 0, None).map_err(Error::from)?.ino;
                     let mut file = std::fs::File::open(&path).at(&path)?;
@@ -253,10 +253,10 @@ fn join(base: &Path, components: &[Vec<u8>]) -> PathBuf {
 }
 
 fn apply_owner(path: &Path, uid: u32, gid: u32, report: &mut TransferReport) {
-    if let Err(e) = std::os::unix::fs::lchown(path, Some(uid), Some(gid)) {
-        if report.warnings.len() < 50 {
-            report.warnings.push(format!("ownership of {}: {e}", path.display()));
-        }
+    if let Err(e) = std::os::unix::fs::lchown(path, Some(uid), Some(gid))
+        && report.warnings.len() < 50
+    {
+        report.warnings.push(format!("ownership of {}: {e}", path.display()));
     }
 }
 

@@ -1,4 +1,5 @@
 #![cfg(unix)]
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 //! Importing a real directory tree into a store and exporting it back, byte for byte.
 
 use slimmy_storage::format::ROOT_INO;

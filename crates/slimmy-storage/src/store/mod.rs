@@ -364,12 +364,12 @@ impl Store {
 
     pub fn getattr(&self, ino: u64) -> FsResult<Attr> {
         let mut attr = index::attr(&self.db, ino)?.ok_or(FsError::NotFound)?;
-        if let Some(state) = self.files.get(&ino) {
-            if state.changed || !state.dirty.is_empty() {
-                attr.size = state.size;
-                attr.mtime = state.mtime;
-                attr.ctime = attr.ctime.max(state.mtime);
-            }
+        if let Some(state) = self.files.get(&ino)
+            && (state.changed || !state.dirty.is_empty())
+        {
+            attr.size = state.size;
+            attr.mtime = state.mtime;
+            attr.ctime = attr.ctime.max(state.mtime);
         }
         Ok(attr)
     }
@@ -548,7 +548,16 @@ impl Store {
             if let (Some(mtime), Some(state)) = (set.mtime, self.files.get_mut(&ino)) {
                 state.mtime = mtime;
             }
-            self.record(Op::Sa { ino, mode: set.mode.map(|m| m & 0o7777), uid: set.uid, gid: set.gid, size: None, at: set.atime, mt: set.mtime, ct: Some(t) })?;
+            self.record(Op::Sa {
+                ino,
+                mode: set.mode.map(|m| m & 0o7777),
+                uid: set.uid,
+                gid: set.gid,
+                size: None,
+                at: set.atime,
+                mt: set.mtime,
+                ct: Some(t),
+            })?;
         }
         self.maybe_commit()?;
         self.getattr(ino)
@@ -633,7 +642,8 @@ impl Store {
         if let Some(data) = self.cache.get(hash) {
             return Ok(data);
         }
-        let (seg, off) = index::chunk_location(&self.db, hash)?.ok_or_else(|| Error::Integrity(format!("block {} is missing from the index", hex(&hash[..8]))))?;
+        let (seg, off) =
+            index::chunk_location(&self.db, hash)?.ok_or_else(|| Error::Integrity(format!("block {} is missing from the index", hex(&hash[..8]))))?;
         let (active, flushed) = self.seg.flushed();
         if seg == active && off >= flushed {
             self.seg.flush()?;

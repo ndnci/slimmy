@@ -1,0 +1,197 @@
+//! Inspecting, starting and stopping Slimmy mounts from the outside (daemon, CLI, tests).
+
+use slimmy_core::{Error, Result};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+/// State of a path that is expected to be a Slimmy mount point.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum MountState {
+    /// A Slimmy filesystem is mounted and answering.
+    Mounted,
+    /// Nothing is mounted there.
+    NotMounted,
+    /// The mount is registered but its process died ("transport endpoint is not connected").
+    Stale,
+}
+
+/// Look the path up in the mount table, then make sure the filesystem actually answers.
+pub fn state(mount_point: &Path) -> MountState {
+    let mounted = slimmy_platform::volumes::all_mount_points()
+        .iter()
+        .any(|(path, fs_type)| path == mount_point && fs_type == slimmy_platform::volumes::SLIMMY_FUSE_TYPE);
+    if !mounted {
+        return MountState::NotMounted;
+    }
+    if answers(mount_point) { MountState::Mounted } else { MountState::Stale }
+}
+
+/// Ask the filesystem something the kernel never answers from its caches: `statfs` always
+/// reaches the serving process, where `stat` may be served from cached attributes for a while
+/// after that process died.
+fn answers(mount_point: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let Ok(path) = std::ffi::CString::new(mount_point.as_os_str().as_bytes()) else { return false };
+        let mut out = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+        // SAFETY: `path` is a valid NUL-terminated string and `out` is a writable statvfs buffer.
+        unsafe { libc::statvfs(path.as_ptr(), out.as_mut_ptr()) == 0 }
+    }
+    #[cfg(not(unix))]
+    {
+        std::fs::metadata(mount_point).is_ok()
+    }
+}
+
+/// Path of the `slimmy-fs` helper: next to the current executable, else in `PATH`.
+pub fn helper_path() -> Option<PathBuf> {
+    if let Some(explicit) = std::env::var_os("SLIMMY_FS_BIN") {
+        return Some(PathBuf::from(explicit));
+    }
+    let sibling = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|dir| dir.join("slimmy-fs")));
+    match sibling {
+        Some(path) if path.is_file() => Some(path),
+        _ => slimmy_platform::which("slimmy-fs"),
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct MountRequest {
+    pub store: PathBuf,
+    pub mount_point: PathBuf,
+    pub codec: Option<String>,
+    pub level: Option<i32>,
+    pub cache_mib: Option<u32>,
+    pub log_file: Option<PathBuf>,
+    /// Explicit helper executable; found next to the current one or in `PATH` when unset.
+    pub helper: Option<PathBuf>,
+    /// Extra arguments for the helper (used by tests and benchmarks).
+    pub extra_args: Vec<String>,
+}
+
+/// Start a detached `slimmy-fs` process and wait until the mount answers. The process is its
+/// own session leader: it outlives the caller, which is what keeps files reachable when the
+/// daemon or the desktop app stops.
+pub fn start(request: &MountRequest) -> Result<u32> {
+    if state(&request.mount_point) == MountState::Mounted {
+        return Err(Error::Busy(format!("{} is already mounted", request.mount_point.display())));
+    }
+    let helper = request.helper.clone().or_else(helper_path).ok_or_else(|| Error::NotFound("the slimmy-fs helper".into()))?;
+    let mut command = Command::new(helper);
+    command.arg("mount").arg(&request.store).arg(&request.mount_point).args(&request.extra_args);
+    if let Some(codec) = &request.codec {
+        command.args(["--codec", codec]);
+    }
+    if let Some(level) = request.level {
+        command.args(["--level", &level.to_string()]);
+    }
+    if let Some(cache) = request.cache_mib {
+        command.args(["--cache-mib", &cache.to_string()]);
+    }
+    let stderr = match &request.log_file {
+        Some(path) => std::fs::OpenOptions::new().create(true).append(true).open(path).map(Stdio::from).unwrap_or_else(|_| Stdio::null()),
+        None => Stdio::null(),
+    };
+    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(stderr);
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        // SAFETY: setsid is async-signal-safe and is the only call made between fork and exec.
+        unsafe {
+            command.pre_exec(|| {
+                libc::setsid();
+                Ok(())
+            });
+        }
+    }
+    let mut child = command.spawn().map_err(|e| Error::io("starting slimmy-fs", e))?;
+    let pid = child.id();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        if state(&request.mount_point) == MountState::Mounted {
+            // Reap nothing: the child keeps running. Dropping the handle does not kill it.
+            return Ok(pid);
+        }
+        if let Ok(Some(status)) = child.try_wait() {
+            return Err(Error::Unsupported(format!("slimmy-fs exited before the mount was ready ({status})")));
+        }
+        if Instant::now() > deadline {
+            let _ = child.kill();
+            return Err(Error::Busy(format!("mounting {} timed out", request.mount_point.display())));
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn fusermount() -> Option<PathBuf> {
+    slimmy_platform::which("fusermount3").or_else(|| slimmy_platform::which("fusermount"))
+}
+
+/// Unmount cleanly. Fails with `Busy` while files are open inside; nothing is forced.
+pub fn stop(mount_point: &Path) -> Result<()> {
+    match state(mount_point) {
+        MountState::NotMounted => return Ok(()),
+        MountState::Stale => return detach_stale(mount_point),
+        MountState::Mounted => {}
+    }
+    let tool = fusermount().ok_or_else(|| Error::NotFound("fusermount3".into()))?;
+    // The kernel releases a closed file asynchronously (later still when it was memory-mapped
+    // or has pages under writeback), so "busy" right after the last close is often transient.
+    let patience = Instant::now() + Duration::from_secs(5);
+    loop {
+        let output = Command::new(&tool).arg("-u").arg(mount_point).stdin(Stdio::null()).output().map_err(|e| Error::io("fusermount3", e))?;
+        if output.status.success() {
+            break;
+        }
+        let message = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        if !message.contains("busy") {
+            return Err(Error::Unsupported(message));
+        }
+        if Instant::now() > patience {
+            return Err(Error::Busy(format!("{} is in use", mount_point.display())));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    // The helper syncs and closes the store after the kernel lets go; wait for it to finish.
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while state(mount_point) != MountState::NotMounted && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    Ok(())
+}
+
+/// Remove the leftover of a mount whose process died, so it can be mounted again.
+pub fn detach_stale(mount_point: &Path) -> Result<()> {
+    let tool = fusermount().ok_or_else(|| Error::NotFound("fusermount3".into()))?;
+    let status = Command::new(tool).arg("-u").arg("-z").arg(mount_point).stdin(Stdio::null()).stderr(Stdio::null()).status();
+    match status {
+        Ok(s) if s.success() => Ok(()),
+        _ => Err(Error::Busy(format!("could not detach the stale mount at {}", mount_point.display()))),
+    }
+}
+
+/// Wait until no process holds the store's lock any more (the helper has fully exited).
+pub fn wait_store_released(store: &Path, timeout: Duration) -> bool {
+    let deadline = Instant::now() + timeout;
+    loop {
+        #[cfg(unix)]
+        {
+            use std::os::fd::AsRawFd;
+            if let Ok(file) = std::fs::OpenOptions::new().write(true).open(store.join("LOCK")) {
+                // SAFETY: `file` is an open descriptor; the lock is released when it is dropped.
+                if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+                    return true;
+                }
+            } else {
+                return true;
+            }
+        }
+        if Instant::now() > deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}

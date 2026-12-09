@@ -110,6 +110,9 @@ fn dump(db: &Connection, emit: &mut dyn FnMut(&Op) -> Result<()>) -> Result<()> 
     Ok(())
 }
 
+/// Callback of [`Store::walk`]: the entry's path as components, and its attributes.
+pub type Visitor<'a> = dyn FnMut(&[Vec<u8>], &Attr) -> Result<()> + 'a;
+
 impl Store {
     pub fn stats(&mut self) -> Result<Stats> {
         self.seg.flush()?;
@@ -143,7 +146,7 @@ impl Store {
     }
 
     /// Visit every entry of the tree, parents before children. The path is given as components.
-    pub fn walk(&self, visit: &mut dyn FnMut(&[Vec<u8>], &Attr) -> Result<()>) -> Result<()> {
+    pub fn walk(&self, visit: &mut Visitor<'_>) -> Result<()> {
         let mut stack: Vec<(Vec<Vec<u8>>, u64)> = vec![(Vec::new(), ROOT_INO)];
         while let Some((path, ino)) = stack.pop() {
             let attr = self.getattr(ino).map_err(Error::from)?;
@@ -209,7 +212,10 @@ impl Store {
         }
         let checks = [
             ("file blocks pointing to unknown data", "SELECT COUNT(*) FROM extents e LEFT JOIN chunks c ON c.hash = e.hash WHERE c.hash IS NULL"),
-            ("blocks with a wrong reference count", "SELECT COUNT(*) FROM chunks c WHERE refs != (SELECT COUNT(*) FROM extents e WHERE e.hash = c.hash)"),
+            (
+                "blocks with a wrong reference count",
+                "SELECT COUNT(*) FROM chunks c WHERE refs != (SELECT COUNT(*) FROM extents e WHERE e.hash = c.hash)",
+            ),
             ("names pointing to unknown inodes", "SELECT COUNT(*) FROM dirents d LEFT JOIN inodes i ON i.ino = d.ino WHERE i.ino IS NULL"),
             (
                 "files with a wrong link count",
@@ -261,7 +267,9 @@ impl Store {
                 // Never propagate a damaged block as if it were good.
                 header.open(&payload)?;
                 let (seg, new_off) = self.seg.append(&header, &payload)?;
-                self.db.execute("UPDATE chunks SET seg = ?1, off = ?2 WHERE hash = ?3", rusqlite::params![seg as i64, new_off as i64, hash]).map_err(db_err)?;
+                self.db
+                    .execute("UPDATE chunks SET seg = ?1, off = ?2 WHERE hash = ?3", rusqlite::params![seg as i64, new_off as i64, hash])
+                    .map_err(db_err)?;
                 report.blocks_moved += 1;
             }
             self.db.execute("DELETE FROM chunks WHERE seg = ?1 AND refs <= 0", [id as i64]).map_err(db_err)?;

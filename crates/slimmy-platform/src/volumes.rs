@@ -145,12 +145,13 @@ mod imp {
         let mut out = Vec::with_capacity(bytes.len());
         let mut i = 0;
         while i < bytes.len() {
-            if bytes[i] == b'\\' && i + 3 < bytes.len() {
-                if let Ok(code) = u8::from_str_radix(&field[i + 1..i + 4], 8) {
-                    out.push(code);
-                    i += 4;
-                    continue;
-                }
+            if bytes[i] == b'\\'
+                && i + 3 < bytes.len()
+                && let Ok(code) = u8::from_str_radix(&field[i + 1..i + 4], 8)
+            {
+                out.push(code);
+                i += 4;
+                continue;
             }
             out.push(bytes[i]);
             i += 1;

@@ -86,10 +86,10 @@ pub fn numbered(dir: &Path, extension: &str) -> Result<Vec<u64>> {
     for entry in entries {
         let name = entry.at(dir)?.file_name();
         let Some(name) = name.to_str() else { continue };
-        if let Some(stem) = name.strip_suffix(extension).and_then(|s| s.strip_suffix('.')) {
-            if let Ok(id) = stem.parse::<u64>() {
-                ids.push(id);
-            }
+        if let Some(stem) = name.strip_suffix(extension).and_then(|s| s.strip_suffix('.'))
+            && let Ok(id) = stem.parse::<u64>()
+        {
+            ids.push(id);
         }
     }
     ids.sort_unstable();
@@ -214,7 +214,7 @@ pub fn hex(bytes: &[u8]) -> String {
 }
 
 pub fn unhex(text: &str) -> Option<Vec<u8>> {
-    if text.len() % 2 != 0 {
+    if !text.len().is_multiple_of(2) {
         return None;
     }
     let digit = |c: u8| (c as char).to_digit(16).map(|d| d as u8);
@@ -391,8 +391,17 @@ mod tests {
 
     #[test]
     fn log_lines_round_trip_including_non_utf8_names() {
-        let ops = vec![
-            Op::Mk { ino: 2, kind: Kind::Symlink, mode: 0o777, uid: 1000, gid: 1000, rdev: 0, t: 1_700_000_000_000_000_000, target: Some(Bytes(b"../x".to_vec())) },
+        let ops = [
+            Op::Mk {
+                ino: 2,
+                kind: Kind::Symlink,
+                mode: 0o777,
+                uid: 1000,
+                gid: 1000,
+                rdev: 0,
+                t: 1_700_000_000_000_000_000,
+                target: Some(Bytes(b"../x".to_vec())),
+            },
             Op::Ln { p: 1, n: Bytes(vec![0xff, 0xfe, b'a']), ino: 2 },
             Op::Ln { p: 1, n: Bytes("naïve \"quoted\"\n".as_bytes().to_vec()), ino: 2 },
             Op::Sa { ino: 2, mode: Some(0o600), uid: None, gid: None, size: Some(10), at: None, mt: Some(5), ct: None },

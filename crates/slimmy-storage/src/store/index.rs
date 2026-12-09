@@ -58,8 +58,10 @@ fn exec(db: &Connection, sql: &str, p: impl rusqlite::Params) -> Result<usize> {
 }
 
 fn kind_of(db: &Connection, ino: u64) -> Result<Option<Kind>> {
-    let code: Option<String> =
-        db.prepare_cached("SELECT kind FROM inodes WHERE ino = ?1").and_then(|mut s| s.query_row([ino as i64], |r| r.get(0)).optional()).map_err(db_err)?;
+    let code: Option<String> = db
+        .prepare_cached("SELECT kind FROM inodes WHERE ino = ?1")
+        .and_then(|mut s| s.query_row([ino as i64], |r| r.get(0)).optional())
+        .map_err(db_err)?;
     Ok(code.and_then(|c| Kind::from_code(&c)))
 }
 
@@ -161,13 +163,15 @@ pub fn apply(db: &Connection, block_size: u64, op: &Op) -> Result<()> {
             exec(db, "UPDATE dirents SET ino = ?3 WHERE parent = ?1 AND name = ?2", params![*np as i64, &nn.0[..], a as i64])?;
         }
         Op::Sa { ino, mode, uid, gid, size, at, mt, ct } => {
-            let current: Option<i64> =
-                db.prepare_cached("SELECT size FROM inodes WHERE ino = ?1").and_then(|mut s| s.query_row([*ino as i64], |r| r.get(0)).optional()).map_err(db_err)?;
+            let current: Option<i64> = db
+                .prepare_cached("SELECT size FROM inodes WHERE ino = ?1")
+                .and_then(|mut s| s.query_row([*ino as i64], |r| r.get(0)).optional())
+                .map_err(db_err)?;
             let current = current.ok_or_else(|| inconsistent("attributes of an unknown inode"))? as u64;
-            if let Some(size) = size {
-                if *size < current {
-                    drop_extents(db, *ino, size.div_ceil(block_size.max(1)))?;
-                }
+            if let Some(size) = size
+                && *size < current
+            {
+                drop_extents(db, *ino, size.div_ceil(block_size.max(1)))?;
             }
             exec(
                 db,
@@ -189,8 +193,10 @@ pub fn apply(db: &Connection, block_size: u64, op: &Op) -> Result<()> {
             exec(db, "DELETE FROM xattrs WHERE ino = ?1 AND name = ?2", params![*ino as i64, &k.0[..]])?;
         }
         Op::Ex { ino, size, mt, b } => {
-            let current: Option<i64> =
-                db.prepare_cached("SELECT size FROM inodes WHERE ino = ?1").and_then(|mut s| s.query_row([*ino as i64], |r| r.get(0)).optional()).map_err(db_err)?;
+            let current: Option<i64> = db
+                .prepare_cached("SELECT size FROM inodes WHERE ino = ?1")
+                .and_then(|mut s| s.query_row([*ino as i64], |r| r.get(0)).optional())
+                .map_err(db_err)?;
             let current = current.ok_or_else(|| inconsistent("blocks of an unknown inode"))? as u64;
             for (index, hash) in b {
                 if hash.is_empty() {

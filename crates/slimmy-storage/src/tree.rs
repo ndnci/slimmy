@@ -298,7 +298,8 @@ mod tests {
         let mut copy = MemTree::new(4096);
         tree.dump(&mut |op| copy.apply(op)).unwrap();
         assert_eq!(copy, tree);
-        let paths: Vec<String> = tree.walk().iter().map(|(p, _)| p.iter().map(|c| String::from_utf8_lossy(c).into_owned()).collect::<Vec<_>>().join("/")).collect();
+        let paths: Vec<String> =
+            tree.walk().iter().map(|(p, _)| p.iter().map(|c| String::from_utf8_lossy(c).into_owned()).collect::<Vec<_>>().join("/")).collect();
         assert_eq!(paths, vec!["", "hard", "src", "src/a.rs"]);
     }
 }

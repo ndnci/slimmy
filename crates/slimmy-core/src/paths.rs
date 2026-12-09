@@ -40,10 +40,10 @@ pub fn runtime_dir() -> PathBuf {
     if let Some(p) = env_path("SLIMMY_RUNTIME_DIR") {
         return p;
     }
-    if cfg!(all(unix, not(target_os = "macos"))) {
-        if let Some(p) = env_path("XDG_RUNTIME_DIR") {
-            return p.join("slimmy");
-        }
+    if cfg!(all(unix, not(target_os = "macos")))
+        && let Some(p) = env_path("XDG_RUNTIME_DIR")
+    {
+        return p.join("slimmy");
     }
     data_dir().join("run")
 }

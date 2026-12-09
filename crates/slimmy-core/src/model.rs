@@ -368,7 +368,7 @@ impl ScanReport {
                 s
             })
             .collect();
-        self.by_ecosystem.sort_by(|a, b| b.size.physical.cmp(&a.size.physical));
+        self.by_ecosystem.sort_by_key(|e| std::cmp::Reverse(e.size.physical));
     }
 }
 

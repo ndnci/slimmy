@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 //! Behaviour of the store: POSIX semantics, data integrity, deduplication, crash recovery.
 
 use proptest::prelude::*;
@@ -238,7 +239,12 @@ fn metadata_and_extended_attributes_persist() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = new_store(dir.path());
     let ino = store.mknod(ROOT_INO, b"script.sh", Kind::File, 0o755, 1000, 1001, 0, None).unwrap().ino;
-    store.setattr(ino, SetAttr { mode: Some(0o4750), uid: Some(42), gid: Some(43), atime: Some(111), mtime: Some(222_000_000_123), ..Default::default() }).unwrap();
+    store
+        .setattr(
+            ino,
+            SetAttr { mode: Some(0o4750), uid: Some(42), gid: Some(43), atime: Some(111), mtime: Some(222_000_000_123), ..Default::default() },
+        )
+        .unwrap();
     store.setxattr(ino, b"user.comment", b"hello", false, false).unwrap();
     store.setxattr(ino, b"system.posix_acl_access", &[2, 0, 0, 0, 1, 0, 6, 0], false, false).unwrap();
     assert!(matches!(store.setxattr(ino, b"user.comment", b"x", true, false), Err(FsError::Exists)));
@@ -459,7 +465,8 @@ fn a_flipped_bit_is_detected_and_attributed_to_its_file() {
 #[test]
 fn garbage_collection_reclaims_space_and_never_loses_live_blocks() {
     let dir = tempfile::tempdir().unwrap();
-    let small_segments = StoreOptions { segment_size: 256 * 1024, compression: Settings { codec: Codec::None, level: 1, min_gain_percent: 5 }, ..opts() };
+    let small_segments =
+        StoreOptions { segment_size: 256 * 1024, compression: Settings { codec: Codec::None, level: 1, min_gain_percent: 5 }, ..opts() };
     let mut store = Store::create(&dir.path().join("store"), small_segments).unwrap();
     let mut files = populate(&mut store, 12);
     let before = store.stats().unwrap();

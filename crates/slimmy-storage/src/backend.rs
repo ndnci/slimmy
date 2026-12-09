@@ -71,7 +71,13 @@ pub fn describe(volume: &Volume) -> Vec<BackendInfo> {
     let mut out = Vec::new();
 
     out.push(if volume.fs_type == "btrfs" && writable {
-        BackendInfo { backend: BackendId::BtrfsCompression, stability: Stability::Experimental, reason: None, transparent: true, needs_downtime: false }
+        BackendInfo {
+            backend: BackendId::BtrfsCompression,
+            stability: Stability::Experimental,
+            reason: None,
+            transparent: true,
+            needs_downtime: false,
+        }
     } else {
         unavailable(BackendId::BtrfsCompression, if volume.fs_type == "btrfs" { "volume-not-writable" } else { "not-btrfs" })
     });
@@ -85,7 +91,13 @@ pub fn describe(volume: &Volume) -> Vec<BackendInfo> {
     });
 
     out.push(if volume.fs_type.eq_ignore_ascii_case("ntfs") && cfg!(windows) && writable {
-        BackendInfo { backend: BackendId::NtfsCompression, stability: Stability::Experimental, reason: None, transparent: true, needs_downtime: false }
+        BackendInfo {
+            backend: BackendId::NtfsCompression,
+            stability: Stability::Experimental,
+            reason: None,
+            transparent: true,
+            needs_downtime: false,
+        }
     } else {
         unavailable(BackendId::NtfsCompression, "not-ntfs")
     });
@@ -151,7 +163,14 @@ mod tests {
 
     #[test]
     fn btrfs_prefers_native_compression_and_is_opt_in_while_experimental() {
-        let caps = Capabilities { fuse: true, native_compression: true, per_directory_compression: true, reflink: true, dedupe_range: true, ..Default::default() };
+        let caps = Capabilities {
+            fuse: true,
+            native_compression: true,
+            per_directory_compression: true,
+            reflink: true,
+            dedupe_range: true,
+            ..Default::default()
+        };
         let v = volume("btrfs", caps);
         assert_eq!(compression_backend(&v, false), None, "experimental backends are never picked by default");
         assert_eq!(compression_backend(&v, true), Some(BackendId::BtrfsCompression));

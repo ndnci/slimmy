@@ -69,10 +69,10 @@ mod imp {
         // Walk up: one ancestor closed to group and others is enough to keep everyone else out.
         let mut current = Some(dir);
         while let Some(p) = current {
-            if let Ok(md) = std::fs::metadata(p) {
-                if md.mode() & 0o011 == 0 {
-                    return false;
-                }
+            if let Ok(md) = std::fs::metadata(p)
+                && md.mode() & 0o011 == 0
+            {
+                return false;
             }
             current = p.parent();
         }
@@ -80,17 +80,17 @@ mod imp {
     }
 
     fn held_path(proc_dir: &Path, dir: &Path) -> Option<PathBuf> {
-        if let Ok(cwd) = std::fs::read_link(proc_dir.join("cwd")) {
-            if cwd.starts_with(dir) {
-                return Some(cwd);
-            }
+        if let Ok(cwd) = std::fs::read_link(proc_dir.join("cwd"))
+            && cwd.starts_with(dir)
+        {
+            return Some(cwd);
         }
         if let Ok(fds) = std::fs::read_dir(proc_dir.join("fd")) {
             for fd in fds.flatten() {
-                if let Ok(target) = std::fs::read_link(fd.path()) {
-                    if target.starts_with(dir) {
-                        return Some(target);
-                    }
+                if let Ok(target) = std::fs::read_link(fd.path())
+                    && target.starts_with(dir)
+                {
+                    return Some(target);
                 }
             }
         }

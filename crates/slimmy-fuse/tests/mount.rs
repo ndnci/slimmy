@@ -1,0 +1,494 @@
+#![cfg(target_os = "linux")]
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+//! End-to-end tests of the FUSE backend through the kernel: real mounts, real system calls.
+//!
+//! They are skipped (and say so) where FUSE mounts are not possible, for example in a container
+//! without `/dev/fuse`.
+
+use slimmy_fuse::mount::{self, MountRequest, MountState};
+use slimmy_storage::{Store, StoreOptions};
+use std::fs::{self, File, OpenOptions};
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::os::fd::AsRawFd;
+use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+const HELPER: &str = env!("CARGO_BIN_EXE_slimmy-fs");
+
+struct Mounted {
+    _root: tempfile::TempDir,
+    store: PathBuf,
+    mnt: PathBuf,
+    pid: u32,
+}
+
+impl Mounted {
+    fn request(&self) -> MountRequest {
+        MountRequest {
+            store: self.store.clone(),
+            mount_point: self.mnt.clone(),
+            helper: Some(PathBuf::from(HELPER)),
+            log_file: Some(self.store.with_extension("log")),
+            ..Default::default()
+        }
+    }
+
+    fn unmount(&self) {
+        mount::stop(&self.mnt).expect("unmount");
+        assert!(mount::wait_store_released(&self.store, Duration::from_secs(30)), "helper did not exit");
+    }
+
+    fn remount(&mut self) {
+        self.pid = match mount::start(&self.request()) {
+            Ok(pid) => pid,
+            Err(e) => panic!("remount: {e}\n{}", fs::read_to_string(self.store.with_extension("log")).unwrap_or_default()),
+        };
+    }
+
+    fn verify(&self) {
+        let mut store = Store::open(&self.store, StoreOptions::default()).expect("open store");
+        let report = store.verify(&mut |_, _| Ok(())).expect("verify");
+        assert!(report.is_ok(), "{report:?}");
+    }
+}
+
+impl Drop for Mounted {
+    fn drop(&mut self) {
+        if mount::state(&self.mnt) != MountState::NotMounted {
+            let _ = mount::stop(&self.mnt);
+            let _ = mount::detach_stale(&self.mnt);
+            mount::wait_store_released(&self.store, Duration::from_secs(10));
+        }
+    }
+}
+
+/// Mount a fresh store, or return `None` when this environment cannot mount FUSE.
+fn mounted() -> Option<Mounted> {
+    if !slimmy_platform::volumes::fuse_available() {
+        eprintln!("SKIPPED: FUSE is not available here");
+        return None;
+    }
+    // On the real filesystem under target/, not on tmpfs.
+    let root = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let store = root.path().join("store");
+    let mnt = root.path().join("mnt");
+    fs::create_dir(&mnt).unwrap();
+    Store::create(&store, StoreOptions::default()).unwrap().close().unwrap();
+    let mut m = Mounted { _root: root, store, mnt, pid: 0 };
+    match mount::start(&m.request()) {
+        Ok(pid) => m.pid = pid,
+        Err(e) => {
+            eprintln!("SKIPPED: cannot mount FUSE here: {e}");
+            return None;
+        }
+    }
+    Some(m)
+}
+
+fn pseudo_random(seed: u64, len: usize) -> Vec<u8> {
+    let mut state = seed | 1;
+    (0..len)
+        .map(|_| {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (state >> 33) as u8
+        })
+        .collect()
+}
+
+fn source_like(seed: u64, len: usize) -> Vec<u8> {
+    let words = ["fn ", "let ", "mut ", "struct ", "impl ", "return ", "self.", "value", "result", "{\n", "}\n", "    ", "(", ")", ";\n", " = "];
+    let noise = pseudo_random(seed, len / 3 + 16);
+    let mut out = Vec::with_capacity(len + 8);
+    for b in noise {
+        out.extend_from_slice(words[(b & 15) as usize].as_bytes());
+        if out.len() >= len {
+            break;
+        }
+    }
+    out.truncate(len);
+    out
+}
+
+/// Run a program, retrying "text file busy": a sibling test thread that forks while the file
+/// is still open for writing keeps a copy of that descriptor until its own exec.
+fn run(program: &Path) -> std::io::Result<std::process::Output> {
+    let mut attempts = 0;
+    loop {
+        match std::process::Command::new(program).output() {
+            Err(e) if e.raw_os_error() == Some(libc::ETXTBSY) && attempts < 100 => {
+                attempts += 1;
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            other => return other,
+        }
+    }
+}
+
+#[test]
+fn files_behave_like_files() {
+    let Some(mut m) = mounted() else { return };
+    let dir = m.mnt.clone();
+
+    // Create, append, read back.
+    let path = dir.join("notes.txt");
+    fs::write(&path, b"first\n").unwrap();
+    OpenOptions::new().append(true).open(&path).unwrap().write_all(b"second\n").unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), "first\nsecond\n");
+
+    // Overwrite in the middle, truncate, extend.
+    let f = OpenOptions::new().read(true).write(true).open(&path).unwrap();
+    f.write_all_at(b"FIRST", 0).unwrap();
+    f.set_len(8).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), b"FIRST\nse");
+    f.set_len(12).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), b"FIRST\nse\0\0\0\0");
+    drop(f);
+
+    // O_EXCL, O_TRUNC.
+    assert!(OpenOptions::new().write(true).create_new(true).open(&path).is_err());
+    OpenOptions::new().write(true).truncate(true).open(&path).unwrap();
+    assert_eq!(fs::metadata(&path).unwrap().len(), 0);
+
+    // Atomic replace by rename, the way editors and package managers save files.
+    fs::write(dir.join("config.json"), b"old").unwrap();
+    fs::write(dir.join("config.json.tmp"), b"new").unwrap();
+    fs::rename(dir.join("config.json.tmp"), dir.join("config.json")).unwrap();
+    assert_eq!(fs::read(dir.join("config.json")).unwrap(), b"new");
+    assert!(!dir.join("config.json.tmp").exists());
+
+    // Links.
+    fs::hard_link(dir.join("config.json"), dir.join("hard")).unwrap();
+    assert_eq!(fs::metadata(dir.join("hard")).unwrap().nlink(), 2);
+    assert_eq!(fs::metadata(dir.join("hard")).unwrap().ino(), fs::metadata(dir.join("config.json")).unwrap().ino());
+    std::os::unix::fs::symlink("config.json", dir.join("soft")).unwrap();
+    assert_eq!(fs::read_link(dir.join("soft")).unwrap(), Path::new("config.json"));
+    assert_eq!(fs::read(dir.join("soft")).unwrap(), b"new");
+
+    // Permissions and timestamps.
+    fs::set_permissions(dir.join("hard"), fs::Permissions::from_mode(0o640)).unwrap();
+    assert_eq!(fs::metadata(dir.join("config.json")).unwrap().mode() & 0o7777, 0o640);
+    let stamp = std::time::UNIX_EPOCH + Duration::new(1_234_567_890, 987_654_321);
+    File::open(dir.join("hard")).unwrap().set_modified(stamp).unwrap();
+    assert_eq!(fs::metadata(dir.join("hard")).unwrap().modified().unwrap(), stamp);
+
+    // Directories.
+    fs::create_dir_all(dir.join("a/b/c")).unwrap();
+    assert!(fs::remove_dir(dir.join("a")).is_err(), "a non-empty directory cannot be removed");
+    fs::rename(dir.join("a/b"), dir.join("moved")).unwrap();
+    assert!(dir.join("moved/c").is_dir());
+    fs::remove_dir(dir.join("a")).unwrap();
+
+    // Extended attributes.
+    let c = std::ffi::CString::new(dir.join("hard").to_str().unwrap()).unwrap();
+    let rc = unsafe { libc::setxattr(c.as_ptr(), c"user.slimmy.test".as_ptr(), b"value".as_ptr().cast(), 5, 0) };
+    assert_eq!(rc, 0, "{}", std::io::Error::last_os_error());
+    let mut buf = [0u8; 16];
+    let n = unsafe { libc::getxattr(c.as_ptr(), c"user.slimmy.test".as_ptr(), buf.as_mut_ptr().cast(), buf.len()) };
+    assert_eq!(&buf[..n as usize], b"value");
+
+    // Everything survives a clean unmount and remount.
+    m.unmount();
+    assert!(fs::read_dir(&m.mnt).unwrap().next().is_none(), "the mount point is empty once unmounted");
+    m.remount();
+    assert_eq!(fs::read(dir.join("config.json")).unwrap(), b"new");
+    assert_eq!(fs::metadata(dir.join("hard")).unwrap().modified().unwrap(), stamp);
+    assert_eq!(fs::metadata(dir.join("hard")).unwrap().mode() & 0o7777, 0o640);
+    assert!(dir.join("moved/c").is_dir());
+    let n = unsafe { libc::getxattr(c.as_ptr(), c"user.slimmy.test".as_ptr(), buf.as_mut_ptr().cast(), buf.len()) };
+    assert_eq!(&buf[..n.max(0) as usize], b"value");
+    m.unmount();
+    m.verify();
+}
+
+#[test]
+fn executables_run_and_scripts_keep_their_mode() {
+    let Some(m) = mounted() else { return };
+    let script = m.mnt.join("hello.sh");
+    fs::write(&script, "#!/bin/sh\necho from-the-store\n").unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    let out = run(&script).unwrap();
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "from-the-store\n");
+    // A real ELF binary, executed (and therefore mapped by the loader) from the mount.
+    let binary = m.mnt.join("true-copy");
+    fs::copy("/bin/true", &binary).unwrap();
+    assert!(run(&binary).unwrap().status.success());
+    // Without the execute bit the kernel refuses, as it should.
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(std::process::Command::new(&script).output().is_err());
+}
+
+#[test]
+fn random_access_matches_a_reference_file() {
+    let Some(mut m) = mounted() else { return };
+    let len = 3 * 1024 * 1024 + 4321;
+    let mut reference = source_like(7, len);
+    let path = m.mnt.join("big.bin");
+    fs::write(&path, &reference).unwrap();
+    let f = OpenOptions::new().read(true).write(true).open(&path).unwrap();
+    // Scattered overwrites of odd sizes, some crossing block boundaries.
+    let positions = pseudo_random(99, 400);
+    for (i, chunk) in positions.chunks(4).enumerate() {
+        let offset = (u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]) as usize) % (len - 70_000);
+        let patch = pseudo_random(i as u64, 1 + (i * 677) % 70_000);
+        f.write_all_at(&patch, offset as u64).unwrap();
+        reference[offset..offset + patch.len()].copy_from_slice(&patch);
+        if i % 10 == 0 {
+            f.sync_data().unwrap();
+        }
+    }
+    // Scattered reads.
+    for (i, chunk) in pseudo_random(5, 400).chunks(4).enumerate() {
+        let offset = (u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]) as usize) % (len - 200_000);
+        let mut buf = vec![0u8; 1 + (i * 1999) % 200_000];
+        f.read_exact_at(&mut buf, offset as u64).unwrap();
+        assert!(buf == reference[offset..offset + buf.len()], "read at {offset} differs");
+    }
+    drop(f);
+    assert!(fs::read(&path).unwrap() == reference);
+    m.unmount();
+    m.remount();
+    assert!(fs::read(&path).unwrap() == reference, "content after remount");
+}
+
+#[test]
+fn memory_mapped_files_read_and_write() {
+    let Some(mut m) = mounted() else { return };
+    let path = m.mnt.join("mapped.bin");
+    let len = 1024 * 1024usize;
+    let original = source_like(3, len);
+    fs::write(&path, &original).unwrap();
+    let f = OpenOptions::new().read(true).write(true).open(&path).unwrap();
+    // SAFETY: a fresh shared mapping of a file we own, unmapped before the file is closed.
+    unsafe {
+        let ptr = libc::mmap(std::ptr::null_mut(), len, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_SHARED, f.as_raw_fd(), 0);
+        assert_ne!(ptr, libc::MAP_FAILED, "{}", std::io::Error::last_os_error());
+        let map = std::slice::from_raw_parts_mut(ptr.cast::<u8>(), len);
+        assert!(map == &original[..], "mapped read");
+        map[500_000..500_010].copy_from_slice(b"MMAP-WRITE");
+        map[len - 1] = b'!';
+        assert_eq!(libc::msync(ptr, len, libc::MS_SYNC), 0);
+        assert_eq!(libc::munmap(ptr, len), 0);
+    }
+    drop(f);
+    let after = fs::read(&path).unwrap();
+    assert_eq!(&after[500_000..500_010], b"MMAP-WRITE");
+    assert_eq!(after[len - 1], b'!');
+    assert_eq!(&after[..500_000], &original[..500_000]);
+    m.unmount();
+    m.remount();
+    assert_eq!(&fs::read(&path).unwrap()[500_000..500_010], b"MMAP-WRITE", "mapped writes are persistent");
+}
+
+#[test]
+fn concurrent_writers_do_not_corrupt_each_other() {
+    let Some(mut m) = mounted() else { return };
+    let dir = m.mnt.clone();
+    let shared = dir.join("shared.log");
+    File::create(&shared).unwrap();
+    let mut handles = Vec::new();
+    for t in 0..8u64 {
+        let dir = dir.clone();
+        let shared = shared.clone();
+        handles.push(std::thread::spawn(move || {
+            // Each thread owns several files and rewrites them repeatedly...
+            for round in 0..6u64 {
+                for i in 0..10u64 {
+                    let data = source_like(t * 1000 + i * 10 + round, 20_000 + (i as usize * 7919) % 150_000);
+                    let path = dir.join(format!("t{t}-f{i}"));
+                    let tmp = dir.join(format!("t{t}-f{i}.tmp"));
+                    fs::write(&tmp, &data).unwrap();
+                    fs::rename(&tmp, &path).unwrap();
+                    assert!(fs::read(&path).unwrap() == data);
+                }
+                // ...and all of them append whole lines to one shared file.
+                let mut f = OpenOptions::new().append(true).open(&shared).unwrap();
+                for line in 0..50 {
+                    f.write_all(format!("thread {t} round {round} line {line:04}\n").as_bytes()).unwrap();
+                }
+            }
+        }));
+    }
+    for h in handles {
+        h.join().unwrap();
+    }
+    let log = fs::read_to_string(&shared).unwrap();
+    assert_eq!(log.lines().count(), 8 * 6 * 50);
+    assert!(log.lines().all(|l| l.starts_with("thread ") && l.len() == "thread 0 round 0 line 0000".len()), "no torn or interleaved line");
+    for t in 0..8u64 {
+        for i in 0..10u64 {
+            let expected = source_like(t * 1000 + i * 10 + 5, 20_000 + (i as usize * 7919) % 150_000);
+            assert!(fs::read(dir.join(format!("t{t}-f{i}"))).unwrap() == expected);
+        }
+    }
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 81);
+    m.unmount();
+    m.verify();
+    m.remount();
+    assert_eq!(fs::read_to_string(&shared).unwrap(), log);
+}
+
+#[test]
+fn file_locks_exclude_other_holders() {
+    let Some(m) = mounted() else { return };
+    let path = m.mnt.join("Cargo.lock");
+    fs::write(&path, b"").unwrap();
+    let a = File::open(&path).unwrap();
+    let b = File::open(&path).unwrap();
+    unsafe {
+        assert_eq!(libc::flock(a.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB), 0);
+        assert_eq!(libc::flock(b.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB), -1, "a second exclusive lock must be refused");
+        assert_eq!(libc::flock(a.as_raw_fd(), libc::LOCK_UN), 0);
+        assert_eq!(libc::flock(b.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB), 0);
+    }
+}
+
+#[test]
+fn a_deleted_open_file_stays_usable() {
+    let Some(m) = mounted() else { return };
+    let path = m.mnt.join("scratch");
+    let mut f = OpenOptions::new().read(true).write(true).create(true).truncate(true).open(&path).unwrap();
+    f.write_all(b"temporary").unwrap();
+    fs::remove_file(&path).unwrap();
+    assert!(!path.exists());
+    f.write_all(b" data").unwrap();
+    f.seek(SeekFrom::Start(0)).unwrap();
+    let mut content = String::new();
+    f.read_to_string(&mut content).unwrap();
+    assert_eq!(content, "temporary data");
+}
+
+#[test]
+fn large_directories_list_completely() {
+    let Some(m) = mounted() else { return };
+    let dir = m.mnt.join("many");
+    fs::create_dir(&dir).unwrap();
+    for i in 0..3000 {
+        fs::write(dir.join(format!("file-{i:05}.js")), format!("module.exports = {i};\n")).unwrap();
+    }
+    let mut names: Vec<String> = fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+    names.sort();
+    assert_eq!(names.len(), 3000);
+    assert_eq!(names[0], "file-00000.js");
+    assert_eq!(names[2999], "file-02999.js");
+    assert_eq!(fs::read_to_string(dir.join("file-01234.js")).unwrap(), "module.exports = 1234;\n");
+    fs::remove_dir_all(&dir).unwrap();
+    assert!(!dir.exists());
+}
+
+#[test]
+fn a_killed_filesystem_process_loses_no_synced_data() {
+    let Some(mut m) = mounted() else { return };
+    let dir = m.mnt.clone();
+    let mut synced = Vec::new();
+    for i in 0..20u64 {
+        let data = source_like(i, 50_000 + i as usize * 3000);
+        let path = dir.join(format!("synced-{i}"));
+        let mut f = File::create(&path).unwrap();
+        f.write_all(&data).unwrap();
+        f.sync_all().unwrap();
+        synced.push((path, data));
+    }
+    // Work in flight, never fsynced, when the process is killed.
+    let writer = {
+        let dir = dir.clone();
+        std::thread::spawn(move || {
+            for i in 0..10_000u64 {
+                if fs::write(dir.join(format!("inflight-{i}")), source_like(i, 30_000)).is_err() {
+                    break;
+                }
+            }
+        })
+    };
+    std::thread::sleep(Duration::from_millis(300));
+    unsafe { libc::kill(m.pid as i32, libc::SIGKILL) };
+    writer.join().unwrap();
+
+    assert_eq!(mount::state(&dir), MountState::Stale, "a dead mount is reported as stale, not as an empty directory");
+    assert!(fs::read_dir(&dir).is_err());
+    mount::stop(&dir).unwrap();
+    assert!(mount::wait_store_released(&m.store, Duration::from_secs(10)));
+    m.verify();
+    m.remount();
+    for (path, data) in &synced {
+        assert!(&fs::read(path).unwrap() == data, "{} was fsynced before the kill", path.display());
+    }
+    // Whatever is left of the in-flight files must be readable in full.
+    for entry in fs::read_dir(&dir).unwrap() {
+        let entry = entry.unwrap();
+        let content = fs::read(entry.path()).unwrap();
+        assert_eq!(content.len() as u64, entry.metadata().unwrap().len());
+    }
+}
+
+#[test]
+fn a_full_disk_is_an_error_not_a_corruption() {
+    let Some(mut m) = mounted() else { return };
+    let dir = m.mnt.clone();
+    let safe = dir.join("safe");
+    let data = source_like(1, 200_000);
+    let mut f = File::create(&safe).unwrap();
+    f.write_all(&data).unwrap();
+    f.sync_all().unwrap();
+    drop(f);
+    m.unmount();
+
+    // Remount with the helper unable to grow any file past 4 MiB (8192 blocks of 512 bytes),
+    // which is what running out of space looks like to the store: appends start failing.
+    let script = format!("trap '' XFSZ; ulimit -f 8192; exec '{HELPER}' mount '{}' '{}'", m.store.display(), m.mnt.display());
+    let mut child = std::process::Command::new("/bin/sh").args(["-c", &script]).stderr(std::process::Stdio::null()).spawn().unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    while mount::state(&dir) != MountState::Mounted {
+        assert!(std::time::Instant::now() < deadline, "mount did not come up");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    // Incompressible data: far more than the limit allows.
+    let mut failed = false;
+    for i in 0..40u64 {
+        let result = File::create(dir.join(format!("fill-{i}"))).and_then(|mut f| {
+            f.write_all(&pseudo_random(i, 1 << 20))?;
+            f.sync_all()
+        });
+        if result.is_err() {
+            failed = true;
+            break;
+        }
+    }
+    assert!(failed, "writes must fail once the store cannot grow");
+    assert!(fs::read(&safe).unwrap() == data, "existing data stays readable while the store is full");
+    let _ = mount::stop(&dir);
+    let _ = child.wait();
+    assert!(mount::wait_store_released(&m.store, Duration::from_secs(20)));
+
+    // With space available again the store opens, is consistent, and kept everything synced.
+    m.verify();
+    m.remount();
+    assert!(fs::read(&safe).unwrap() == data);
+    for entry in fs::read_dir(&dir).unwrap() {
+        let entry = entry.unwrap();
+        assert_eq!(fs::read(entry.path()).unwrap().len() as u64, entry.metadata().unwrap().len());
+    }
+    fs::write(dir.join("after"), b"works again").unwrap();
+    assert_eq!(fs::read(dir.join("after")).unwrap(), b"works again");
+}
+
+#[test]
+fn only_the_owner_reaches_the_mount_and_permissions_are_enforced() {
+    let Some(m) = mounted() else { return };
+    let secret = m.mnt.join("secret");
+    fs::write(&secret, b"x").unwrap();
+    let root = unsafe { libc::geteuid() } == 0;
+    fs::set_permissions(&secret, fs::Permissions::from_mode(0o000)).unwrap();
+    assert!(File::open(&secret).is_err() || root, "mode 000 is enforced by the kernel");
+    fs::set_permissions(&secret, fs::Permissions::from_mode(0o400)).unwrap();
+    assert!(OpenOptions::new().write(true).open(&secret).is_err() || root);
+    assert!(File::open(&secret).is_ok());
+    // O_NOFOLLOW on a symlink fails as on any filesystem.
+    std::os::unix::fs::symlink("secret", m.mnt.join("link")).unwrap();
+    assert!(OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW).open(m.mnt.join("link")).is_err());
+    let table = fs::read_to_string("/proc/self/mountinfo").unwrap();
+    let line = table.lines().find(|l| l.contains(m.mnt.to_str().unwrap())).unwrap();
+    assert!(line.contains("nosuid") && line.contains("nodev"), "{line}");
+    assert!(!line.contains("allow_other"), "other users cannot enter the mount");
+}

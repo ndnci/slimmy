@@ -93,7 +93,8 @@ mod imp {
 
     fn recompress(path: &Path, compress: u32) -> std::io::Result<()> {
         let file = std::fs::OpenOptions::new().read(true).write(true).open(path)?;
-        let args = DefragRange { start: 0, len: u64::MAX, flags: BTRFS_DEFRAG_RANGE_COMPRESS, extent_thresh: 0, compress_type: compress, unused: [0; 4] };
+        let args =
+            DefragRange { start: 0, len: u64::MAX, flags: BTRFS_DEFRAG_RANGE_COMPRESS, extent_thresh: 0, compress_type: compress, unused: [0; 4] };
         // SAFETY: `args` matches the kernel's structure and the descriptor is open for writing.
         let rc = unsafe { libc::ioctl(file.as_raw_fd(), BTRFS_IOC_DEFRAG_RANGE as _, &args) };
         if rc == 0 { Ok(()) } else { Err(std::io::Error::last_os_error()) }

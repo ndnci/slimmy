@@ -1,14 +1,12 @@
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
-}
+//! FUSE backend: serves a Slimmy store as a regular directory.
+//!
+//! The filesystem runs in its own process (`slimmy-fs`), separate from the daemon and from any
+//! user interface, so that closing the desktop app, pausing automation or restarting the daemon
+//! never interrupts access to files. Linux only; other platforms report it as unavailable.
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+#[cfg(target_os = "linux")]
+mod fs;
+pub mod mount;
 
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
-    }
-}
+#[cfg(target_os = "linux")]
+pub use fs::{MountSettings, SlimFs, serve};
