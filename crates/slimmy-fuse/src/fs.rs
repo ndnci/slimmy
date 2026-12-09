@@ -558,9 +558,60 @@ impl fuser::Filesystem for SlimFs {
     }
 }
 
+/// Keeps the directory *underneath* a mount closed to everyone (mode 000).
+///
+/// A managed directory whose filesystem is not mounted must never look like an empty copy of
+/// itself: a build tool would happily start filling it, and that data would vanish behind the
+/// mount later. With the placeholder sealed, anything that touches the path while the mount is
+/// down gets "permission denied" instead.
+///
+/// `fusermount3` needs the mount point to be writable by its owner, so the guard opens it up
+/// for the instant of the mount and seals it again, through a descriptor that keeps pointing
+/// at the underlying directory once the mount covers the path.
+pub struct MountGuard {
+    dir: std::fs::File,
+}
+
+impl MountGuard {
+    /// Unseal `mount_point` for mounting. It must be an empty directory owned by the caller.
+    pub fn open(mount_point: &Path) -> Result<MountGuard> {
+        use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+        let at = |e| slimmy_core::Error::io(mount_point.display().to_string(), e);
+        let before = std::fs::symlink_metadata(mount_point).map_err(at)?;
+        if !before.is_dir() || before.uid() != slimmy_platform::current_uid() {
+            return Err(slimmy_core::Error::Refused(format!("{} is not a directory owned by this user", mount_point.display())));
+        }
+        std::fs::set_permissions(mount_point, std::fs::Permissions::from_mode(0o700)).map_err(at)?;
+        let dir = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW).open(mount_point).map_err(at)?;
+        let guard = MountGuard { dir };
+        // The path could have been swapped between the check and the open.
+        let opened = guard.dir.metadata().map_err(at)?;
+        if (opened.dev(), opened.ino()) != (before.dev(), before.ino()) {
+            return Err(slimmy_core::Error::Refused(format!("{} changed while it was being prepared", mount_point.display())));
+        }
+        let mut entries = std::fs::read_dir(mount_point).map_err(at)?;
+        if entries.next().is_some() {
+            return Err(slimmy_core::Error::Refused(format!("{} is not empty; mounting there would hide its content", mount_point.display())));
+        }
+        Ok(guard)
+    }
+}
+
+impl Drop for MountGuard {
+    fn drop(&mut self) {
+        use std::os::unix::fs::PermissionsExt;
+        if let Err(e) = self.dir.set_permissions(std::fs::Permissions::from_mode(0o000)) {
+            tracing::error!(error = %e, "could not seal the directory under the mount");
+        }
+    }
+}
+
 /// Mount `store` at `mount_point` and serve it until it is unmounted or the process receives a
 /// termination signal. The store is synced and closed cleanly before this returns.
-pub fn serve(store: Store, mount_point: &Path, settings: MountSettings) -> Result<()> {
+///
+/// With a `guard`, the directory under the mount is sealed as soon as the mount attempt is
+/// over, whether it succeeded or not.
+pub fn serve(store: Store, mount_point: &Path, settings: MountSettings, guard: Option<MountGuard>) -> Result<()> {
     let mut config = Config::default();
     config.mount_options = vec![
         MountOption::FSName("slimmy".into()),
@@ -571,7 +622,9 @@ pub fn serve(store: Store, mount_point: &Path, settings: MountSettings) -> Resul
         if settings.read_only { MountOption::RO } else { MountOption::RW },
     ];
     let fs = SlimFs::new(store, settings);
-    let mut session = Session::new(fs, mount_point, &config).map_err(|e| slimmy_core::Error::io(format!("mounting {}", mount_point.display()), e))?;
+    let session = Session::new(fs, mount_point, &config);
+    drop(guard);
+    let mut session = session.map_err(|e| slimmy_core::Error::io(format!("mounting {}", mount_point.display()), e))?;
     let unmounter = Mutex::new(session.unmount_callable());
     let handler = ctrlc::set_handler(move || {
         if let Ok(mut unmounter) = unmounter.lock() {

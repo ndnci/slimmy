@@ -6,21 +6,23 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const USAGE: &str = "Usage: slimmy-fs mount <store> <mount-point> [--codec zstd|lz4|none] [--level N] [--cache-mib N] [--no-writeback] [--read-only]
+const USAGE: &str = "Usage: slimmy-fs mount <store> <mount-point> [--codec zstd|lz4|none] [--level N] [--cache-mib N] [--no-writeback] [--read-only] [--guard]
        slimmy-fs create <store> [--block-kib 64|128|256]
 
-Serves a Slimmy store as a directory. Stop it with `fusermount3 -u <mount-point>` or SIGTERM.";
+Serves a Slimmy store as a directory. With --guard the directory under the mount is kept at
+mode 000, so that it can never be mistaken for the (empty) real thing while the mount is down. Stop it with `fusermount3 -u <mount-point>` or SIGTERM.";
 
 #[cfg(target_os = "linux")]
 fn run(args: Vec<String>) -> slimmy_core::Result<()> {
     use slimmy_compression::{Codec, Settings};
     use slimmy_core::Error;
-    use slimmy_fuse::{MountSettings, serve};
+    use slimmy_fuse::{MountGuard, MountSettings, serve};
     use slimmy_storage::{Store, StoreOptions};
 
     let mut positional = Vec::new();
     let mut options = StoreOptions::default();
     let mut settings = MountSettings::default();
+    let mut guarded = false;
     let mut iter = args.into_iter();
     let value = |iter: &mut std::vec::IntoIter<String>, flag: &str| iter.next().ok_or_else(|| Error::Invalid(format!("{flag} needs a value")));
     while let Some(arg) = iter.next() {
@@ -43,6 +45,7 @@ fn run(args: Vec<String>) -> slimmy_core::Result<()> {
             }
             "--no-writeback" => settings.writeback_cache = false,
             "--read-only" => settings.read_only = true,
+            "--guard" => guarded = true,
             flag if flag.starts_with("--") => return Err(Error::Invalid(format!("unknown option {flag}"))),
             _ => positional.push(arg),
         }
@@ -57,10 +60,15 @@ fn run(args: Vec<String>) -> slimmy_core::Result<()> {
             let mount_point = PathBuf::from(mount_point);
             // Refuse before touching the store: a mount that cannot start must leave it closed
             // cleanly, and a mount over existing files would hide them.
-            let mut entries = std::fs::read_dir(&mount_point).map_err(|e| Error::io(format!("reading {}", mount_point.display()), e))?;
-            if entries.next().is_some() {
-                return Err(Error::Refused(format!("{} is not empty; mounting there would hide its content", mount_point.display())));
-            }
+            let guard = if guarded {
+                Some(MountGuard::open(&mount_point)?)
+            } else {
+                let mut entries = std::fs::read_dir(&mount_point).map_err(|e| Error::io(format!("reading {}", mount_point.display()), e))?;
+                if entries.next().is_some() {
+                    return Err(Error::Refused(format!("{} is not empty; mounting there would hide its content", mount_point.display())));
+                }
+                None
+            };
             // The lock can be held for an instant by whoever just inspected the store (or by a
             // process forked from it that has not reached exec yet): be patient, briefly.
             let patience = std::time::Instant::now() + std::time::Duration::from_secs(3);
@@ -74,7 +82,7 @@ fn run(args: Vec<String>) -> slimmy_core::Result<()> {
             if !report.clean {
                 tracing::warn!(?report, "the store was not closed cleanly and has been recovered");
             }
-            serve(store, &mount_point, settings)
+            serve(store, &mount_point, settings, guard)
         }
         _ => Err(Error::Invalid(USAGE.into())),
     }

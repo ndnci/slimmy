@@ -9,4 +9,4 @@ mod fs;
 pub mod mount;
 
 #[cfg(target_os = "linux")]
-pub use fs::{MountSettings, SlimFs, serve};
+pub use fs::{MountGuard, MountSettings, SlimFs, serve};

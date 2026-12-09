@@ -65,6 +65,8 @@ pub struct MountRequest {
     pub codec: Option<String>,
     pub level: Option<i32>,
     pub cache_mib: Option<u32>,
+    /// Keep the directory under the mount sealed (mode 000). Used for every managed directory.
+    pub guard: bool,
     pub log_file: Option<PathBuf>,
     /// Explicit helper executable; found next to the current one or in `PATH` when unset.
     pub helper: Option<PathBuf>,
@@ -87,6 +89,9 @@ pub fn start(request: &MountRequest) -> Result<u32> {
     }
     if let Some(level) = request.level {
         command.args(["--level", &level.to_string()]);
+    }
+    if request.guard {
+        command.arg("--guard");
     }
     if let Some(cache) = request.cache_mib {
         command.args(["--cache-mib", &cache.to_string()]);
@@ -194,4 +199,29 @@ pub fn wait_store_released(store: &Path, timeout: Duration) -> bool {
         }
         std::thread::sleep(Duration::from_millis(20));
     }
+}
+
+/// Create the sealed placeholder a managed directory is mounted on.
+#[cfg(unix)]
+pub fn create_placeholder(path: &Path) -> Result<()> {
+    use std::os::unix::fs::DirBuilderExt;
+    std::fs::DirBuilder::new().mode(0o000).create(path).map_err(|e| Error::io(path.display().to_string(), e))
+}
+
+/// True when `path` is a sealed placeholder: a directory of ours, closed to everyone, with
+/// nothing mounted on it.
+#[cfg(unix)]
+pub fn is_placeholder(path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    state(path) == MountState::NotMounted
+        && std::fs::symlink_metadata(path).is_ok_and(|md| md.is_dir() && md.mode() & 0o777 == 0 && md.uid() == slimmy_platform::current_uid())
+}
+
+/// Remove a sealed placeholder. Fails if anything was put inside it: nothing is ever deleted.
+#[cfg(unix)]
+pub fn remove_placeholder(path: &Path) -> Result<()> {
+    if !is_placeholder(path) {
+        return Err(Error::Refused(format!("{} is not a Slimmy placeholder", path.display())));
+    }
+    std::fs::remove_dir(path).map_err(|e| Error::io(path.display().to_string(), e))
 }

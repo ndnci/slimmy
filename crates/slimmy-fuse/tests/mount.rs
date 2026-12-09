@@ -492,3 +492,65 @@ fn only_the_owner_reaches_the_mount_and_permissions_are_enforced() {
     assert!(line.contains("nosuid") && line.contains("nodev"), "{line}");
     assert!(!line.contains("allow_other"), "other users cannot enter the mount");
 }
+
+#[test]
+fn a_guarded_mount_point_never_looks_like_an_empty_directory() {
+    if !slimmy_platform::volumes::fuse_available() {
+        eprintln!("SKIPPED: FUSE is not available here");
+        return;
+    }
+    let root = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let store = root.path().join("store");
+    let mnt = root.path().join("target");
+    Store::create(&store, StoreOptions::default()).unwrap().close().unwrap();
+    mount::create_placeholder(&mnt).unwrap();
+    assert!(mount::is_placeholder(&mnt));
+    let is_root = unsafe { libc::geteuid() } == 0;
+    assert!(fs::read_dir(&mnt).is_err() || is_root, "a sealed placeholder cannot even be listed");
+    assert!(fs::write(mnt.join("stray"), b"x").is_err() || is_root, "nor written into");
+
+    let request =
+        MountRequest { store: store.clone(), mount_point: mnt.clone(), helper: Some(PathBuf::from(HELPER)), guard: true, ..Default::default() };
+    let pid = match mount::start(&request) {
+        Ok(pid) => pid,
+        Err(e) => {
+            eprintln!("SKIPPED: cannot mount FUSE here: {e}");
+            return;
+        }
+    };
+    assert!(!mount::is_placeholder(&mnt));
+    fs::write(mnt.join("data"), b"kept").unwrap();
+    File::open(mnt.join("data")).unwrap().sync_all().unwrap();
+
+    // The process dies: first a stale mount, then, once detached, the sealed placeholder again.
+    unsafe { libc::kill(pid as i32, libc::SIGKILL) };
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while mount::state(&mnt) == MountState::Mounted && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(mount::state(&mnt), MountState::Stale);
+    mount::stop(&mnt).unwrap();
+    assert!(mount::wait_store_released(&store, Duration::from_secs(10)));
+    assert!(mount::is_placeholder(&mnt), "the directory under the mount stayed sealed");
+    assert!(fs::read_dir(&mnt).is_err() || is_root, "no empty directory is exposed in place of the data");
+
+    // Mounting again brings the data back; a clean unmount seals the placeholder too.
+    mount::start(&request).unwrap();
+    assert_eq!(fs::read(mnt.join("data")).unwrap(), b"kept");
+    mount::stop(&mnt).unwrap();
+    assert!(mount::wait_store_released(&store, Duration::from_secs(30)));
+    assert!(mount::is_placeholder(&mnt));
+
+    // A placeholder that somehow received content is refused, and never deleted.
+    fs::set_permissions(&mnt, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::write(mnt.join("unexpected"), b"x").unwrap();
+    assert!(mount::start(&request).is_err(), "mounting over content would hide it");
+    assert!(mount::wait_store_released(&store, Duration::from_secs(10)));
+    assert!(mnt.join("unexpected").exists() || !is_root);
+    fs::set_permissions(&mnt, fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(mount::remove_placeholder(&mnt).is_err(), "not sealed, so not a placeholder");
+    fs::remove_file(mnt.join("unexpected")).unwrap();
+    fs::set_permissions(&mnt, fs::Permissions::from_mode(0o000)).unwrap();
+    mount::remove_placeholder(&mnt).unwrap();
+    assert!(!mnt.exists());
+}
