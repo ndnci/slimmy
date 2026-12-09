@@ -30,6 +30,10 @@ pub struct Environment {
     /// Tool name to the first line of its `--version` output.
     pub tools: BTreeMap<String, String>,
     pub cache_conditions: String,
+    /// 1, 5 and 15 minute load averages when the result file was written. A machine that
+    /// was busy with something else produces slower and noisier numbers.
+    #[serde(default)]
+    pub load_average: [f64; 3],
 }
 
 fn first_line(command: &mut Command) -> Option<String> {
@@ -122,6 +126,11 @@ impl Environment {
             mount_options,
             fuse: first_line(Command::new("fusermount3").arg("-V")).unwrap_or_else(|| "not available".into()),
             tools: versions,
+            load_average: {
+                let text = read("/proc/loadavg");
+                let mut values = text.split_whitespace().map(|v| v.parse::<f64>().unwrap_or(0.0));
+                [values.next().unwrap_or(0.0), values.next().unwrap_or(0.0), values.next().unwrap_or(0.0)]
+            },
             cache_conditions: "Page cache warm: the sources and package caches were read before the first measurement, and caches cannot be dropped without privileges. Where a step says \"cold cache\", the pages of the files under test were evicted with posix_fadvise(DONTNEED) and a new FUSE helper (empty block cache) served them.".into(),
         }
     }

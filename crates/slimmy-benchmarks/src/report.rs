@@ -83,6 +83,10 @@ fn environment_table(env: &Environment, repetitions: usize) -> String {
     for (tool, version) in &env.tools {
         row(tool, version.clone());
     }
+    row(
+        "Load average at the end (1, 5, 15 min)",
+        format!("{:.2}, {:.2}, {:.2} on {} threads", env.load_average[0], env.load_average[1], env.load_average[2], env.cpu_threads),
+    );
     row("Cache conditions", env.cache_conditions.clone());
     out
 }

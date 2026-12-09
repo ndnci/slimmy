@@ -25,3 +25,4 @@ docs/.vitepress/cache/
 /.cache/
 /.local-sysroot/
 /benchmarks/work/
+/benchmarks/results/**/commands.log
