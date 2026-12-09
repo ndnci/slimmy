@@ -935,6 +935,15 @@ version = "0.1.0"
 [[package]]
 name = "slimmy-scanner"
 version = "0.1.0"
+dependencies = [
+ "globset",
+ "slimmy-compression",
+ "slimmy-core",
+ "slimmy-dedup",
+ "slimmy-ecosystems",
+ "slimmy-platform",
+ "tempfile",
+]
 
 [[package]]
 name = "slimmy-storage"

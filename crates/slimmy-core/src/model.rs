@@ -334,7 +334,15 @@ pub struct ScanReport {
     pub projects: Vec<Project>,
     /// Caches outside projects (`~/.cargo/registry`, `~/.npm`, `GOMODCACHE`...).
     pub global_caches: Vec<Target>,
+    /// The largest duplicate groups. `duplicate_savings` covers all of them, listed or not.
     pub duplicates: Vec<DuplicateGroup>,
+    #[serde(default)]
+    pub duplicate_savings: u64,
+    /// Physical bytes that belong to several targets at once through hard links (a pnpm store
+    /// and the `node_modules` linked from it). Each target reports them; `totals` counts them
+    /// once.
+    #[serde(default)]
+    pub overlap: u64,
     pub files_scanned: u64,
     pub warnings: Vec<ScanWarning>,
     pub totals: SizeInfo,
@@ -366,7 +374,9 @@ impl ScanReport {
             entry.estimate.add(&target.estimate);
         }
         // Duplicate savings are computed globally: copies often span several targets.
-        estimate.dedup = self.duplicates.iter().map(|d| d.reclaimable).sum();
+        estimate.dedup = self.duplicate_savings.max(self.duplicates.iter().map(|d| d.reclaimable).sum());
+        totals.physical = totals.physical.saturating_sub(self.overlap);
+        totals.shared = totals.shared.saturating_sub(self.overlap);
         self.totals = totals;
         self.estimate = estimate;
         self.by_ecosystem = by
