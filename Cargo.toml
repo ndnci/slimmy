@@ -1,0 +1,48 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+default-members = [
+    "crates/slimmy-core",
+    "crates/slimmy-i18n",
+    "crates/slimmy-platform",
+    "crates/slimmy-ecosystems",
+    "crates/slimmy-scanner",
+    "crates/slimmy-compression",
+    "crates/slimmy-dedup",
+    "crates/slimmy-storage",
+    "crates/slimmy-fuse",
+    "crates/slimmy-docker",
+    "crates/slimmy-engine",
+    "crates/slimmy-ipc",
+    "crates/slimmy-daemon",
+    "crates/slimmy-cli",
+    "crates/slimmy-rescue",
+    "crates/slimmy-benchmarks",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/ndnci/slimmy"
+homepage = "https://ndnci.github.io/slimmy/"
+authors = ["Slimmy contributors"]
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+dbg_macro = "deny"
+todo = "deny"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = "symbols"
+panic = "abort"
+
+[profile.dev.package."*"]
+opt-level = 2

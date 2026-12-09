@@ -1,0 +1,27 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# Node (documentation)
+node_modules/
+docs/.vitepress/dist/
+docs/.vitepress/cache/
+
+# Runtime data
+*.db
+*.db-shm
+*.db-wal
+
+# Local env / editors
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+.idea/
+.vscode/
+.DS_Store
+
+# Local toolchains and scratch data (see docs/contributing/development.md)
+/.cache/
+/.local-sysroot/
+/benchmarks/work/
