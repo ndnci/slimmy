@@ -1,0 +1,633 @@
+# Built-in ecosystem adapters.
+#
+# This file uses exactly the format of user rule files (see docs/reference/rules.md), so any
+# entry here can be copied into `<config>/rules/*.toml` and adapted.
+#
+# Nothing is matched by name alone:
+#   * a project target needs one of the adapter's `manifests` next to it, and usually one of
+#     its own `requires` markers inside it;
+#   * a global location needs one of its `markers` inside it.
+#
+# Conditions (`manifests`, `workspace`, `when`) are `file` or `file:text`; the second form also
+# needs the file to contain the text. File names may use `*`.
+
+# ───────────────────────────── Rust ─────────────────────────────
+[[adapter]]
+id = "rust"
+manifests = ["Cargo.toml"]
+workspace = ["Cargo.toml:[workspace]"]
+
+[[adapter.target]]
+id = "target"
+path = "target"
+kind = "build-artifacts"
+requires = ["CACHEDIR.TAG", ".rustc_info.json"]
+
+[[adapter.global]]
+id = "cargo-registry"
+paths = ["${CARGO_HOME:-~/.cargo}/registry"]
+markers = ["index", "cache", "src"]
+
+[[adapter.global]]
+id = "cargo-git"
+paths = ["${CARGO_HOME:-~/.cargo}/git"]
+markers = ["db", "checkouts"]
+
+[[adapter.global]]
+id = "shared-target"
+kind = "build-artifacts"
+paths = ["${CARGO_TARGET_DIR}", "${CARGO_BUILD_TARGET_DIR}"]
+markers = ["CACHEDIR.TAG", ".rustc_info.json"]
+
+[[adapter.global]]
+id = "sccache"
+paths = ["${SCCACHE_DIR}", "{cache}/sccache", "{cache}/Mozilla.sccache"]
+markers = ["0", "a", "f"]
+
+[[adapter.global]]
+id = "rustup-toolchains"
+kind = "toolchain"
+regenerable = false
+paths = ["${RUSTUP_HOME:-~/.rustup}/toolchains"]
+markers = ["*/lib", "*/bin"]
+
+# ─────────────────────── JavaScript / TypeScript ───────────────────────
+[[adapter]]
+id = "javascript"
+manifests = ["package.json", "deno.json", "deno.jsonc"]
+workspace = [
+    "package.json:\"workspaces\"",
+    "pnpm-workspace.yaml",
+    "turbo.json",
+    "nx.json",
+    "lerna.json",
+    "rush.json",
+]
+
+[[adapter.target]]
+id = "node-modules"
+path = "node_modules"
+kind = "dependencies"
+
+[[adapter.target]]
+id = "next"
+path = ".next"
+kind = "build-artifacts"
+requires = ["BUILD_ID", "build-manifest.json", "cache", "server", "types"]
+
+[[adapter.target]]
+id = "nuxt"
+path = ".nuxt"
+kind = "build-artifacts"
+requires = ["nuxt.d.ts", "tsconfig.json", "dist", "components.d.ts", "imports.d.ts"]
+
+[[adapter.target]]
+id = "nuxt-output"
+path = ".output"
+kind = "build-artifacts"
+requires = ["nitro.json", "server", "public"]
+
+[[adapter.target]]
+id = "turbo"
+path = ".turbo"
+kind = "project-cache"
+requires = ["cache", "cookies", "daemon", "*.log", "runs"]
+
+[[adapter.target]]
+id = "vite"
+path = ".vite"
+kind = "project-cache"
+requires = ["deps", "deps_temp*", "_metadata.json"]
+
+[[adapter.target]]
+id = "svelte-kit"
+path = ".svelte-kit"
+kind = "build-artifacts"
+requires = ["generated", "tsconfig.json", "output", "types"]
+
+[[adapter.target]]
+id = "parcel-cache"
+path = ".parcel-cache"
+kind = "project-cache"
+requires = ["data.mdb", "lock.mdb", "*.blob", "snapshot-*"]
+
+[[adapter.target]]
+id = "angular-cache"
+path = ".angular/cache"
+kind = "project-cache"
+when = ["angular.json"]
+
+[[adapter.target]]
+id = "astro"
+path = ".astro"
+kind = "project-cache"
+when = ["astro.config.mjs", "astro.config.ts", "astro.config.js", "astro.config.cjs"]
+
+[[adapter.global]]
+id = "npm-cache"
+paths = ["${npm_config_cache}/_cacache", "~/.npm/_cacache", "{localappdata}/npm-cache/_cacache"]
+markers = ["index-v5", "content-v2"]
+
+[[adapter.global]]
+id = "yarn-cache"
+paths = ["${YARN_CACHE_FOLDER}", "{cache}/yarn", "{cache}/Yarn", "~/.yarn/berry/cache"]
+markers = ["v*", "*.zip", ".tmp"]
+
+[[adapter.global]]
+id = "pnpm-store"
+# node_modules of every pnpm project hard-links into the store: never move it across filesystems.
+link_source = true
+paths = [
+    "${npm_config_store_dir}",
+    "${PNPM_HOME}/store",
+    "{data}/pnpm/store",
+    "~/Library/pnpm/store",
+    "{localappdata}/pnpm/store",
+    "~/.pnpm-store",
+]
+markers = ["v*/files", "v*/index"]
+
+[[adapter.global]]
+id = "pnpm-cache"
+paths = ["{cache}/pnpm"]
+markers = ["metadata*", "dlx"]
+
+[[adapter.global]]
+id = "bun-cache"
+link_source = true
+paths = ["${BUN_INSTALL_CACHE_DIR}", "${BUN_INSTALL:-~/.bun}/install/cache"]
+markers = ["*@*", "*.npm"]
+
+[[adapter.global]]
+id = "deno-cache"
+paths = ["${DENO_DIR}", "{cache}/deno"]
+markers = ["deps", "npm", "gen", "remote"]
+
+[[adapter.global]]
+id = "node-versions"
+kind = "toolchain"
+regenerable = false
+paths = ["${NVM_DIR:-~/.nvm}/versions/node", "{data}/fnm/node-versions", "~/.volta/tools/image/node"]
+markers = ["*/bin/node", "*/installation/bin/node", "*/bin/npm"]
+
+# ───────────────────────────── PHP ─────────────────────────────
+[[adapter]]
+id = "php"
+manifests = ["composer.json"]
+
+[[adapter.target]]
+id = "vendor"
+path = "vendor"
+kind = "dependencies"
+requires = ["autoload.php", "composer/installed.json"]
+
+[[adapter.global]]
+id = "composer-cache"
+paths = ["${COMPOSER_CACHE_DIR}", "${COMPOSER_HOME}/cache", "{cache}/composer", "{localappdata}/Composer"]
+markers = ["files", "repo", "vcs"]
+
+# ───────────────────────────── Python ─────────────────────────────
+[[adapter]]
+id = "python"
+manifests = [
+    "pyproject.toml",
+    "requirements.txt",
+    "requirements*.txt",
+    "setup.py",
+    "setup.cfg",
+    "Pipfile",
+    "uv.lock",
+    "poetry.lock",
+    "tox.ini",
+    "environment.yml",
+]
+workspace = ["pyproject.toml:[tool.uv.workspace]"]
+
+[[adapter.target]]
+id = "venv"
+# Virtual environments carry any name; `pyvenv.cfg` is what makes a directory one.
+path = "*"
+kind = "dependencies"
+requires = ["pyvenv.cfg"]
+
+[[adapter.target]]
+id = "tox"
+path = ".tox"
+kind = "dependencies"
+when = ["tox.ini", "pyproject.toml:[tool.tox", "setup.cfg:[tox"]
+
+[[adapter.target]]
+id = "nox"
+path = ".nox"
+kind = "dependencies"
+when = ["noxfile.py"]
+
+[[adapter.target]]
+id = "mypy-cache"
+path = ".mypy_cache"
+kind = "project-cache"
+requires = ["CACHEDIR.TAG", "3.*", "*.json"]
+
+[[adapter.target]]
+id = "pytest-cache"
+path = ".pytest_cache"
+kind = "project-cache"
+requires = ["CACHEDIR.TAG"]
+
+[[adapter.target]]
+id = "ruff-cache"
+path = ".ruff_cache"
+kind = "project-cache"
+requires = ["CACHEDIR.TAG"]
+
+[[adapter.target]]
+id = "pycache"
+path = "__pycache__"
+kind = "project-cache"
+recursive = true
+requires = ["*.pyc"]
+
+[[adapter.global]]
+id = "pip-cache"
+paths = ["${PIP_CACHE_DIR}", "{cache}/pip", "{localappdata}/pip/Cache"]
+markers = ["http", "http-v2", "wheels", "selfcheck"]
+
+[[adapter.global]]
+id = "uv-cache"
+# uv links (or clones) files from its cache into virtual environments.
+link_source = true
+paths = ["${UV_CACHE_DIR}", "{cache}/uv", "{localappdata}/uv/cache"]
+markers = ["CACHEDIR.TAG", "archive-v*", "wheels-v*"]
+
+[[adapter.global]]
+id = "poetry-cache"
+paths = ["${POETRY_CACHE_DIR}", "{cache}/pypoetry"]
+markers = ["cache", "artifacts", "virtualenvs"]
+
+[[adapter.global]]
+id = "pipenv-virtualenvs"
+kind = "dependencies"
+paths = ["${WORKON_HOME}", "{data}/virtualenvs"]
+markers = ["*/pyvenv.cfg"]
+
+[[adapter.global]]
+id = "pyenv-versions"
+kind = "toolchain"
+regenerable = false
+paths = ["${PYENV_ROOT:-~/.pyenv}/versions"]
+markers = ["*/bin/python*"]
+
+# ───────────────────────────── C / C++ ─────────────────────────────
+[[adapter]]
+id = "cpp"
+manifests = ["CMakeLists.txt", "meson.build", "conanfile.txt", "conanfile.py", "vcpkg.json"]
+
+[[adapter.target]]
+id = "cmake-build"
+# CMake build trees carry any name; `CMakeCache.txt` identifies them.
+path = "*"
+kind = "build-artifacts"
+when = ["CMakeLists.txt"]
+requires = ["CMakeCache.txt"]
+
+[[adapter.target]]
+id = "meson-build"
+path = "*"
+kind = "build-artifacts"
+when = ["meson.build"]
+requires = ["meson-private/coredata.dat", "meson-info"]
+
+[[adapter.target]]
+id = "vcpkg-installed"
+path = "vcpkg_installed"
+kind = "dependencies"
+when = ["vcpkg.json"]
+
+[[adapter.global]]
+id = "ccache"
+paths = ["${CCACHE_DIR}", "{cache}/ccache", "~/.ccache", "{localappdata}/ccache"]
+markers = ["ccache.conf", "0", "a", "f"]
+
+[[adapter.global]]
+id = "conan-packages"
+paths = ["${CONAN_HOME:-~/.conan2}/p", "${CONAN_USER_HOME:-~}/.conan/data"]
+markers = ["*"]
+
+[[adapter.global]]
+id = "vcpkg-archives"
+paths = ["${VCPKG_DEFAULT_BINARY_CACHE}", "{cache}/vcpkg/archives", "{localappdata}/vcpkg/archives"]
+markers = ["*"]
+
+# ───────────────────────────── Android ─────────────────────────────
+# Listed before the JVM adapter so that an Android module's `build` directory is attributed here.
+[[adapter]]
+id = "android"
+manifests = [
+    "src/main/AndroidManifest.xml",
+    "AndroidManifest.xml",
+    "build.gradle:com.android",
+    "build.gradle.kts:com.android",
+]
+
+[[adapter.target]]
+id = "build"
+path = "build"
+kind = "build-artifacts"
+requires = ["intermediates", "outputs", "generated", "tmp", "kotlin"]
+
+[[adapter.target]]
+id = "cxx"
+path = ".cxx"
+kind = "build-artifacts"
+
+[[adapter.target]]
+id = "external-native-build"
+path = ".externalNativeBuild"
+kind = "build-artifacts"
+
+[[adapter.global]]
+id = "android-build-cache"
+paths = ["${ANDROID_USER_HOME:-~/.android}/build-cache", "${ANDROID_USER_HOME:-~/.android}/cache"]
+markers = ["*"]
+
+[[adapter.global]]
+id = "android-sdk"
+kind = "toolchain"
+regenerable = false
+paths = ["${ANDROID_HOME}", "${ANDROID_SDK_ROOT}", "~/Android/Sdk", "~/Library/Android/sdk", "{localappdata}/Android/Sdk"]
+markers = ["platforms", "build-tools", "platform-tools"]
+
+# ───────────────────────────── Java / Kotlin ─────────────────────────────
+[[adapter]]
+id = "jvm"
+manifests = [
+    "pom.xml",
+    "build.gradle",
+    "build.gradle.kts",
+    "settings.gradle",
+    "settings.gradle.kts",
+    "build.sbt",
+]
+workspace = [
+    "pom.xml:<modules>",
+    "settings.gradle:include",
+    "settings.gradle.kts:include",
+]
+
+[[adapter.target]]
+id = "maven-target"
+path = "target"
+kind = "build-artifacts"
+when = ["pom.xml"]
+requires = ["classes", "maven-status", "maven-archiver", "generated-sources", "surefire-reports", "test-classes", "*.jar", "*.war"]
+
+[[adapter.target]]
+id = "sbt-target"
+path = "target"
+kind = "build-artifacts"
+when = ["build.sbt"]
+requires = ["scala-*", "streams", "global-logging", "task-temp-directory"]
+
+[[adapter.target]]
+id = "gradle-build"
+path = "build"
+kind = "build-artifacts"
+when = ["build.gradle", "build.gradle.kts"]
+requires = ["classes", "libs", "tmp", "generated", "kotlin", "reports", "resources", "intermediates", "outputs"]
+
+[[adapter.target]]
+id = "gradle-project-cache"
+path = ".gradle"
+kind = "project-cache"
+when = ["build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"]
+requires = ["buildOutputCleanup", "vcs-1", "file-system.probe", "configuration-cache", "*/fileHashes", "*/checksums"]
+
+[[adapter.global]]
+id = "gradle-caches"
+paths = ["${GRADLE_USER_HOME:-~/.gradle}/caches"]
+markers = ["modules-2", "jars-*", "transforms-*", "build-cache-*", "journal-1"]
+
+[[adapter.global]]
+id = "gradle-distributions"
+kind = "toolchain"
+regenerable = false
+paths = ["${GRADLE_USER_HOME:-~/.gradle}/wrapper/dists"]
+markers = ["gradle-*"]
+
+[[adapter.global]]
+id = "maven-repository"
+paths = ["${SLIMMY_MAVEN_REPOSITORY}", "~/.m2/repository"]
+markers = ["org", "com", "io", "net"]
+
+[[adapter.global]]
+id = "ivy-cache"
+paths = ["~/.ivy2/cache"]
+markers = ["*"]
+
+[[adapter.global]]
+id = "coursier-cache"
+paths = ["${COURSIER_CACHE}", "{cache}/coursier", "~/Library/Caches/Coursier"]
+markers = ["v1", "arc", "jvm"]
+
+# ───────────────────────────── Go ─────────────────────────────
+[[adapter]]
+id = "go"
+manifests = ["go.mod", "go.work"]
+workspace = ["go.work"]
+
+[[adapter.global]]
+id = "build-cache"
+paths = ["${GOCACHE}", "{cache}/go-build", "{localappdata}/go-build"]
+markers = ["README", "00", "ff", "trim.txt"]
+
+[[adapter.global]]
+id = "module-cache"
+paths = ["${GOMODCACHE}", "${GOPATH:-~/go}/pkg/mod"]
+markers = ["cache/download", "cache"]
+
+# ───────────────────────────── .NET ─────────────────────────────
+[[adapter]]
+id = "dotnet"
+manifests = ["*.csproj", "*.fsproj", "*.vbproj", "*.sln", "*.slnx", "Directory.Build.props"]
+workspace = ["*.sln", "*.slnx"]
+
+[[adapter.target]]
+id = "obj"
+path = "obj"
+kind = "build-artifacts"
+when = ["*.csproj", "*.fsproj", "*.vbproj"]
+requires = ["project.assets.json", "*.nuget.g.props", "*.nuget.dgspec.json", "Debug", "Release"]
+
+[[adapter.target]]
+id = "bin"
+path = "bin"
+kind = "build-artifacts"
+when = ["*.csproj", "*.fsproj", "*.vbproj"]
+requires = ["Debug/net*", "Release/net*", "Debug/*/*.dll", "Release/*/*.dll", "Debug/*.dll", "Release/*.dll"]
+
+[[adapter.global]]
+id = "nuget-packages"
+paths = ["${NUGET_PACKAGES}", "~/.nuget/packages"]
+markers = ["*/*/*.nupkg.metadata", "*/*/*.nuspec", "*"]
+
+[[adapter.global]]
+id = "nuget-http-cache"
+paths = ["${NUGET_HTTP_CACHE_PATH}", "{data}/NuGet/v3-cache", "{data}/NuGet/http-cache", "{localappdata}/NuGet/v3-cache"]
+markers = ["*"]
+
+# ───────────────────────────── Swift ─────────────────────────────
+[[adapter]]
+id = "swift"
+manifests = ["Package.swift", "Podfile", "*.xcodeproj", "*.xcworkspace"]
+workspace = ["*.xcworkspace"]
+
+[[adapter.target]]
+id = "build"
+path = ".build"
+kind = "build-artifacts"
+when = ["Package.swift"]
+requires = ["debug", "release", "checkouts", "repositories", "artifacts", "workspace-state.json", "*-*-*"]
+
+[[adapter.target]]
+id = "pods"
+path = "Pods"
+kind = "dependencies"
+when = ["Podfile"]
+requires = ["Manifest.lock", "Pods.xcodeproj"]
+
+[[adapter.global]]
+id = "derived-data"
+kind = "build-artifacts"
+paths = ["~/Library/Developer/Xcode/DerivedData"]
+markers = ["*/Build", "*/info.plist", "ModuleCache.noindex"]
+
+[[adapter.global]]
+id = "swiftpm-cache"
+paths = ["~/Library/Caches/org.swift.swiftpm", "{cache}/org.swift.swiftpm"]
+markers = ["repositories", "artifacts", "manifests"]
+
+[[adapter.global]]
+id = "cocoapods-cache"
+paths = ["~/Library/Caches/CocoaPods"]
+markers = ["Pods", "*"]
+
+# ───────────────────────────── Zig ─────────────────────────────
+[[adapter]]
+id = "zig"
+manifests = ["build.zig", "build.zig.zon"]
+
+[[adapter.target]]
+id = "cache"
+path = ".zig-cache"
+kind = "project-cache"
+
+[[adapter.target]]
+id = "legacy-cache"
+path = "zig-cache"
+kind = "project-cache"
+
+[[adapter.target]]
+id = "out"
+path = "zig-out"
+kind = "build-artifacts"
+
+[[adapter.global]]
+id = "global-cache"
+paths = ["${ZIG_GLOBAL_CACHE_DIR}", "{cache}/zig", "{localappdata}/zig"]
+markers = ["o", "h", "z", "p", "tmp"]
+
+# ───────────────────────────── Flutter / Dart ─────────────────────────────
+[[adapter]]
+id = "dart"
+manifests = ["pubspec.yaml"]
+workspace = ["melos.yaml", "pubspec.yaml:workspace:"]
+
+[[adapter.target]]
+id = "dart-tool"
+path = ".dart_tool"
+kind = "project-cache"
+
+[[adapter.target]]
+id = "build"
+path = "build"
+kind = "build-artifacts"
+requires = [".last_build_id", "flutter_assets", "app", "web", "linux", "macos", "windows", "ios", "native_assets", "*.cache.dill.track.dill"]
+
+[[adapter.global]]
+id = "pub-cache"
+paths = ["${PUB_CACHE}", "~/.pub-cache", "{localappdata}/Pub/Cache"]
+markers = ["hosted", "git", "hosted-hashes"]
+
+# ───────────────────────────── Ruby ─────────────────────────────
+[[adapter]]
+id = "ruby"
+manifests = ["Gemfile", "gems.rb", "*.gemspec"]
+
+[[adapter.target]]
+id = "vendor-bundle"
+path = "vendor/bundle"
+kind = "dependencies"
+requires = ["ruby", "jruby", "truffleruby"]
+
+[[adapter.target]]
+id = "vendor-cache"
+path = "vendor/cache"
+kind = "dependencies"
+# A vendored gem cache is normally committed with the project: it cannot be re-created at will.
+regenerable = false
+requires = ["*.gem"]
+
+[[adapter.global]]
+id = "bundler-cache"
+paths = ["${BUNDLE_USER_CACHE}", "${BUNDLE_USER_HOME:-~/.bundle}/cache", "{cache}/bundler"]
+markers = ["compact_index", "git", "*"]
+
+[[adapter.global]]
+id = "gems"
+kind = "dependencies"
+regenerable = false
+paths = ["${GEM_HOME}", "{data}/gem", "~/.gem"]
+markers = ["gems", "specifications", "ruby/*/gems", "ruby/*/specifications"]
+
+# ───────────────────────────── Elixir / Erlang ─────────────────────────────
+[[adapter]]
+id = "elixir"
+manifests = ["mix.exs", "rebar.config"]
+workspace = ["mix.exs:apps_path"]
+
+[[adapter.target]]
+id = "build"
+path = "_build"
+kind = "build-artifacts"
+
+[[adapter.target]]
+id = "deps"
+path = "deps"
+kind = "dependencies"
+when = ["mix.exs"]
+requires = ["*/mix.exs", "*/rebar.config", "*/Makefile", "*/.hex"]
+
+[[adapter.global]]
+id = "hex-packages"
+paths = ["${HEX_HOME:-~/.hex}/packages"]
+markers = ["hexpm", "*"]
+
+[[adapter.global]]
+id = "rebar3-cache"
+paths = ["{cache}/rebar3"]
+markers = ["hex", "plugins", "lib"]
+
+# ───────────────────────────── Docker / OCI ─────────────────────────────
+# Docker resources (images, build cache, containers, volumes) are analyzed through the Docker
+# Engine API, never through the filesystem. This adapter only tags projects that use Docker.
+[[adapter]]
+id = "docker"
+manifests = [
+    "Dockerfile",
+    "Containerfile",
+    "compose.yaml",
+    "compose.yml",
+    "docker-compose.yaml",
+    "docker-compose.yml",
+    "docker-bake.hcl",
+]

@@ -83,6 +83,8 @@ pub enum TargetKind {
     ProjectCache,
     /// A cache shared by every project of the user (`~/.cargo/registry`, `~/.npm`).
     GlobalCache,
+    /// Compilers and SDKs installed for the user (`~/.rustup/toolchains`). Never cleaned up.
+    Toolchain,
 }
 
 impl TargetKind {
@@ -92,6 +94,7 @@ impl TargetKind {
             TargetKind::BuildArtifacts => "build-artifacts",
             TargetKind::ProjectCache => "project-cache",
             TargetKind::GlobalCache => "global-cache",
+            TargetKind::Toolchain => "toolchain",
         }
     }
 }
@@ -197,6 +200,11 @@ pub struct Target {
     pub newest_mtime: Option<i64>,
     /// Already served by a Slimmy backend.
     pub managed: bool,
+    /// Other trees hard-link or clone files out of this one (a pnpm store, the uv cache).
+    /// Moving it to another filesystem would turn those links into full copies, so only
+    /// in-place optimizations are ever proposed for it.
+    #[serde(default)]
+    pub link_source: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
