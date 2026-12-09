@@ -713,6 +713,7 @@ dependencies = [
  "slimmy-core",
  "slimmy-platform",
  "tempfile",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
