@@ -220,7 +220,7 @@ pub fn scan(options: &ScanOptions, registry: &Registry, env: &Env, sink: &dyn Pr
                 shared.report(None, false);
                 !cancel.is_cancelled()
             });
-            let backend = backend_for(volumes::volume_for(boundaries.volumes(), &path), link_source);
+            let backend = backend_for(volumes::volume_for(boundaries.volumes(), &path), link_source, options.native_compression);
             let mut task = tasks[index].lock().unwrap_or_else(|e| e.into_inner());
             task.estimate.sampled = sample.sampled;
             task.estimate.compression = estimate::compression_savings(&size, sample, backend, link_source, options.block_size as u64);
@@ -365,7 +365,9 @@ fn find_duplicates(
         let domain = match volume.map(|v| (v, &volumes[v])) {
             _ if task.managed => NO_DOMAIN,
             Some((v, volume)) if volume.capabilities.dedupe_range && !volume.read_only => v as u32,
-            Some((_, volume)) if backend_for(Some(volume), task.candidate.link_source) == Backend::Store => (volumes.len() + index) as u32,
+            Some((_, volume)) if backend_for(Some(volume), task.candidate.link_source, options.native_compression) == Backend::Store => {
+                (volumes.len() + index) as u32
+            }
             _ => NO_DOMAIN,
         };
         for mut candidate in std::mem::take(&mut task.measured.duplicates) {

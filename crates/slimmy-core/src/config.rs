@@ -120,11 +120,23 @@ pub struct Compression {
     pub min_gain_percent: u8,
     /// Memory the block cache of one mounted store may use.
     pub cache_mib: u32,
+    /// Allow backends that are implemented but not yet validated on this platform (the
+    /// filesystem's own compression on Btrfs and NTFS). Off by default.
+    pub experimental_backends: bool,
 }
 
 impl Default for Compression {
     fn default() -> Self {
-        Compression { codec: "zstd".into(), level_hot: 1, level_warm: 3, level_cold: 9, block_size_kib: 128, min_gain_percent: 5, cache_mib: 64 }
+        Compression {
+            codec: "zstd".into(),
+            level_hot: 1,
+            level_warm: 3,
+            level_cold: 9,
+            block_size_kib: 128,
+            min_gain_percent: 5,
+            cache_mib: 64,
+            experimental_backends: false,
+        }
     }
 }
 

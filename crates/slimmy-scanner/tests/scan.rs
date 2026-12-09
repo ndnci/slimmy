@@ -134,7 +134,7 @@ fn a_scan_finds_measures_and_estimates_without_touching_anything() {
     assert!(report.global_caches.iter().any(|t| t.rule == "rust.cargo-registry"));
 
     // Estimates come from compressing real samples: text shrinks, random bytes do not.
-    let backend = backend_for(slimmy_platform::volumes::volume_for(&report.volumes, &build.path), false);
+    let backend = backend_for(slimmy_platform::volumes::volume_for(&report.volumes, &build.path), false, false);
     assert!(build.estimate.sampled > 0 && registry.estimate.sampled > 0);
     if backend != Backend::None {
         assert!(build.estimate.compression > build.size.physical / 3, "{:?} of {:?}", build.estimate, build.size);
@@ -359,7 +359,7 @@ fn duplicates_are_found_and_valued_by_what_can_really_be_shared() {
     let one = std::fs::metadata(project.join("node_modules/a/lib.js")).map(|md| physical(&md)).unwrap();
     if volume.capabilities.dedupe_range {
         assert_eq!(group.reclaimable, 3 * one, "the filesystem can share all four copies");
-    } else if backend_for(Some(volume), false) == Backend::Store {
+    } else if backend_for(Some(volume), false, false) == Backend::Store {
         assert_eq!(group.reclaimable, 2 * one, "one store keeps one copy of the three it holds; the fourth lives elsewhere");
     } else {
         assert_eq!(group.reclaimable, 0);

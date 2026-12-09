@@ -25,10 +25,19 @@ pub enum Backend {
     None,
 }
 
-pub fn backend_for(volume: Option<&Volume>, link_source: bool) -> Backend {
+/// `native` says whether the filesystem's own compression may be used; it is off until that
+/// backend is validated on the platform. A store is never stacked on a filesystem that
+/// compresses by itself, so such a volume then gets no estimate at all.
+pub fn backend_for(volume: Option<&Volume>, link_source: bool, native: bool) -> Backend {
     match volume {
         Some(v) if v.read_only => Backend::None,
-        Some(v) if v.capabilities.native_compression && v.capabilities.per_directory_compression => Backend::Native,
+        Some(v) if v.capabilities.native_compression => {
+            if native && v.capabilities.per_directory_compression {
+                Backend::Native
+            } else {
+                Backend::None
+            }
+        }
         // A tree other trees link into cannot move to another filesystem.
         Some(v) if v.capabilities.fuse && !link_source => Backend::Store,
         _ => Backend::None,
@@ -160,11 +169,13 @@ mod tests {
         };
         let native = Capabilities { native_compression: true, per_directory_compression: true, fuse: true, ..Default::default() };
         let fuse = Capabilities { fuse: true, ..Default::default() };
-        assert_eq!(backend_for(Some(&volume(native, false)), true), Backend::Native);
-        assert_eq!(backend_for(Some(&volume(fuse, false)), false), Backend::Store);
-        assert_eq!(backend_for(Some(&volume(fuse, false)), true), Backend::None);
-        assert_eq!(backend_for(Some(&volume(fuse, true)), false), Backend::None);
-        assert_eq!(backend_for(Some(&volume(Capabilities::default(), false)), false), Backend::None);
-        assert_eq!(backend_for(None, false), Backend::None);
+        assert_eq!(backend_for(Some(&volume(native, false)), true, true), Backend::Native);
+        assert_eq!(backend_for(Some(&volume(fuse, false)), false, true), Backend::Store);
+        assert_eq!(backend_for(Some(&volume(fuse, false)), true, true), Backend::None);
+        assert_eq!(backend_for(Some(&volume(fuse, true)), false, true), Backend::None);
+        assert_eq!(backend_for(Some(&volume(Capabilities::default(), false)), false, true), Backend::None);
+        assert_eq!(backend_for(None, false, true), Backend::None);
+        assert_eq!(backend_for(Some(&volume(native, false)), false, false), Backend::None, "no store on top of native compression");
+        assert_eq!(backend_for(Some(&volume(native, false)), true, false), Backend::None);
     }
 }

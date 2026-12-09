@@ -31,6 +31,9 @@ pub struct ScanOptions {
     /// Block size and codec the estimate is made for: those the store would use.
     pub block_size: usize,
     pub compression: Settings,
+    /// Estimate for the filesystem's own compression where it exists. Off while that backend
+    /// is experimental: the estimate is then made for the compressed store instead.
+    pub native_compression: bool,
     /// Sample budget per target, in blocks. More blocks, tighter estimate, slower scan.
     pub sample_blocks: usize,
 }
@@ -53,6 +56,7 @@ impl Default for ScanOptions {
             workers: std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(8),
             block_size: 128 * 1024,
             compression: Settings { codec: Codec::Zstd, level: 3, min_gain_percent: 5 },
+            native_compression: false,
             sample_blocks: 256,
         }
     }
@@ -80,6 +84,7 @@ impl ScanOptions {
             workers: config.performance.effective_workers(),
             block_size,
             compression: Settings { codec, level: config.compression.level_warm, min_gain_percent: config.compression.min_gain_percent },
+            native_compression: config.compression.experimental_backends,
             ..ScanOptions::default()
         })
     }
