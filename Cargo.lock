@@ -889,6 +889,23 @@ dependencies = [
 [[package]]
 name = "slimmy-engine"
 version = "0.1.0"
+dependencies = [
+ "blake3",
+ "libc",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "slimmy-compression",
+ "slimmy-core",
+ "slimmy-dedup",
+ "slimmy-ecosystems",
+ "slimmy-fuse",
+ "slimmy-platform",
+ "slimmy-scanner",
+ "slimmy-storage",
+ "tempfile",
+ "tracing",
+]
 
 [[package]]
 name = "slimmy-fuse"

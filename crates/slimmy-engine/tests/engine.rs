@@ -1,0 +1,581 @@
+#![cfg(target_os = "linux")]
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+//! The engine end to end, on real directories and real FUSE mounts: adoption, restoration,
+//! recovery from every interrupted stage, plan execution and guarded cleanup.
+//!
+//! Skipped (and saying so) where FUSE mounts are not possible.
+
+use slimmy_core::config::Config;
+use slimmy_core::model::ScanMode;
+use slimmy_core::plan::{ActionKind, Outcome};
+use slimmy_core::progress::{CancelToken, NoProgress};
+use slimmy_core::{Error, Result};
+use slimmy_ecosystems::{Env, Os, Registry};
+use slimmy_engine::managed::{self, Journal, Operation, Stage};
+use slimmy_engine::{AdoptOptions, Engine, Layout, PlanOptions, fingerprint};
+use slimmy_fuse::mount::{self, MountState};
+use slimmy_storage::{Store, StoreOptions, transfer};
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::OnceLock;
+use std::time::Duration;
+
+/// The mount helper belongs to another package: build it once, next to this test binary.
+fn helper() -> PathBuf {
+    static HELPER: OnceLock<PathBuf> = OnceLock::new();
+    HELPER
+        .get_or_init(|| {
+            // The profile directory is the one directly below the target directory, whatever
+            // the layout cargo uses below it for test binaries.
+            let target = Path::new(env!("CARGO_TARGET_TMPDIR")).parent().unwrap().to_path_buf();
+            let exe = std::env::current_exe().unwrap();
+            let profile_dir =
+                exe.ancestors().find(|dir| dir.parent() == Some(target.as_path())).expect("test binary below the target directory").to_path_buf();
+            let release = profile_dir.file_name().is_some_and(|name| name == "release");
+            let mut cargo = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+            cargo.args(["build", "--quiet", "-p", "slimmy-fuse", "--bin", "slimmy-fs"]);
+            if release {
+                cargo.arg("--release");
+            }
+            assert!(cargo.status().expect("run cargo").success(), "could not build slimmy-fs");
+            let helper = profile_dir.join("slimmy-fs");
+            assert!(helper.exists(), "{} is missing", helper.display());
+            helper
+        })
+        .clone()
+}
+
+fn fuse_available() -> bool {
+    let ok = Path::new("/dev/fuse").exists() && Command::new("fusermount3").arg("-V").output().is_ok_and(|o| o.status.success());
+    if !ok {
+        eprintln!("skipped: FUSE mounts are not available here");
+    }
+    ok
+}
+
+struct Bench {
+    root: tempfile::TempDir,
+    engine: Engine,
+}
+
+impl Bench {
+    /// A private world on the real disk (not a tmpfs): its own home, data and projects.
+    fn new() -> Bench {
+        Bench::with_config(Config::default())
+    }
+
+    fn with_config(config: Config) -> Bench {
+        let root = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+        let home = root.path().join("home");
+        fs::create_dir_all(&home).unwrap();
+        let mut engine = Engine::with(Layout::under(&root.path().join("slimmy")), config, Registry::builtin(), Env::new(&home, Os::Linux)).unwrap();
+        engine.helper = Some(helper());
+        Bench { root, engine }
+    }
+
+    fn home(&self) -> PathBuf {
+        self.root.path().join("home")
+    }
+
+    /// A JavaScript project whose `node_modules` holds about `mib` MiB of source-like text.
+    fn project(&self, name: &str, mib: usize) -> PathBuf {
+        let project = self.home().join(name);
+        let modules = project.join("node_modules");
+        fs::create_dir_all(modules.join("left-pad/lib")).unwrap();
+        fs::write(project.join("package.json"), "{\"name\":\"demo\",\"dependencies\":{\"left-pad\":\"1.3.0\"}}").unwrap();
+        fs::write(project.join("index.js"), "require('left-pad')\n").unwrap();
+        let mut seed = 0x9E37_79B9_7F4A_7C15u64 ^ name.len() as u64;
+        for file in 0..mib * 8 {
+            let dir = modules.join(format!("pkg-{}/dist", file % 23));
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join(format!("chunk-{file}.js")), source_text(&mut seed, 128 << 10)).unwrap();
+        }
+        fs::write(modules.join("left-pad/lib/index.js"), "module.exports = (s, n) => String(s).padStart(n)\n").unwrap();
+        fs::write(modules.join("left-pad/run.sh"), "#!/bin/sh\necho ok\n").unwrap();
+        fs::set_permissions(modules.join("left-pad/run.sh"), fs::Permissions::from_mode(0o755)).unwrap();
+        std::os::unix::fs::symlink("left-pad/lib/index.js", modules.join("entry.js")).unwrap();
+        fs::hard_link(modules.join("left-pad/lib/index.js"), modules.join("left-pad/lib/copy.js")).unwrap();
+        fs::create_dir_all(modules.join(".cache/empty")).unwrap();
+        project
+    }
+
+    fn adopt(&self, path: &Path) -> Result<slimmy_engine::MigrationReport> {
+        self.engine.adopt(path, &AdoptOptions::default(), &NoProgress, &CancelToken::new())
+    }
+
+    fn containers(&self) -> Vec<PathBuf> {
+        managed::containers(&self.engine.layout, &self.engine.volumes(), slimmy_platform::current_uid())
+    }
+
+    fn digest(&self, path: &Path) -> [u8; 32] {
+        portrait(path)
+    }
+}
+
+/// Everything a program can observe in a tree, in a form that does not depend on the
+/// filesystem serving it: names, types, permissions, owners, modification times, link
+/// targets, which names share an inode, and every byte of every file. (The engine's own
+/// fingerprint also covers directory sizes, which only compare on one filesystem.)
+fn portrait(root: &Path) -> [u8; 32] {
+    use std::os::unix::fs::MetadataExt;
+    let mut hasher = blake3::Hasher::new();
+    let mut inodes: std::collections::HashMap<u64, usize> = std::collections::HashMap::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let mut entries: Vec<_> = fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).collect();
+        entries.sort();
+        hasher.update(format!("dir {:?} {}\n", dir.strip_prefix(root).unwrap(), entries.len()).as_bytes());
+        for path in entries {
+            let md = fs::symlink_metadata(&path).unwrap();
+            let name = path.strip_prefix(root).unwrap();
+            let common = format!("{name:?} {:o} {} {} {}.{}", md.mode(), md.uid(), md.gid(), md.mtime(), md.mtime_nsec());
+            if md.is_dir() {
+                hasher.update(format!("d {common}\n").as_bytes());
+                stack.push(path);
+            } else if md.file_type().is_symlink() {
+                hasher.update(format!("l {common} {:?}\n", fs::read_link(&path).unwrap()).as_bytes());
+            } else {
+                let next = inodes.len();
+                let inode = *inodes.entry(md.ino()).or_insert(next);
+                hasher.update(format!("f {common} {} {} #{inode}\n", md.len(), md.nlink()).as_bytes());
+                hasher.update(&fs::read(&path).unwrap());
+            }
+        }
+    }
+    *hasher.finalize().as_bytes()
+}
+
+impl Drop for Bench {
+    fn drop(&mut self) {
+        // Never leave a mount behind, whatever the test did.
+        for status in self.engine.managed() {
+            let path = &status.origin.path;
+            if mount::state(path) != MountState::NotMounted {
+                let _ = mount::stop(path);
+                let _ = mount::detach_stale(path);
+            }
+            mount::wait_store_released(&status.location.join(managed::STORE_DIR), Duration::from_secs(20));
+            if mount::is_placeholder(path) {
+                let _ = mount::remove_placeholder(path);
+            }
+        }
+    }
+}
+
+/// Text with the statistics of minified source: a small vocabulary, long lines, some noise.
+fn source_text(seed: &mut u64, len: usize) -> Vec<u8> {
+    const WORDS: [&str; 24] = [
+        "function",
+        "return",
+        "const",
+        "exports",
+        "require",
+        "module",
+        "prototype",
+        "undefined",
+        "arguments",
+        "length",
+        "this",
+        "typeof",
+        "object",
+        "string",
+        "=>",
+        "===",
+        "{",
+        "}",
+        "(",
+        ")",
+        ";",
+        "null",
+        "await",
+        "async",
+    ];
+    let mut next = || {
+        *seed ^= *seed << 13;
+        *seed ^= *seed >> 7;
+        *seed ^= *seed << 17;
+        *seed
+    };
+    let mut out = Vec::with_capacity(len + 32);
+    while out.len() < len {
+        let r = next();
+        if r % 7 == 0 {
+            out.extend_from_slice(format!("_{:x}", r >> 40).as_bytes());
+        } else {
+            out.extend_from_slice(WORDS[(r >> 8) as usize % WORDS.len()].as_bytes());
+        }
+        out.push(if r % 31 == 0 { b'\n' } else { b' ' });
+    }
+    out.truncate(len);
+    out
+}
+
+fn kinds(engine: &Engine) -> Vec<(String, String)> {
+    let mut history = engine.history(100, 0).unwrap();
+    history.sort_by_key(|entry| entry.id);
+    history.into_iter().map(|entry| (entry.kind, entry.outcome)).collect()
+}
+
+#[test]
+fn a_directory_is_adopted_served_and_restored_without_changing_a_byte() {
+    if !fuse_available() {
+        return;
+    }
+    let bench = Bench::new();
+    let modules = bench.project("app", 6).join("node_modules");
+    let before = fingerprint(&modules, &CancelToken::new()).unwrap();
+    let content = bench.digest(&modules);
+
+    let report = bench.adopt(&modules).unwrap();
+    assert_eq!(report.files, before.files);
+    assert_eq!(report.logical_bytes, before.logical);
+    assert_eq!(report.physical_before, before.physical);
+    assert!(report.physical_after < report.physical_before / 2, "{report:?}");
+
+    // Same path, same content, same metadata; served by the store.
+    assert_eq!(mount::state(&modules), MountState::Mounted);
+    assert_eq!(bench.digest(&modules), content);
+    assert_eq!(fs::read_link(modules.join("entry.js")).unwrap(), Path::new("left-pad/lib/index.js"));
+    assert_eq!(fs::metadata(modules.join("left-pad/run.sh")).unwrap().permissions().mode() & 0o777, 0o755);
+    assert!(Command::new(modules.join("left-pad/run.sh")).output().unwrap().status.success());
+    let status = bench.engine.managed();
+    assert_eq!(status.len(), 1);
+    assert_eq!((status[0].state.as_str(), status[0].origin.path.as_path()), ("mounted", modules.as_path()));
+    assert!(status[0].disk_bytes > 0 && status[0].disk_bytes < before.physical);
+    // No trace of the migration next to the directory.
+    let siblings: Vec<_> = fs::read_dir(modules.parent().unwrap()).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert!(!siblings.iter().any(|name| name.to_string_lossy().contains("slimmy")), "{siblings:?}");
+
+    // It keeps working as a directory.
+    fs::create_dir(modules.join("new-pkg")).unwrap();
+    fs::write(modules.join("new-pkg/index.js"), b"module.exports = 42\n").unwrap();
+    let live = bench.digest(&modules);
+
+    // Unmounted, the path refuses access instead of posing as an empty directory.
+    bench.engine.unmount(&modules).unwrap();
+    assert_eq!(fs::read_dir(&modules).unwrap_err().kind(), std::io::ErrorKind::PermissionDenied);
+    assert_eq!(bench.engine.managed()[0].state, "not-mounted");
+    let remounted = bench.engine.mount_all();
+    assert!(remounted.iter().all(|(_, result)| result.is_ok()), "{remounted:?}");
+    assert_eq!(bench.digest(&modules), live);
+
+    // The store itself is sound, and maintenance leaves it mounted.
+    assert!(bench.engine.verify(&modules, &CancelToken::new()).unwrap().is_ok());
+    assert_eq!(mount::state(&modules), MountState::Mounted);
+
+    let restored = bench.engine.restore(&modules, false, &NoProgress, &CancelToken::new()).unwrap();
+    assert_eq!(restored.files, before.files + 1);
+    assert_eq!(mount::state(&modules), MountState::NotMounted);
+    assert!(!mount::is_placeholder(&modules));
+    assert_eq!(bench.digest(&modules), live);
+    assert!(bench.engine.managed().is_empty());
+    assert!(bench.containers().is_empty());
+    assert_eq!(kinds(&bench.engine), [("adopt-into-store".to_string(), "done".to_string()), ("restore".to_string(), "done".to_string())]);
+    let totals = bench.engine.totals().unwrap();
+    assert_eq!(totals.operations, 2);
+}
+
+#[test]
+fn what_must_not_be_moved_is_refused_and_left_alone() {
+    if !fuse_available() {
+        return;
+    }
+    let mut config = Config::default();
+    let bench = Bench::new();
+    let project = bench.project("app", 1);
+    let modules = project.join("node_modules");
+    let before = bench.digest(&modules);
+    let refused = |result: Result<slimmy_engine::MigrationReport>| matches!(result, Err(Error::Refused(_)));
+
+    // A repository, the home directory, a path through a symbolic link, Slimmy's own data.
+    fs::create_dir_all(project.join(".git")).unwrap();
+    assert!(refused(bench.adopt(&project)));
+    assert!(refused(bench.adopt(&bench.home())));
+    std::os::unix::fs::symlink(&project, bench.home().join("link")).unwrap();
+    assert!(refused(bench.adopt(&bench.home().join("link/node_modules"))));
+    assert!(refused(bench.adopt(&bench.engine.layout.data_dir)));
+
+    // A directory a process is working in.
+    let mut holder = Command::new("sleep").arg("30").current_dir(&modules).spawn().unwrap();
+    let busy = bench.adopt(&modules);
+    holder.kill().unwrap();
+    holder.wait().unwrap();
+    assert!(matches!(busy, Err(Error::Busy(_))), "{busy:?}");
+
+    // A cancelled adoption.
+    let cancel = CancelToken::new();
+    cancel.cancel();
+    assert!(matches!(bench.engine.adopt(&modules, &AdoptOptions::default(), &NoProgress, &cancel), Err(Error::Cancelled)));
+
+    // A protected path.
+    config.scan.protected = vec![project.clone()];
+    let protecting =
+        Engine::with(Layout::under(&bench.root.path().join("other")), config, Registry::builtin(), Env::new(bench.home(), Os::Linux)).unwrap();
+    assert!(refused(protecting.adopt(&modules, &AdoptOptions::default(), &NoProgress, &CancelToken::new())));
+
+    assert_eq!(bench.digest(&modules), before);
+    assert_eq!(mount::state(&modules), MountState::NotMounted);
+    assert!(bench.containers().is_empty());
+    assert!(bench.engine.managed().is_empty());
+
+    // Once managed, neither it nor anything around it is adopted again.
+    bench.adopt(&modules).unwrap();
+    assert!(refused(bench.adopt(&modules)));
+    assert!(refused(bench.adopt(&modules.join("left-pad"))));
+}
+
+/// The states a crash can leave behind are rebuilt by hand, exactly as the migration writes
+/// them, and `recover` must bring each one to a consistent end with no byte lost.
+#[test]
+fn an_interrupted_adoption_is_rolled_back_or_completed() {
+    if !fuse_available() {
+        return;
+    }
+    let bench = Bench::new();
+    let engine = &bench.engine;
+    let uid = slimmy_platform::current_uid();
+    let modules = bench.project("app", 1).join("node_modules");
+    let before = bench.digest(&modules);
+    let sidecar = |id: &str| modules.with_file_name(format!(".node_modules.slimmy-original-{id}"));
+
+    // Killed while copying: the original was never touched.
+    let id = managed::new_id(&modules);
+    let container = managed::create_container(&engine.layout, &engine.volumes(), uid, &modules, &id).unwrap();
+    let mut journal = Journal::new(Operation::Adopt, Stage::Importing, &id, &modules, &sidecar(&id));
+    journal.advance(&container, Stage::Importing).unwrap();
+    let mut store = Store::create(&container.join(managed::STORE_DIR), StoreOptions::default()).unwrap();
+    store.sync().unwrap();
+    drop(store);
+    // Nothing is listed as managed, and nothing can be started on it, until it is repaired.
+    assert!(engine.managed().is_empty());
+    let recovered = engine.recover();
+    assert_eq!(recovered.len(), 1);
+    assert_eq!(recovered[0].1.as_ref().unwrap().outcome, "rolled-back");
+    assert!(!container.exists());
+    assert_eq!(bench.digest(&modules), before);
+
+    // Killed right after the original was set aside, before the placeholder existed.
+    let id = managed::new_id(&modules);
+    let container = managed::create_container(&engine.layout, &engine.volumes(), uid, &modules, &id).unwrap();
+    let mut journal = Journal::new(Operation::Adopt, Stage::Importing, &id, &modules, &sidecar(&id));
+    journal.advance(&container, Stage::Switching).unwrap();
+    fs::rename(&modules, sidecar(&id)).unwrap();
+    assert_eq!(engine.recover()[0].1.as_ref().unwrap().outcome, "rolled-back");
+    assert_eq!(bench.digest(&modules), before);
+    assert!(!sidecar(&id).exists() && !container.exists());
+
+    // Killed with the placeholder in place and no mount yet.
+    let id = managed::new_id(&modules);
+    let container = managed::create_container(&engine.layout, &engine.volumes(), uid, &modules, &id).unwrap();
+    let mut journal = Journal::new(Operation::Adopt, Stage::Importing, &id, &modules, &sidecar(&id));
+    journal.advance(&container, Stage::Switching).unwrap();
+    fs::rename(&modules, sidecar(&id)).unwrap();
+    mount::create_placeholder(&modules).unwrap();
+    assert_eq!(engine.recover()[0].1.as_ref().unwrap().outcome, "rolled-back");
+    assert_eq!(bench.digest(&modules), before);
+    assert!(!sidecar(&id).exists() && !container.exists());
+
+    // Killed before the journal moved on although nothing was renamed yet: the journal says
+    // "switching", the directory is still in place. It must simply stay.
+    let id = managed::new_id(&modules);
+    let container = managed::create_container(&engine.layout, &engine.volumes(), uid, &modules, &id).unwrap();
+    let mut journal = Journal::new(Operation::Adopt, Stage::Importing, &id, &modules, &sidecar(&id));
+    journal.advance(&container, Stage::Switching).unwrap();
+    assert_eq!(engine.recover()[0].1.as_ref().unwrap().outcome, "rolled-back");
+    assert_eq!(bench.digest(&modules), before);
+
+    // Killed after the commit, before the set-aside original was deleted.
+    bench.adopt(&modules).unwrap();
+    let status = engine.managed().remove(0);
+    let leftover = sidecar(&status.origin.id);
+    fs::create_dir_all(leftover.join("pkg")).unwrap();
+    fs::write(leftover.join("pkg/old.js"), b"old").unwrap();
+    let mut journal = Journal::new(Operation::Adopt, Stage::Switching, &status.origin.id, &modules, &leftover);
+    journal.advance(&status.location, Stage::Committed).unwrap();
+    assert_eq!(engine.managed()[0].state, "migrating");
+    assert!(matches!(engine.restore(&modules, false, &NoProgress, &CancelToken::new()), Err(Error::Busy(_))));
+    assert_eq!(engine.recover()[0].1.as_ref().unwrap().outcome, "completed");
+    assert!(!leftover.exists());
+    assert_eq!(engine.managed()[0].state, "mounted");
+    assert_eq!(bench.digest(&modules), before);
+    assert!(engine.recover().is_empty());
+}
+
+#[test]
+fn an_interrupted_restoration_is_rolled_back_or_completed() {
+    if !fuse_available() {
+        return;
+    }
+    let bench = Bench::new();
+    let engine = &bench.engine;
+    let modules = bench.project("app", 1).join("node_modules");
+    let before = bench.digest(&modules);
+    bench.adopt(&modules).unwrap();
+    let status = engine.managed().remove(0);
+    let temp = modules.with_file_name(format!(".node_modules.slimmy-restore-{}", status.origin.id));
+
+    // Killed while copying out: the store is still the only complete copy.
+    engine.unmount(&modules).unwrap();
+    fs::create_dir_all(temp.join("pkg-0")).unwrap();
+    fs::write(temp.join("pkg-0/half.js"), b"half a fi").unwrap();
+    let mut journal = Journal::new(Operation::Restore, Stage::Exporting, &status.origin.id, &modules, &temp);
+    journal.advance(&status.location, Stage::Exporting).unwrap();
+    assert_eq!(engine.recover()[0].1.as_ref().unwrap().outcome, "rolled-back");
+    assert!(!temp.exists());
+    assert!(engine.mount_all().iter().all(|(_, result)| result.is_ok()));
+    assert_eq!(bench.digest(&modules), before);
+
+    // Killed after the copy was verified, before it took the directory's place.
+    engine.unmount(&modules).unwrap();
+    let mut store = Store::open(&status.location.join(managed::STORE_DIR), StoreOptions::default()).unwrap();
+    transfer::export_tree(&mut store, &temp, &mut |_, _| Ok(())).unwrap();
+    store.close().unwrap();
+    let mut journal = Journal::new(Operation::Restore, Stage::Exporting, &status.origin.id, &modules, &temp);
+    journal.advance(&status.location, Stage::Replacing).unwrap();
+    // A managed directory in this state is not mounted again by the daemon.
+    assert!(engine.mount_all().iter().all(|(_, result)| matches!(result, Ok(MountState::NotMounted))));
+    assert_eq!(mount::state(&modules), MountState::NotMounted);
+    assert_eq!(engine.recover()[0].1.as_ref().unwrap().outcome, "completed");
+    assert_eq!(bench.digest(&modules), before);
+    assert!(!temp.exists() && !mount::is_placeholder(&modules));
+    assert!(engine.managed().is_empty() && bench.containers().is_empty());
+
+    // Killed after the move, before the store was deleted.
+    bench.adopt(&modules).unwrap();
+    let status = engine.managed().remove(0);
+    let temp = modules.with_file_name(format!(".node_modules.slimmy-restore-{}", status.origin.id));
+    engine.unmount(&modules).unwrap();
+    let mut store = Store::open(&status.location.join(managed::STORE_DIR), StoreOptions::default()).unwrap();
+    transfer::export_tree(&mut store, &temp, &mut |_, _| Ok(())).unwrap();
+    store.close().unwrap();
+    mount::remove_placeholder(&modules).unwrap();
+    fs::rename(&temp, &modules).unwrap();
+    let mut journal = Journal::new(Operation::Restore, Stage::Exporting, &status.origin.id, &modules, &temp);
+    journal.advance(&status.location, Stage::Replacing).unwrap();
+    assert_eq!(engine.recover()[0].1.as_ref().unwrap().outcome, "completed");
+    assert_eq!(bench.digest(&modules), before);
+    assert!(engine.managed().is_empty() && bench.containers().is_empty());
+}
+
+#[test]
+fn a_plan_is_applied_and_its_estimate_holds() {
+    if !fuse_available() {
+        return;
+    }
+    let bench = Bench::new();
+    let project = bench.project("shop", 48);
+    let modules = project.join("node_modules");
+    let small = bench.project("tiny", 1);
+    let before = bench.digest(&modules);
+
+    let report = bench.engine.scan(ScanMode::Custom, vec![bench.home()], &NoProgress, &CancelToken::new()).unwrap();
+    assert!(report.completed);
+    let target = report.targets().find(|t| t.path == modules).expect("node_modules found").clone();
+    let plan = bench.engine.plan(&report, &PlanOptions::default());
+    assert_eq!(plan.actions.len(), 1, "{plan:?}");
+    assert_eq!(plan.actions[0].kind, ActionKind::AdoptIntoStore { path: modules.clone() });
+    assert!(plan.skipped.iter().any(|s| s.path == small.join("node_modules") && s.reason == "not-worth-it"), "{:?}", plan.skipped);
+
+    let applied = bench.engine.apply(&plan, Some(&report), None, &NoProgress, &CancelToken::new());
+    assert_eq!(applied.results.len(), 1);
+    assert_eq!(applied.results[0].outcome, Outcome::Done, "{applied:?}");
+    assert_eq!(applied.freed_cleanup + applied.saved_dedup, 0);
+    assert_eq!(bench.digest(&modules), before);
+    assert_eq!(kinds(&bench.engine), [("adopt-into-store".to_string(), "done".to_string())]);
+
+    // The promise made by the scan against what the disk says now.
+    let (estimated, measured) = (target.estimate.compression as f64, applied.saved_compression as f64);
+    eprintln!(
+        "estimated {:.2} MiB, measured {:.2} MiB ({:+.1} %)",
+        estimated / 1048576.0,
+        measured / 1048576.0,
+        (estimated / measured - 1.0) * 100.0
+    );
+    assert!((estimated / measured - 1.0).abs() < 0.10, "estimate {estimated} against {measured} measured");
+
+    // A second scan sees it as managed, counts what it really occupies, and plans nothing.
+    let again = bench.engine.scan(ScanMode::Custom, vec![bench.home()], &NoProgress, &CancelToken::new()).unwrap();
+    let managed_target = again.targets().find(|t| t.path == modules).expect("still reported");
+    assert!(managed_target.managed);
+    assert_eq!(managed_target.estimate.compression, 0);
+    assert!(managed_target.size.physical < target.size.physical / 2);
+    assert!(bench.engine.plan(&again, &PlanOptions::default()).actions.is_empty());
+
+    // A plan that went stale is not carried out: the manifest that proved what the directory
+    // is has disappeared.
+    let stale = bench.project("stale", 48);
+    let report = bench.engine.scan(ScanMode::Custom, vec![stale.clone()], &NoProgress, &CancelToken::new()).unwrap();
+    let plan = bench.engine.plan(&report, &PlanOptions::default());
+    assert_eq!(plan.actions.len(), 1);
+    fs::remove_file(stale.join("package.json")).unwrap();
+    let applied = bench.engine.apply(&plan, Some(&report), None, &NoProgress, &CancelToken::new());
+    assert_eq!(applied.results[0].outcome, Outcome::Skipped { reason: "changed".into() });
+    assert_eq!(mount::state(&stale.join("node_modules")), MountState::NotMounted);
+
+    // Cancelled before it starts: nothing is touched.
+    fs::write(stale.join("package.json"), "{}").unwrap();
+    let cancel = CancelToken::new();
+    cancel.cancel();
+    let applied = bench.engine.apply(&plan, Some(&report), None, &NoProgress, &cancel);
+    assert_eq!(applied.results[0].outcome, Outcome::Cancelled);
+}
+
+#[test]
+fn cleanup_deletes_only_what_is_proven_regenerable() {
+    if !fuse_available() {
+        return;
+    }
+    let bench = Bench::new();
+    let engine = &bench.engine;
+    let cancel = CancelToken::new();
+    let refused = |result: Result<u64>| matches!(result, Err(Error::Refused(_)));
+    let project = bench.project("app", 1);
+    let modules = project.join("node_modules");
+
+    // A name proves nothing; neither does a relative path or a link.
+    let lookalike = bench.home().join("documents/node_modules");
+    fs::create_dir_all(&lookalike).unwrap();
+    fs::write(lookalike.join("thesis.tex"), b"years of work").unwrap();
+    assert!(refused(engine.clean(&lookalike, &cancel)));
+    assert!(refused(engine.clean(&project, &cancel)));
+    assert!(refused(engine.clean(&project.join("index.js"), &cancel)));
+    assert!(refused(engine.clean(Path::new("node_modules"), &cancel)));
+    std::os::unix::fs::symlink(&project, bench.home().join("alias")).unwrap();
+    assert!(refused(engine.clean(&bench.home().join("alias/node_modules"), &cancel)));
+    assert!(lookalike.join("thesis.tex").exists() && modules.join("left-pad/lib/index.js").exists());
+
+    // In use: not now.
+    let mut holder = Command::new("sleep").arg("30").current_dir(&modules).spawn().unwrap();
+    let busy = engine.clean(&modules, &cancel);
+    holder.kill().unwrap();
+    holder.wait().unwrap();
+    assert!(matches!(busy, Err(Error::Busy(_))), "{busy:?}");
+
+    // Files that also live elsewhere are not counted as freed, and survive there.
+    let outside = bench.home().join("keep.js");
+    fs::hard_link(modules.join("pkg-0/dist/chunk-0.js"), &outside).unwrap();
+    let size = fingerprint(&modules, &cancel).unwrap();
+    assert!(size.linked_outside > 0);
+    let freed = engine.clean(&modules, &cancel).unwrap();
+    assert_eq!(freed, size.physical - size.linked_outside);
+    assert!(!modules.exists() && project.join("package.json").exists());
+    assert_eq!(fs::metadata(&outside).unwrap().len(), 128 << 10);
+
+    // A managed directory is cleaned by dropping its store.
+    let other = bench.project("other", 2).join("node_modules");
+    let report = engine.scan(ScanMode::Custom, vec![bench.home().join("other")], &NoProgress, &cancel).unwrap();
+    assert!(report.targets().any(|t| t.path == other));
+    engine.adopt(&other, &AdoptOptions { rule: Some("javascript/node-modules".into()), ..Default::default() }, &NoProgress, &cancel).unwrap();
+    assert!(engine.clean(&other, &cancel).unwrap() > 0);
+    assert!(!other.exists() && engine.managed().is_empty() && bench.containers().is_empty());
+    assert!(bench.home().join("other/package.json").exists());
+
+    // Adopted by hand, without an adapter vouching for it: never deleted.
+    let manual = bench.project("manual", 1).join("node_modules");
+    bench.adopt(&manual).unwrap();
+    fs::remove_file(bench.home().join("manual/package.json")).unwrap();
+    assert!(refused(engine.clean(&manual, &cancel)));
+    assert_eq!(mount::state(&manual), MountState::Mounted);
+}

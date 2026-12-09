@@ -1,14 +1,386 @@
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
+//! The optimization engine: scans, plans, applies, and keeps what it manages available.
+//!
+//! Everything a user interface or the daemon does goes through [`Engine`]. It owns no thread
+//! and no long-lived state besides the history database; the mounts it starts live in their
+//! own processes and survive it.
+
+mod apply;
+mod fingerprint;
+mod layout;
+pub mod managed;
+mod migrate;
+pub mod plan;
+mod state;
+
+pub use apply::External;
+pub use fingerprint::{Fingerprint, fingerprint};
+pub use layout::Layout;
+pub use managed::{Managed, Origin};
+pub use migrate::{AdoptOptions, MigrationReport, Recovered};
+pub use plan::PlanOptions;
+pub use state::{HistoryEntry, State, Totals};
+
+use migrate::Context;
+use serde::{Deserialize, Serialize};
+use slimmy_core::config::Config;
+use slimmy_core::model::{ScanMode, ScanReport, Volume};
+use slimmy_core::plan::Plan;
+use slimmy_core::progress::{CancelToken, ProgressSink};
+use slimmy_core::{Error, Result};
+use slimmy_ecosystems::{Candidate, Env, Listing, Registry, RuleWarning};
+use slimmy_fuse::mount::{self, MountState};
+use slimmy_scanner::ScanOptions;
+use slimmy_storage::store::{Stats, VerifyReport};
+use slimmy_storage::{Store, StoreOptions};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+/// A managed directory as it stands right now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ManagedStatus {
+    pub origin: Origin,
+    pub location: PathBuf,
+    /// `mounted`, `not-mounted`, `stale` (its process died), `obstructed` (something else sits
+    /// at the path), `migrating` (an operation was interrupted) or `native`.
+    pub state: String,
+    /// Bytes the container occupies on disk now.
+    pub disk_bytes: u64,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+pub struct Engine {
+    pub layout: Layout,
+    pub config: Config,
+    pub registry: Registry,
+    pub env: Env,
+    /// Rule files that were skipped when the engine was opened.
+    pub rule_warnings: Vec<RuleWarning>,
+    /// The `slimmy-fs` executable, when it is not next to the current one or in `PATH`.
+    pub helper: Option<PathBuf>,
+    uid: u32,
+    state: Mutex<State>,
+}
 
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
+impl Engine {
+    /// Open the engine on `layout` with the user's configuration, rules and environment.
+    pub fn open(layout: Layout) -> Result<Engine> {
+        let config = if layout.config_file.exists() { Config::load_from(&layout.config_file)? } else { Config::default() };
+        let (registry, rule_warnings) = Registry::with_user_rules(&layout.rules_dir);
+        let env = Env::from_process().ok_or_else(|| Error::NotFound("the home directory".into()))?;
+        let mut engine = Engine::with(layout, config, registry, env)?;
+        engine.rule_warnings = rule_warnings;
+        Ok(engine)
+    }
+
+    /// Open the engine with explicit parts.
+    pub fn with(layout: Layout, config: Config, registry: Registry, env: Env) -> Result<Engine> {
+        config.validate()?;
+        slimmy_platform::safefs::create_private_dir(&layout.data_dir)?;
+        let state = State::open(&layout.state_db())?;
+        if let Some(aside) = &state.set_aside {
+            tracing::warn!(path = %aside.display(), "the state database was damaged; it was set aside and a new one started");
+        }
+        Ok(Engine {
+            layout,
+            config,
+            registry,
+            env,
+            rule_warnings: Vec::new(),
+            helper: None,
+            uid: slimmy_platform::current_uid(),
+            state: Mutex::new(state),
+        })
+    }
+
+    pub fn volumes(&self) -> Vec<Volume> {
+        slimmy_platform::volumes::list_volumes()
+    }
+
+    fn context<'a>(&'a self, volumes: &'a [Volume]) -> Context<'a> {
+        Context { layout: &self.layout, config: &self.config, volumes, uid: self.uid, helper: self.helper.clone(), home: Some(self.env.home.clone()) }
+    }
+
+    pub(crate) fn state(&self) -> std::sync::MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub(crate) fn record(&self, kind: &str, path: &Path, outcome: &str, (before, after): (u64, u64), started: Instant, detail: &str) {
+        let entry = HistoryEntry {
+            id: 0,
+            at: slimmy_platform::now(),
+            kind: kind.to_string(),
+            path: path.display().to_string(),
+            outcome: outcome.to_string(),
+            physical_before: before,
+            physical_after: after,
+            duration_ms: started.elapsed().as_millis() as u64,
+            detail: detail.to_string(),
+        };
+        if let Err(e) = self.state().record(&entry) {
+            tracing::warn!(error = %e, "could not record history");
+        }
+    }
+
+    // ───────────────────────────── Scanning and planning ─────────────────────────────
+
+    /// Scan, account for what is already managed, and remember the report.
+    pub fn scan(&self, mode: ScanMode, roots: Vec<PathBuf>, sink: &dyn ProgressSink, cancel: &CancelToken) -> Result<ScanReport> {
+        let mut options = ScanOptions::from_config(&self.config, mode)?;
+        options.skip = vec![self.layout.data_dir.clone(), self.layout.runtime_dir.clone()];
+        if let Some(config_dir) = self.layout.config_file.parent() {
+            options.skip.push(config_dir.to_path_buf());
+        }
+        if !roots.is_empty() {
+            options.roots = roots;
+        }
+        // A scan of chosen directories is about those directories only.
+        options.include_global = mode != ScanMode::Custom;
+        let mut report = slimmy_scanner::scan(&options, &self.registry, &self.env, sink, cancel)?;
+        self.account_for_managed(&mut report);
+        if report.completed
+            && mode != ScanMode::Custom
+            && let Err(e) = managed::write_json(&self.layout.last_scan(), &report)
+        {
+            tracing::warn!(error = %e, "could not save the scan report");
+        }
+        Ok(report)
+    }
+
+    /// A managed directory is read through its mount: what it costs on disk is the size of
+    /// its container, and there is nothing left to promise for it.
+    fn account_for_managed(&self, report: &mut ScanReport) {
+        let managed = managed::list(&self.layout, &report.volumes, self.uid);
+        if managed.is_empty() {
+            return;
+        }
+        let fix = |target: &mut slimmy_core::model::Target| {
+            if let Some(m) = managed.iter().find(|m| m.origin.path == target.path) {
+                target.managed = true;
+                target.estimate = Default::default();
+                if m.is_store() {
+                    target.size.physical = fingerprint(&m.location, &CancelToken::new()).map(|f| f.physical).unwrap_or(target.size.physical);
+                    target.size.shared = 0;
+                }
+            }
+        };
+        report.projects.iter_mut().flat_map(|p| p.targets.iter_mut()).for_each(fix);
+        report.global_caches.iter_mut().for_each(fix);
+        report.summarize();
+    }
+
+    pub fn last_scan(&self) -> Option<ScanReport> {
+        managed::read_json(&self.layout.last_scan()).ok()
+    }
+
+    pub fn plan(&self, report: &ScanReport, options: &PlanOptions) -> Plan {
+        plan::build(report, &self.config, options)
+    }
+
+    /// The adapter rule that recognizes `path` right now, if any. Used to re-validate a
+    /// target immediately before acting on it: plans can be old, directories can be replaced.
+    pub fn recognize(&self, path: &Path) -> Option<Candidate> {
+        if let Some(candidate) = self.registry.global(&self.env).into_iter().find(|c| c.path == path) {
+            return Some(candidate);
+        }
+        let name = path.file_name()?.to_str()?;
+        let mut dir = path.parent();
+        for _ in 0..12 {
+            let current = dir?;
+            if let Ok(listing) = Listing::read(current) {
+                let findings = self.registry.inspect(current, &listing);
+                if let Some(candidate) = findings.targets.into_iter().find(|c| c.path == path) {
+                    return Some(candidate);
+                }
+                if !findings.ecosystems.is_empty()
+                    && let Some(candidate) = self.registry.recursive_match(&findings.ecosystems, path, name)
+                {
+                    return Some(candidate);
+                }
+            }
+            dir = current.parent();
+        }
+        None
+    }
+
+    // ───────────────────────────── Managed directories ─────────────────────────────
+
+    pub fn managed(&self) -> Vec<ManagedStatus> {
+        let volumes = self.volumes();
+        managed::list(&self.layout, &volumes, self.uid)
+            .into_iter()
+            .map(|m| {
+                let state = if !m.is_store() {
+                    "native"
+                } else if managed::Journal::load(&m.location).is_some() {
+                    "migrating"
+                } else {
+                    match mount::state(&m.origin.path) {
+                        MountState::Mounted => "mounted",
+                        MountState::Stale => "stale",
+                        MountState::NotMounted if mount::is_placeholder(&m.origin.path) => "not-mounted",
+                        MountState::NotMounted => "obstructed",
+                    }
+                };
+                let disk_bytes = if m.is_store() { fingerprint(&m.location, &CancelToken::new()).map(|f| f.physical).unwrap_or(0) } else { 0 };
+                ManagedStatus { origin: m.origin, location: m.location, state: state.to_string(), disk_bytes }
+            })
+            .collect()
+    }
+
+    fn find_managed(&self, volumes: &[Volume], path: &Path) -> Result<Managed> {
+        managed::find(&self.layout, volumes, self.uid, path).ok_or_else(|| Error::NotFound(format!("{} is not managed by Slimmy", path.display())))
+    }
+
+    /// Move a directory into a compressed store served at the same path.
+    pub fn adopt(&self, path: &Path, options: &AdoptOptions, sink: &dyn ProgressSink, cancel: &CancelToken) -> Result<MigrationReport> {
+        let started = Instant::now();
+        let volumes = self.volumes();
+        let result = self.context(&volumes).adopt(path, options, sink, cancel);
+        match &result {
+            Ok(report) => self.record("adopt-into-store", path, "done", (report.physical_before, report.physical_after), started, ""),
+            Err(e) => self.record("adopt-into-store", path, if e.is_cancelled() { "cancelled" } else { "failed" }, (0, 0), started, e.code()),
+        }
+        result
+    }
+
+    /// Turn a managed directory back into a plain one. Checks free space first; on any failure
+    /// the store keeps serving the path and nothing is lost.
+    pub fn restore(&self, path: &Path, assume_idle: bool, sink: &dyn ProgressSink, cancel: &CancelToken) -> Result<MigrationReport> {
+        let started = Instant::now();
+        let volumes = self.volumes();
+        let result = self.find_managed(&volumes, path).and_then(|m| {
+            if m.is_store() {
+                self.context(&volumes).restore(&m, assume_idle, sink, cancel)
+            } else {
+                // Native compression: stop compressing new files; existing ones stay readable
+                // as they are and lose their compression as they are rewritten.
+                slimmy_storage::native::disable(path)?;
+                std::fs::remove_file(&m.location).map_err(|e| Error::io(m.location.display().to_string(), e))?;
+                Ok(MigrationReport {
+                    path: path.to_path_buf(),
+                    files: m.origin.files,
+                    logical_bytes: m.origin.logical_bytes,
+                    physical_before: 0,
+                    physical_after: 0,
+                    duration_ms: 0,
+                    warnings: Vec::new(),
+                })
+            }
+        });
+        match &result {
+            Ok(report) => self.record("restore", path, "done", (report.physical_before, report.physical_after), started, ""),
+            Err(e) => self.record("restore", path, if e.is_cancelled() { "cancelled" } else { "failed" }, (0, 0), started, e.code()),
+        }
+        result
+    }
+
+    /// Restore everything, smallest first so that as much as possible fits. Stops at the
+    /// first directory that does not fit rather than filling the disk.
+    pub fn restore_all(&self, assume_idle: bool, sink: &dyn ProgressSink, cancel: &CancelToken) -> Vec<(PathBuf, Result<MigrationReport>)> {
+        let mut all = self.managed();
+        all.sort_by_key(|m| m.origin.logical_bytes);
+        let mut out = Vec::new();
+        for m in all {
+            let result = self.restore(&m.origin.path, assume_idle, sink, cancel);
+            let stop = matches!(result, Err(Error::NoSpace { .. } | Error::Cancelled));
+            out.push((m.origin.path, result));
+            if stop {
+                break;
+            }
+        }
+        out
+    }
+
+    /// Serve every managed directory that is not being served. Never unmounts anything.
+    pub fn mount_all(&self) -> Vec<(PathBuf, Result<MountState>)> {
+        let volumes = self.volumes();
+        let context = self.context(&volumes);
+        managed::list(&self.layout, &volumes, self.uid)
+            .into_iter()
+            .filter(|m| m.is_store())
+            .map(|m| (m.origin.path.clone(), context.ensure_mounted(&m)))
+            .collect()
+    }
+
+    /// Stop serving one managed directory. Refused while it is in use.
+    pub fn unmount(&self, path: &Path) -> Result<()> {
+        let volumes = self.volumes();
+        let m = self.find_managed(&volumes, path)?;
+        self.context(&volumes).unmount(&m)
+    }
+
+    /// Finish or undo interrupted migrations, then make sure everything is mounted.
+    pub fn recover(&self) -> Vec<(PathBuf, Result<Recovered>)> {
+        let volumes = self.volumes();
+        let started = Instant::now();
+        let out = self.context(&volumes).recover();
+        for (path, result) in &out {
+            match result {
+                Ok(recovered) => self.record("repair", path, "done", (0, 0), started, recovered.outcome),
+                Err(e) => self.record("repair", path, "failed", (0, 0), started, e.code()),
+            }
+        }
+        out
+    }
+
+    /// Run `work` on the store of a managed directory. The store has a single user at a time,
+    /// so the directory is taken offline for the duration and must be idle.
+    fn with_store<T>(&self, path: &Path, work: impl FnOnce(&mut Store) -> Result<T>) -> Result<T> {
+        let volumes = self.volumes();
+        let m = self.find_managed(&volumes, path)?;
+        if !m.is_store() {
+            return Err(Error::Invalid(format!("{} is compressed by its filesystem; there is no store to inspect", path.display())));
+        }
+        let context = self.context(&volumes);
+        let was_mounted = mount::state(path) == MountState::Mounted;
+        if was_mounted {
+            migrate::ensure_idle(path, false)?;
+            context.unmount(&m)?;
+        }
+        if !mount::wait_store_released(&m.store_dir(), Duration::from_secs(60)) {
+            return Err(Error::Busy(format!("the store of {} is in use", path.display())));
+        }
+        let result = Store::open(&m.store_dir(), StoreOptions::default()).and_then(|mut store| {
+            let out = work(&mut store);
+            store.close()?;
+            out
+        });
+        if was_mounted && let Err(e) = context.ensure_mounted(&m) {
+            tracing::error!(path = %path.display(), error = %e, "could not mount the store again");
+            return Err(e);
+        }
+        result
+    }
+
+    /// Check every block of a managed directory against its checksum.
+    pub fn verify(&self, path: &Path, cancel: &CancelToken) -> Result<VerifyReport> {
+        self.with_store(path, |store| store.verify(&mut |_, _| cancel.checkpoint()))
+    }
+
+    pub fn store_stats(&self, path: &Path) -> Result<Stats> {
+        self.with_store(path, |store| store.stats())
+    }
+
+    /// Reclaim the space of blocks no file refers to any more.
+    pub fn compact(&self, path: &Path) -> Result<u64> {
+        self.with_store(path, |store| store.gc().map(|report| report.bytes_reclaimed))
+    }
+
+    // ───────────────────────────── History ─────────────────────────────
+
+    pub fn history(&self, limit: u32, offset: u32) -> Result<Vec<HistoryEntry>> {
+        self.state().history(limit, offset)
+    }
+
+    pub fn totals(&self) -> Result<Totals> {
+        self.state().totals()
+    }
+
+    pub fn export_history(&self, csv: bool) -> Result<String> {
+        if csv { self.state().export_csv() } else { self.state().export_json() }
+    }
+
+    pub fn clear_history(&self) -> Result<u64> {
+        self.state().clear_history()
     }
 }
