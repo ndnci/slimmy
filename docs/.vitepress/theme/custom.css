@@ -155,3 +155,37 @@ a.sl-feature:hover {
 .dark .sl-dark-only {
   display: inline;
 }
+
+/* Screenshots in both themes (Screenshot.vue): only the one matching the site's theme shows. */
+.sl-shot-dark,
+.dark .sl-shot-light {
+  display: none;
+}
+.dark .sl-shot-dark {
+  display: block;
+}
+.sl-shot {
+  margin: 0 0 20px;
+}
+.sl-shot img {
+  width: 100%;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 10px;
+}
+.sl-shot figcaption {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--vp-c-text-2);
+}
+/* Several screenshots side by side, two per row on wide screens. */
+.sl-shots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 0 20px;
+  margin: 20px 0;
+}
+.sl-hero-shot {
+  width: 100%;
+  margin: 8px 0 4px;
+  border-radius: 12px;
+}

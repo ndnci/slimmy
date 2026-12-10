@@ -38,6 +38,19 @@ The onboarding guide walks through five things, and changes nothing until the la
 | Activity | <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>5</kbd> | The history of operations with measured sizes, and the daemon's recent log |
 | Settings | <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>6</kbd> or <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>,</kbd> | Every option of the [configuration](../reference/configuration.md) |
 
+<div class="sl-shots">
+<Screenshot name="dashboard" alt="Dashboard screen of Slimmy" caption="Dashboard: measured savings, disk usage and what could still be saved." />
+<Screenshot name="projects" alt="Projects screen of Slimmy" caption="Projects: what was found in each project, and what is managed." />
+<Screenshot name="docker" alt="Docker screen of Slimmy" caption="Docker: images, containers, volumes and build cache, read from the Engine." />
+<Screenshot name="storage" alt="Storage screen of Slimmy" caption="Storage: volumes, the methods available on each, and the stores." />
+<Screenshot name="activity" alt="Activity screen of Slimmy" caption="Activity: every operation, with the sizes measured before and after." />
+<Screenshot name="settings" alt="Settings screen of Slimmy" caption="Settings: every option of the configuration." />
+<Screenshot name="onboarding" alt="First-run guide screen of Slimmy" caption="The first-run guide, which changes nothing until its last step." />
+</div>
+
+The screenshots are taken by the [Screenshots workflow](https://github.com/ndnci/slimmy/actions/workflows/screenshots.yml)
+on a GitHub-hosted runner, with real projects built there and the runner's own Docker Engine.
+
 Other shortcuts: <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>R</kbd> or <kbd>F5</kbd> refreshes,
 <kbd>Esc</kbd> closes a dialog, <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>W</kbd> closes the window,
 <kbd>Tab</kbd> and <kbd>Shift</kbd> + <kbd>Tab</kbd> move the focus.

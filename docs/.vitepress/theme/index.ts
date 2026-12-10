@@ -4,6 +4,7 @@ import { h } from 'vue'
 import Icon from './components/Icon.vue'
 import Status from './components/Status.vue'
 import HomeFeatures from './components/HomeFeatures.vue'
+import Screenshot from './components/Screenshot.vue'
 import './custom.css'
 import './callout-icons.css'
 
@@ -13,5 +14,6 @@ export default {
   enhanceApp({ app }) {
     app.component('Icon', Icon)
     app.component('Status', Status)
+    app.component('Screenshot', Screenshot)
   },
 } satisfies Theme
