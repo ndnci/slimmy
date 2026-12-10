@@ -143,6 +143,18 @@ fn make_writable(root: &Path) {
     let _ = std::fs::set_permissions(root.join("ro"), std::fs::Permissions::from_mode(0o755));
 }
 
+/// Whether the filesystem under `dir` leaves a hole where a file was never written, the way
+/// extraction skips runs of zeros. Not every filesystem does, whatever the program asks.
+fn makes_holes(dir: &Path) -> bool {
+    let probe = dir.join("hole-probe");
+    let file = std::fs::File::create(&probe).unwrap();
+    std::os::unix::fs::FileExt::write_all_at(&file, b"end", 1 << 20).unwrap();
+    file.sync_all().unwrap();
+    let sparse = std::fs::metadata(&probe).unwrap().blocks() * 512 < 1 << 19;
+    std::fs::remove_file(&probe).unwrap();
+    sparse
+}
+
 #[test]
 fn extracts_an_identical_tree_without_the_index() {
     let tmp = tempfile::tempdir().unwrap();
@@ -173,7 +185,9 @@ fn extracts_an_identical_tree_without_the_index() {
     let a = std::fs::metadata(dest.join("hard")).unwrap();
     let b = std::fs::metadata(dest.join("src/main.rs")).unwrap();
     assert_eq!((a.dev(), a.ino()), (b.dev(), b.ino()), "hard links stay hard links");
-    assert!(std::fs::metadata(dest.join("sparse.dat")).unwrap().blocks() * 512 < 420_000, "the run of zeros was not written out as data");
+    if makes_holes(tmp.path()) {
+        assert!(std::fs::metadata(dest.join("sparse.dat")).unwrap().blocks() * 512 < 420_000, "the run of zeros was not written out as data");
+    }
     if xattrs {
         assert_eq!(user_attribute(&dest.join("empty")), b"value");
     }
