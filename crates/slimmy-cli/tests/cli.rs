@@ -1,0 +1,371 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+//! The `slimmy` binary, run as a user would: private home, real directories, real mounts.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::sync::OnceLock;
+
+fn profile_dir() -> PathBuf {
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).parent().unwrap().to_path_buf();
+    let exe = std::env::current_exe().unwrap();
+    exe.ancestors().find(|dir| dir.parent() == Some(target.as_path())).expect("test binary below the target directory").to_path_buf()
+}
+
+/// The mount helper belongs to another package: build it once.
+fn helper() -> PathBuf {
+    static HELPER: OnceLock<PathBuf> = OnceLock::new();
+    HELPER
+        .get_or_init(|| {
+            let profile = profile_dir();
+            let mut cargo = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+            cargo.args(["build", "--quiet", "-p", "slimmy-fuse", "--bin", "slimmy-fs"]);
+            if profile.file_name().is_some_and(|name| name == "release") {
+                cargo.arg("--release");
+            }
+            assert!(cargo.status().expect("run cargo").success(), "could not build slimmy-fs");
+            profile.join("slimmy-fs")
+        })
+        .clone()
+}
+
+fn fuse_available() -> bool {
+    let ok = cfg!(target_os = "linux")
+        && Path::new("/dev/fuse").exists()
+        && Command::new("fusermount3").arg("-V").output().is_ok_and(|o| o.status.success());
+    if !ok {
+        eprintln!("skipped: FUSE mounts are not available here");
+    }
+    ok
+}
+
+struct World {
+    root: tempfile::TempDir,
+}
+
+impl World {
+    fn new() -> World {
+        let root = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+        fs::create_dir_all(root.path().join("home")).unwrap();
+        World { root }
+    }
+
+    fn home(&self) -> PathBuf {
+        self.root.path().join("home")
+    }
+
+    fn slimmy(&self, arguments: &[&str]) -> Output {
+        let root = self.root.path();
+        Command::new(env!("CARGO_BIN_EXE_slimmy"))
+            .args(arguments)
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .env("HOME", self.home())
+            .env("SLIMMY_CONFIG_DIR", root.join("config"))
+            .env("SLIMMY_DATA_DIR", root.join("data"))
+            .env("SLIMMY_RUNTIME_DIR", root.join("run"))
+            .env("SLIMMY_FS_BIN", helper())
+            .env("LANG", "C")
+            .stdin(std::process::Stdio::null())
+            .output()
+            .expect("run slimmy")
+    }
+
+    fn ok(&self, arguments: &[&str]) -> String {
+        let output = self.slimmy(arguments);
+        assert!(
+            output.status.success(),
+            "slimmy {arguments:?} failed ({:?}):\n{}\n{}",
+            output.status.code(),
+            text(&output.stdout),
+            text(&output.stderr)
+        );
+        text(&output.stdout)
+    }
+
+    fn json(&self, arguments: &[&str]) -> serde_json::Value {
+        let mut all = vec!["--json"];
+        all.extend_from_slice(arguments);
+        let out = self.ok(&all);
+        serde_json::from_str(&out).unwrap_or_else(|e| panic!("slimmy {arguments:?} did not print JSON ({e}):\n{out}"))
+    }
+
+    /// A JavaScript project with `mib` MiB of compressible dependencies.
+    fn project(&self, name: &str, mib: usize) -> PathBuf {
+        let project = self.home().join(name);
+        let modules = project.join("node_modules");
+        fs::create_dir_all(&modules).unwrap();
+        fs::write(project.join("package.json"), "{\"name\":\"demo\",\"dependencies\":{\"left-pad\":\"1.3.0\"}}").unwrap();
+        let mut seed = 0x9E37_79B9_7F4A_7C15u64;
+        for file in 0..mib * 8 {
+            let dir = modules.join(format!("pkg-{}/dist", file % 11));
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join(format!("chunk-{file}.js")), source_text(&mut seed, 128 << 10)).unwrap();
+        }
+        project
+    }
+}
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+fn source_text(seed: &mut u64, len: usize) -> Vec<u8> {
+    const WORDS: [&str; 12] = ["function", "return", "const", "exports", "require", "module", "prototype", "undefined", "=>", "{", "}", ";"];
+    let mut out = Vec::with_capacity(len + 16);
+    while out.len() < len {
+        *seed ^= *seed << 13;
+        *seed ^= *seed >> 7;
+        *seed ^= *seed << 17;
+        out.extend_from_slice(WORDS[(*seed % 12) as usize].as_bytes());
+        out.push(if (*seed).is_multiple_of(9) { b'\n' } else { b' ' });
+    }
+    out.truncate(len);
+    out
+}
+
+/// Number of files and a digest of their names and contents, whatever the listing order.
+fn checksum(root: &Path) -> (usize, u64) {
+    let mut files = 0;
+    let mut sum = 0u64;
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        for entry in fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                stack.push(path);
+            } else {
+                files += 1;
+                let mut one = 0xcbf2_9ce4_8422_2325u64;
+                let name = path.strip_prefix(root).unwrap().to_string_lossy().into_owned();
+                for byte in name.bytes().chain(fs::read(&path).unwrap()) {
+                    one = (one ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+                }
+                sum = sum.wrapping_add(one);
+            }
+        }
+    }
+    (files, sum)
+}
+
+#[test]
+fn every_message_the_code_names_exists_in_the_catalogue() {
+    let catalogue = slimmy_i18n::catalogue(slimmy_i18n::source("en").unwrap()).unwrap();
+    // Kebab-case literals that are not messages: flags, program names, identifier prefixes.
+    let not_messages = ["plan-only", "slimmy-bench", "docker-kind", "docker-outcome"];
+    let mut missing = Vec::new();
+    let sources = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut stack = vec![sources];
+    while let Some(dir) = stack.pop() {
+        for entry in fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                stack.push(path);
+                continue;
+            }
+            if path.file_name().is_some_and(|name| name == "args.rs") {
+                continue;
+            }
+            let source = fs::read_to_string(&path).unwrap();
+            for literal in source.split('"').skip(1).step_by(2) {
+                let kebab = literal.contains('-')
+                    && !literal.starts_with('-')
+                    && !literal.ends_with('-')
+                    && literal.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+                if !kebab || not_messages.contains(&literal) {
+                    continue;
+                }
+                let suffix = format!("-{literal}");
+                if !catalogue.contains_key(literal) && !catalogue.keys().any(|key| key.ends_with(&suffix)) {
+                    missing.push(format!("{}: {literal}", path.file_name().unwrap().to_string_lossy()));
+                }
+            }
+        }
+    }
+    assert!(missing.is_empty(), "messages used by the CLI but absent from en.ftl:\n{}", missing.join("\n"));
+}
+
+#[test]
+fn every_command_has_a_translated_description() {
+    let i18n = slimmy_i18n::I18n::new("en");
+    fn walk(command: &clap::Command, prefix: &str, i18n: &slimmy_i18n::I18n, missing: &mut Vec<String>) {
+        for sub in command.get_subcommands().filter(|sub| sub.get_name() != "help") {
+            let key = format!("{prefix}-{}", sub.get_name());
+            if !i18n.has(&key) {
+                missing.push(key.clone());
+            }
+            walk(sub, &key, i18n, missing);
+        }
+    }
+    let mut missing = Vec::new();
+    walk(&slimmy_cli::command(&i18n), "help", &i18n, &mut missing);
+    assert!(missing.is_empty(), "commands without a description in en.ftl: {missing:?}");
+    slimmy_cli::command(&i18n).debug_assert();
+}
+
+#[test]
+fn help_version_completions_and_manual_pages() {
+    let world = World::new();
+    assert!(world.ok(&["--version"]).starts_with("slimmy "));
+    let help = world.ok(&["--help"]);
+    for command in ["scan", "optimize", "docker", "uninstall", "doctor"] {
+        assert!(help.contains(command), "{help}");
+    }
+    let french = world.ok(&["--lang", "fr", "--help"]);
+    assert_ne!(french, help, "command descriptions follow --lang");
+    for shell in ["bash", "zsh", "fish", "powershell"] {
+        let script = world.ok(&["completions", shell]);
+        assert!(script.contains("slimmy") && script.contains("optimize"), "{shell}");
+    }
+    let pages = world.root.path().join("man");
+    world.ok(&["man", "--out", pages.to_str().unwrap()]);
+    for page in ["slimmy.1", "slimmy-scan.1", "slimmy-docker-cleanup.1"] {
+        assert!(fs::read_to_string(pages.join(page)).unwrap().contains(".TH"), "{page}");
+    }
+    // Usage errors are exit code 2, and say what was wrong.
+    let wrong = world.slimmy(&["scan", "--no-such-flag"]);
+    assert_eq!(wrong.status.code(), Some(2));
+    assert!(text(&wrong.stderr).contains("--no-such-flag"));
+}
+
+#[test]
+fn configuration_is_read_changed_and_validated() {
+    let world = World::new();
+    assert_eq!(world.ok(&["config", "get", "compression.level_warm"]).trim(), "3");
+    world.ok(&["config", "set", "compression.level_warm", "5"]);
+    assert_eq!(world.json(&["config", "get", "compression.level_warm"])["value"], "5");
+    assert!(world.ok(&["config", "show"]).contains("level_warm = 5"));
+    let refused = world.slimmy(&["config", "set", "compression.level_warm", "99"]);
+    assert_eq!(refused.status.code(), Some(2), "{}", text(&refused.stderr));
+    let unknown = world.slimmy(&["--json", "config", "get", "no.such.key"]);
+    assert_eq!(unknown.status.code(), Some(3));
+    let error: serde_json::Value = serde_json::from_str(text(&unknown.stderr).trim()).unwrap();
+    assert_eq!(error["error"]["code"], "not-found");
+    assert!(
+        world
+            .json(&["config", "rules"])
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|rule| rule["rule"] == "javascript.node_modules" || rule["ecosystem"] == "javascript")
+    );
+
+    let folder = world.home().join("code");
+    fs::create_dir_all(&folder).unwrap();
+    world.ok(&["projects", "add", folder.to_str().unwrap()]);
+    world.ok(&["projects", "exclude", world.home().join("code").to_str().unwrap()]);
+    let listing = world.json(&["projects", "list"]);
+    assert_eq!(listing["approved"][0], folder.to_str().unwrap());
+    assert_eq!(listing["excluded"][0], folder.to_str().unwrap());
+
+    world.ok(&["pause", "--for", "2h"]);
+    assert_eq!(world.json(&["resume"])["paused"], false);
+    assert_eq!(world.slimmy(&["pause", "--for", "soon"]).status.code(), Some(2));
+}
+
+#[test]
+fn a_scan_changes_nothing_and_reports_what_could_be_saved() {
+    let world = World::new();
+    let project = world.project("shop", 24);
+    let before = checksum(&project);
+    let report = world.json(&["scan"]);
+    assert_eq!(report["projects"].as_array().unwrap().len(), 1);
+    assert!(report["estimate"]["compression"].as_u64().unwrap() > 8 << 20, "{}", report["estimate"]);
+    assert_eq!(checksum(&project), before);
+
+    let human = world.ok(&["scan"]);
+    assert!(human.contains("JavaScript") && human.contains("node_modules"), "{human}");
+    assert!(!human.contains('\x1b'), "no colors when the output is not a terminal");
+    assert!(world.ok(&["--color", "always", "scan"]).contains('\x1b'));
+    let status = world.ok(&["status"]);
+    assert!(status.contains("Last scan"), "{status}");
+
+    let plan = world.json(&["optimize", "--dry-run"]);
+    assert_eq!(plan["actions"][0]["kind"]["type"], "adopt-into-store");
+    assert_eq!(checksum(&project), before);
+    assert!(world.json(&["status"])["managed"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn optimize_asks_first_then_compresses_and_restore_gives_the_directory_back() {
+    if !fuse_available() {
+        return;
+    }
+    let world = World::new();
+    let project = world.project("shop", 24);
+    let modules = project.join("node_modules");
+    let before = checksum(&modules);
+
+    // Nobody to ask and no --yes: refused, nothing changed.
+    let refused = world.slimmy(&["optimize"]);
+    assert_eq!(refused.status.code(), Some(10), "{}", text(&refused.stderr));
+    assert!(world.json(&["status"])["managed"].as_array().unwrap().is_empty());
+
+    let applied = world.json(&["optimize", "--yes"]);
+    assert_eq!(applied["results"][0]["outcome"]["status"], "done", "{applied}");
+    let saved = applied["saved_compression"].as_u64().unwrap();
+    assert!(saved > 8 << 20, "{applied}");
+    assert_eq!(checksum(&modules), before, "the files read the same through the store");
+
+    let status = world.json(&["status"]);
+    assert_eq!(status["managed"][0]["state"], "mounted");
+    assert_eq!(status["totals"]["saved_compression"], saved);
+    let compression = world.ok(&["compression", "status"]);
+    assert!(compression.contains("node_modules"), "{compression}");
+    assert!(world.ok(&["history"]).contains("node_modules"));
+    assert!(world.ok(&["history", "--export", "csv"]).lines().count() >= 2);
+
+    let verified = world.json(&["verify", "--all"]);
+    assert!(verified[0]["blocks_checked"].as_u64().unwrap() > 0 && verified[0]["damaged_blocks"].as_array().unwrap().is_empty(), "{verified}");
+    assert_eq!(checksum(&modules), before, "available again after the verification");
+
+    // Uninstalling must not strand the directory.
+    let stranded = world.slimmy(&["uninstall", "--yes"]);
+    assert_eq!(stranded.status.code(), Some(10), "{}", text(&stranded.stderr));
+
+    // A second optimization finds nothing left to do.
+    let again = world.json(&["optimize", "--yes"]);
+    assert!(again["results"].as_array().unwrap().is_empty(), "{again}");
+
+    let restored = world.json(&["projects", "restore", modules.to_str().unwrap()]);
+    assert_eq!(restored["path"], modules.to_str().unwrap());
+    assert_eq!(checksum(&modules), before);
+    assert!(world.json(&["status"])["managed"].as_array().unwrap().is_empty());
+    assert!(world.ok(&["repair"]).contains("Nothing to repair"));
+    let gone = world.json(&["uninstall", "--yes", "--purge-config"]);
+    assert!(gone["still_managed"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn plan_then_apply_carries_out_only_what_is_chosen() {
+    if !fuse_available() {
+        return;
+    }
+    let world = World::new();
+    let project = world.project("api", 24);
+    assert_eq!(world.slimmy(&["apply", "--yes"]).status.code(), Some(3), "no plan yet");
+    let plan = world.json(&["plan", "--cleanup"]);
+    let actions = plan["actions"].as_array().unwrap();
+    let adopt = actions.iter().find(|a| a["kind"]["type"] == "adopt-into-store").expect("an adoption");
+    assert_eq!(adopt["selected"], true);
+    for cleanup in actions.iter().filter(|a| a["kind"]["type"] == "clean-directory") {
+        assert_eq!(cleanup["selected"], false, "deletion is never selected by default");
+    }
+    assert_eq!(world.slimmy(&["apply", "--yes", "--only", "999"]).status.code(), Some(2));
+    let applied = world.json(&["apply", "--yes", "--except", &adopt["id"].to_string()]);
+    assert!(applied["results"].as_array().unwrap().is_empty(), "{applied}");
+    assert!(project.join("node_modules").is_dir());
+    assert_eq!(world.slimmy(&["apply", "--yes"]).status.code(), Some(3), "a plan is used once");
+}
+
+#[test]
+fn doctor_reports_each_check() {
+    let world = World::new();
+    let output = world.slimmy(&["--json", "doctor"]);
+    let checks: serde_json::Value = serde_json::from_str(&text(&output.stdout)).unwrap();
+    let ids: Vec<&str> = checks.as_array().unwrap().iter().map(|c| c["id"].as_str().unwrap()).collect();
+    for id in ["config", "rules", "fuse", "mount-helper", "state", "managed", "service", "daemon"] {
+        assert!(ids.contains(&id), "{ids:?}");
+    }
+    assert!(checks.as_array().unwrap().iter().all(|c| ["ok", "warning", "failed"].contains(&c["status"].as_str().unwrap())));
+}
