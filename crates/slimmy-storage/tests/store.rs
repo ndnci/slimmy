@@ -482,7 +482,17 @@ fn garbage_collection_reclaims_space_and_never_loses_live_blocks() {
     let report = store.gc().unwrap();
     assert!(report.segments_removed > 0 && report.bytes_reclaimed > 0, "{report:?}");
     let after = store.stats().unwrap();
-    assert!(after.segment_bytes < before.segment_bytes / 2, "{} -> {}", before.segment_bytes, after.segment_bytes);
+    assert!(after.segment_bytes < before.segment_bytes, "{} -> {}", before.segment_bytes, after.segment_bytes);
+    // Which segment each file lands in depends on the order files are flushed, so the exact
+    // figure varies from run to run. What always holds: only segments still at least half
+    // live are kept, so the garbage left is at most the live data plus the segment being
+    // written.
+    assert!(
+        after.garbage_bytes <= after.stored_bytes + small_segments.segment_size,
+        "{} bytes of garbage left for {} live bytes",
+        after.garbage_bytes,
+        after.stored_bytes
+    );
     assert_intact(&mut store, &kept);
     // A crash right after collection still finds every live block.
     drop(store);
