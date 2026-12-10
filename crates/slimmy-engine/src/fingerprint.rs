@@ -38,7 +38,14 @@ fn describe(md: &std::fs::Metadata) -> ([u64; 7], FileId, u64) {
 
 #[cfg(not(unix))]
 fn describe(md: &std::fs::Metadata) -> ([u64; 7], FileId, u64) {
-    let mtime = md.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_nanos() as u64).unwrap_or(0);
+    // NTFS updates a directory's modification time lazily, so it can move between two looks
+    // at an unchanged tree. What it stands for is seen anyway: each directory's entries,
+    // their names and their count are part of the digest.
+    let mtime = if md.is_dir() {
+        0
+    } else {
+        md.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_nanos() as u64).unwrap_or(0)
+    };
     ([md.permissions().readonly() as u64, 0, 0, md.len(), mtime, 0, 1], FileId { dev: 0, ino: 0 }, md.len())
 }
 
