@@ -17,7 +17,7 @@ struct Home {
 fn home() -> Home {
     // Under target/: a real disk filesystem, where block counts and hard links behave.
     let tmp = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
-    let path = std::fs::canonicalize(tmp.path()).unwrap().join("home");
+    let path = slimmy_core::paths::canonical(tmp.path()).unwrap().join("home");
     std::fs::create_dir_all(&path).unwrap();
     Home { _tmp: tmp, path }
 }
@@ -80,7 +80,8 @@ fn fingerprint(root: &Path) -> Vec<(PathBuf, u64, SystemTime)> {
     while let Some(dir) = stack.pop() {
         for entry in std::fs::read_dir(&dir).unwrap() {
             let entry = entry.unwrap();
-            let md = entry.metadata().unwrap();
+            // Asked of the file itself: on NTFS, what a directory listing reports can lag behind.
+            let md = std::fs::symlink_metadata(entry.path()).unwrap();
             out.push((entry.path(), md.len(), md.modified().unwrap()));
             if md.is_dir() {
                 stack.push(entry.path());

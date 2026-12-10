@@ -289,7 +289,7 @@ fn a_symbolic_link_is_never_a_target() {
 #[test]
 fn global_caches_follow_the_tools_configuration() {
     let tmp = tempfile::tempdir().unwrap();
-    let home = std::fs::canonicalize(tmp.path()).unwrap();
+    let home = slimmy_core::paths::canonical(tmp.path()).unwrap();
     tree(
         &home,
         &[
@@ -350,7 +350,7 @@ fn global_caches_follow_the_tools_configuration() {
 #[test]
 fn a_cache_location_as_broad_as_the_home_directory_is_refused() {
     let tmp = tempfile::tempdir().unwrap();
-    let home = std::fs::canonicalize(tmp.path()).unwrap().join("home/dev");
+    let home = slimmy_core::paths::canonical(tmp.path()).unwrap().join("home/dev");
     tree(&home, &["CACHEDIR.TAG=", "0/", "index/", "cache/", "db/"]);
     let mut env = Env::new(&home, Os::Linux);
     // A broken shell profile exporting these must not turn the whole home into "a cache".
@@ -384,7 +384,7 @@ fn user_rules_add_adapters_and_can_disable_built_in_ones() {
     assert_eq!(findings.ecosystems, [Ecosystem::Custom("bazel".into()), Ecosystem::Python]);
     assert_eq!(rules(&findings), ["bazel.out", "python.ruff-cache"]);
 
-    let home = std::fs::canonicalize(tmp.path()).unwrap().join("home");
+    let home = slimmy_core::paths::canonical(tmp.path()).unwrap().join("home");
     tree(&home, &[".cache/bazel-disk/cas/"]);
     let found = registry.global(&Env::new(&home, Os::Linux));
     assert_eq!(found.iter().filter(|c| c.rule == "bazel.disk-cache").count(), 1);
