@@ -12,7 +12,7 @@ speed, features, polish — comes after that.
 
 ## Setting up
 
-You need Rust 1.89 or newer, and 1.95 for the desktop application, which also needs the
+You need Rust 1.89 or newer, and 1.100 for the desktop application, which also needs the
 X11 and xkbcommon development files on Linux:
 
 ```sh

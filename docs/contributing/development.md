@@ -8,7 +8,7 @@ change follows.
 
 | Tool | Version | Needed for |
 | --- | --- | --- |
-| Rust | 1.89 or newer; 1.95 for the desktop | everything |
+| Rust | 1.89 or newer; 1.100 for the desktop | everything |
 | X11 and xkbcommon development files | — | the desktop application on Linux |
 | FUSE 3 (`/dev/fuse`, `fusermount3`) | — | the FUSE backend and its tests on Linux |
 | Node.js | 22 or newer | the documentation |

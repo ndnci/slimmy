@@ -3,8 +3,8 @@ name = "slimmy-desktop"
 description = "Slimmy's native desktop application, built with GPUI"
 version.workspace = true
 edition.workspace = true
-# GPUI's Linux keyring dependency (oo7) needs Rust 1.95; everything else builds with 1.89.
-rust-version = "1.95"
+# GPUI needs Rust 1.100 (its macros use str::trim_prefix); everything else builds with 1.89.
+rust-version = "1.100"
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
