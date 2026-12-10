@@ -285,7 +285,7 @@ impl Registry {
                     let Some(path) = env.expand(template) else { continue };
                     // A location may legitimately be a link to another disk: resolve it once,
                     // then work on the real directory.
-                    let Ok(path) = std::fs::canonicalize(&path) else { continue };
+                    let Ok(path) = slimmy_core::paths::canonical(&path) else { continue };
                     if !is_real_dir(&path) || is_too_broad(&path, env) || out.iter().any(|c| c.path == path) {
                         continue;
                     }

@@ -466,7 +466,7 @@ pub fn check_destination(located: &Located, dest: &Path) -> Result<()> {
                 _ => break,
             }
         }
-        let mut out = std::fs::canonicalize(&existing).unwrap_or(existing);
+        let mut out = slimmy_core::paths::canonical(&existing).unwrap_or(existing);
         out.extend(rest.iter().rev());
         out
     };

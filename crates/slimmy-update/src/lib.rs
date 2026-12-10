@@ -223,7 +223,7 @@ fn edition_next_to(exe: &Path) -> String {
 
 impl Installation {
     pub fn detect() -> Installation {
-        match std::env::current_exe().and_then(|exe| exe.canonicalize()) {
+        match std::env::current_exe().and_then(|exe| slimmy_core::paths::canonical(&exe)) {
             Ok(exe) => Self::detect_at(&exe, std::env::var_os("APPIMAGE").is_some_and(|v| !v.is_empty()), Path::new("/")),
             Err(_) => Installation::Other,
         }

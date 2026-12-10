@@ -58,7 +58,7 @@ impl Snapshot {
         if !self.supported {
             return Activity { holders: Vec::new(), complete: false };
         }
-        let Ok(dir) = std::fs::canonicalize(dir) else { return Activity { holders: Vec::new(), complete: true } };
+        let Ok(dir) = slimmy_core::paths::canonical(dir) else { return Activity { holders: Vec::new(), complete: true } };
         let holders = self
             .processes
             .iter()

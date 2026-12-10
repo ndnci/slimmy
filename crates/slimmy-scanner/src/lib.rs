@@ -56,7 +56,7 @@ fn roots_for(options: &ScanOptions, env: &Env, volumes: &[Volume]) -> Result<Vec
         (ScanMode::Custom, true) => return Err(Error::Invalid("no directory to scan was given".into())),
     };
     // Roots are named by the user: resolve them once, links included. Nothing below is followed.
-    roots = roots.into_iter().filter_map(|root| std::fs::canonicalize(slimmy_core::paths::expand_tilde(&root)).ok()).collect();
+    roots = roots.into_iter().filter_map(|root| slimmy_core::paths::canonical(&slimmy_core::paths::expand_tilde(&root)).ok()).collect();
     roots.sort();
     roots.dedup();
     let all = roots.clone();
@@ -189,7 +189,7 @@ pub fn scan(options: &ScanOptions, registry: &Registry, env: &Env, sink: &dyn Pr
             let measured = measure.run(&path).unwrap_or_default();
             let mut task = tasks[index].lock().unwrap_or_else(|e| e.into_inner());
             task.managed = mounts.iter().any(|(mount, fs_type)| mount == &path && fs_type == volumes::SLIMMY_FUSE_TYPE);
-            task.active = std::fs::canonicalize(&path).is_ok_and(|real| snapshot.is_held(&real));
+            task.active = slimmy_core::paths::canonical(&path).is_ok_and(|real| snapshot.is_held(&real));
             task.measured = measured;
         });
         completed &= outcome.is_ok();

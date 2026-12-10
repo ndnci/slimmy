@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 /// An existing directory, as an absolute path without symbolic links.
 pub fn directory(path: &Path) -> Result<PathBuf> {
-    let absolute = std::fs::canonicalize(path).map_err(|e| Error::io(path.display().to_string(), e))?;
+    let absolute = slimmy_core::paths::canonical(path).map_err(|e| Error::io(path.display().to_string(), e))?;
     if !absolute.is_dir() {
         return Err(Error::Invalid(format!("{} is not a directory", absolute.display())));
     }

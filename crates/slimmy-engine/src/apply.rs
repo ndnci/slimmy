@@ -248,7 +248,7 @@ impl Engine {
             }
             return Ok(freed);
         }
-        if std::fs::canonicalize(path).map_err(|e| Error::io(path.display().to_string(), e))? != path {
+        if slimmy_core::paths::canonical(path).map_err(|e| Error::io(path.display().to_string(), e))? != path {
             return refuse("give the real path (no symbolic link on the way)");
         }
         let Some(candidate) = self.recognize(path) else { return refuse("not recognized by any adapter as a cache, dependency or build directory") };

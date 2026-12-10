@@ -225,7 +225,7 @@ impl Context<'_> {
     /// Everything that must hold before a directory may be adopted. Nothing is modified.
     pub fn check_adoptable(&self, path: &Path) -> Result<()> {
         let refuse = |why: &str| Err(Error::Refused(format!("{}: {why}", path.display())));
-        if !path.is_absolute() || std::fs::canonicalize(path).at(path)? != path {
+        if !path.is_absolute() || slimmy_core::paths::canonical(path).at(path)? != path {
             return refuse("give the real, absolute path (no symbolic link on the way)");
         }
         let md = FileMeta::of(path).at(path)?;

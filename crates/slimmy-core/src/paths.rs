@@ -100,6 +100,40 @@ pub fn normalize(path: &Path) -> PathBuf {
     out
 }
 
+/// The absolute path without symbolic links, like [`std::fs::canonicalize`], but in the form
+/// people write: on Windows, without the `\\?\` prefix when the path means the same without it.
+pub fn canonical(path: &Path) -> std::io::Result<PathBuf> {
+    std::fs::canonicalize(path).map(plain)
+}
+
+/// `\\?\C:\dir` becomes `C:\dir` when that is the same path: short enough, and no component
+/// that Windows would read differently without the prefix (a device name such as `CON`, or a
+/// trailing dot or space). Anything else, and every path elsewhere, is returned as it is.
+#[cfg(windows)]
+pub fn plain(path: PathBuf) -> PathBuf {
+    use std::path::{Component, Prefix};
+    let Some(text) = path.to_str() else { return path };
+    let Some(Component::Prefix(prefix)) = path.components().next() else { return path };
+    if !matches!(prefix.kind(), Prefix::VerbatimDisk(_)) {
+        return path;
+    }
+    let Some(rest) = text.strip_prefix(r"\\?\") else { return path };
+    const DEVICES: [&str; 22] = [
+        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5",
+        "LPT6", "LPT7", "LPT8", "LPT9",
+    ];
+    let unusual = rest.split('\\').skip(1).any(|part| {
+        let stem = part.split('.').next().unwrap_or(part).trim_end();
+        part.ends_with('.') || part.ends_with(' ') || DEVICES.iter().any(|d| d.eq_ignore_ascii_case(stem)) || part.contains('/')
+    });
+    if rest.len() >= 260 || unusual { path } else { PathBuf::from(rest) }
+}
+
+#[cfg(not(windows))]
+pub fn plain(path: PathBuf) -> PathBuf {
+    path
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -108,5 +142,23 @@ mod tests {
     fn normalizes_lexically() {
         assert_eq!(normalize(Path::new("/a/b/../c/./d")), PathBuf::from("/a/c/d"));
         assert_eq!(normalize(Path::new("/a/../..")), PathBuf::from("/"));
+    }
+
+    #[test]
+    fn canonical_paths_exist_and_are_absolute() {
+        let here = canonical(Path::new(".")).expect("current directory");
+        assert!(here.is_absolute());
+        assert!(here.is_dir());
+        assert!(!here.to_string_lossy().starts_with(r"\\?\"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn verbatim_prefixes_go_when_they_change_nothing() {
+        assert_eq!(plain(PathBuf::from(r"\\?\C:\Users\me\code")), PathBuf::from(r"C:\Users\me\code"));
+        assert_eq!(plain(PathBuf::from(r"\\?\C:\dir\con.txt")), PathBuf::from(r"\\?\C:\dir\con.txt"));
+        assert_eq!(plain(PathBuf::from(r"\\?\C:\dir\trailing.")), PathBuf::from(r"\\?\C:\dir\trailing."));
+        assert_eq!(plain(PathBuf::from(r"\\?\UNC\server\share")), PathBuf::from(r"\\?\UNC\server\share"));
+        assert_eq!(plain(PathBuf::from(r"C:\plain")), PathBuf::from(r"C:\plain"));
     }
 }
