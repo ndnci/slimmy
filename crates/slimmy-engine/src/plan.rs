@@ -262,11 +262,11 @@ mod tests {
 
     #[test]
     #[cfg(not(target_os = "linux"))]
-    fn the_store_is_not_offered_where_it_is_still_experimental() {
+    fn the_store_is_not_offered_where_it_does_not_run() {
         let report = report(vec![target("/home/dev/code/app/target", 1 << 30, Tier::Cold)]);
         let plan = build(&report, &Config::default(), &PlanOptions::default());
         assert!(plan.actions.is_empty());
-        assert_eq!(skipped(&plan), [("/home/dev/code/app/target".to_string(), "experimental-backend")]);
+        assert_eq!(skipped(&plan), [("/home/dev/code/app/target".to_string(), "unsupported")]);
     }
 
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -278,8 +278,8 @@ mod tests {
         plan.skipped.iter().map(|s| (s.path.display().to_string(), s.reason.as_str())).collect()
     }
 
-    // The store is validated on Linux only; elsewhere it is experimental and opt-in, which the
-    // last test checks.
+    // The store runs on Linux only: elsewhere a plan leaves the directory out as unsupported,
+    // which `the_store_is_not_offered_where_it_does_not_run` checks.
     #[test]
     #[cfg(target_os = "linux")]
     fn a_default_plan_is_non_destructive() {
