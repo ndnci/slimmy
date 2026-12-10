@@ -190,16 +190,16 @@ Releases are cut by a maintainer, never automatically:
    heading and set `version` in the root `Cargo.toml` to `X.Y.Z`.
 2. Commit, then tag `vX.Y.Z` and push the tag.
 3. `.github/workflows/release.yml` checks that the tag, `Cargo.toml` and the changelog
-   agree, builds every package on its own platform, and creates a **draft** release with
+   agree, builds every package on its own platform, and publishes the release with
    `SHA256SUMS`, an SBOM and build provenance attestations. The release notes are the
    changelog section, followed by whether each macOS and Windows package was signed.
-4. A maintainer checks the draft and publishes it. Versions 0.x and versions with a suffix
-   are marked as pre-releases.
+   Versions 0.x and versions with a suffix are marked as pre-releases. Nothing is published
+   unless the version check and every build passed.
+4. The release then starts `.github/workflows/benchmarks.yml`, which publishes its results
+   to the `benchmark-results` branch and the documentation.
 
 `.github/workflows/container.yml` publishes the container image (`edge` from `main`, the
-version tags from a release tag). Release and image jobs run in the `release` environment:
-give it required reviewers in the repository settings so that nothing is published without
-a person approving it.
+version tags from a release tag).
 
 macOS signing and notarization happen only when the `MACOS_CERTIFICATE`,
 `MACOS_CERTIFICATE_PASSWORD`, `MACOS_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_TEAM_ID` and

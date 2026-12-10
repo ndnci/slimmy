@@ -1,9 +1,9 @@
-# Builds every package of a version when its tag (vX.Y.Z) is pushed, and prepares a draft
-# GitHub release with checksums, an SBOM and build provenance attestations.
+# Builds every package of a version when its tag (vX.Y.Z) is pushed, publishes the GitHub
+# release with checksums, an SBOM and build provenance attestations, then starts the
+# benchmarks for it.
 #
-# Nothing becomes public without a person: the release is created as a draft, in the
-# `release` environment (give it required reviewers in the repository settings), and a
-# maintainer publishes it after checking it. 0.x versions and versions with a suffix
+# Pushing the tag is the maintainer's decision to release: nothing is published before the
+# version check and every build have passed. 0.x versions and versions with a suffix
 # (1.0.0-rc.1) are marked as pre-releases.
 name: Release
 
@@ -201,12 +201,13 @@ jobs:
             target/notes/
 
   release:
-    name: Draft the release
+    name: Publish the release
     needs: [version, build]
     runs-on: ubuntu-24.04
-    environment: release
     permissions:
       contents: write
+      # To start the benchmarks: a release made with this job's token triggers no workflow.
+      actions: write
       id-token: write
       attestations: write
     env:
@@ -253,12 +254,16 @@ jobs:
             cat notes/*.md 2>/dev/null || true
             echo "* Linux packages and archives are not signed; check them against \`SHA256SUMS\` and with \`gh attestation verify <file> --repo $GITHUB_REPOSITORY\`."
           } >>notes.md
-      - name: Create the draft release
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          flags="--draft --verify-tag"
+          flags="--verify-tag"
           [ "$PRERELEASE" = true ] && flags="$flags --prerelease"
           # shellcheck disable=SC2086
           gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
             --title "Slimmy $VERSION" --notes-file notes.md $flags
+      - name: Start the benchmarks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run benchmarks.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
