@@ -22,7 +22,11 @@ const NEVER_ENTERED: &[&str] =
 #[derive(Debug, Clone)]
 pub struct FoundProject {
     pub root: PathBuf,
+    /// The root's own ecosystems first, then those its members add, in a fixed order: members
+    /// are found in whatever order the parallel walk reaches them.
     pub ecosystems: Vec<Ecosystem>,
+    /// How many of `ecosystems` come from the root's own manifests.
+    own_ecosystems: usize,
     pub manifests: Vec<PathBuf>,
     pub workspace: bool,
     /// Directories below the root that carry manifests of their own.
@@ -165,6 +169,7 @@ impl Discovery<'_> {
                             project.ecosystems.push(ecosystem.clone());
                         }
                     }
+                    project.ecosystems[project.own_ecosystems..].sort();
                     project.manifests.extend(findings.manifests.iter().cloned());
                     project.members += 1;
                     parent
@@ -175,6 +180,7 @@ impl Discovery<'_> {
                     all.push(FoundProject {
                         root: path.clone(),
                         ecosystems: findings.ecosystems.clone(),
+                        own_ecosystems: findings.ecosystems.len(),
                         manifests: findings.manifests.clone(),
                         workspace: findings.workspace,
                         members: 0,
