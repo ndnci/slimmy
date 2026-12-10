@@ -117,11 +117,28 @@ export DISPLAY=:99
 sleep 2
 vulkaninfo --summary 2>/dev/null | grep -E "deviceName|driverName" || true
 
+# The desktop runs under `run` (a function) and dbus-run-session, so $! is not its pid: it is
+# found and stopped by name, and the next launch waits until its window is really gone.
+launch() { # log, arguments…
+    log=$1
+    shift
+    run dbus-run-session -- slimmy-desktop "$@" >>"$log" 2>&1 &
+    wid=$(timeout 60 xdotool search --sync --onlyvisible --name '^Slimmy' | head -n 1)
+    [ -n "$wid" ] || { echo "error: the desktop window did not appear" >&2; exit 1; }
+}
+quit() {
+    pkill -x slimmy-desktop || true
+    for _ in $(seq 30); do
+        xdotool search --name '^Slimmy' >/dev/null 2>&1 || return 0
+        sleep 1
+    done
+    echo "error: the desktop did not quit" >&2
+    exit 1
+}
+
 capture() { # theme
     run slimmy config set appearance.theme "$1"
-    run dbus-run-session -- slimmy-desktop >"$out/desktop-$1.log" 2>&1 &
-    pid=$!
-    wid=$(timeout 60 xdotool search --sync --onlyvisible --name '^Slimmy' | head -n 1)
+    launch "$out/desktop-$1.log"
     sleep 6
     for screen in 1:dashboard 2:projects 3:docker 4:storage 5:activity 6:settings; do
         key=${screen%%:*}
@@ -130,7 +147,8 @@ capture() { # theme
         sleep 3
         if [ "$name" = docker ]; then
             # "Analyze Docker", centred in the empty state (window pixels, scale 2), then the
-            # pointer moves away so that nothing shows as hovered.
+            # pointer moves away so that nothing shows as hovered. The analysis lives in the
+            # application's memory, so each launch asks for it again.
             xdotool mousemove --window "$wid" 1403 678 click 1
             sleep 8
             xdotool mousemove --window "$wid" 2300 1580
@@ -139,17 +157,13 @@ capture() { # theme
         import -window "$wid" "$out/$name-$1.png"
         echo "  $name-$1.png"
     done
-    kill "$pid" 2>/dev/null || true
-    wait "$pid" 2>/dev/null || true
+    quit
     # The first-run guide, on its own launch.
-    run dbus-run-session -- slimmy-desktop --onboarding >>"$out/desktop-$1.log" 2>&1 &
-    pid=$!
-    wid=$(timeout 60 xdotool search --sync --onlyvisible --name '^Slimmy' | head -n 1)
+    launch "$out/desktop-$1.log" --onboarding
     sleep 5
     import -window "$wid" "$out/onboarding-$1.png"
     echo "  onboarding-$1.png"
-    kill "$pid" 2>/dev/null || true
-    wait "$pid" 2>/dev/null || true
+    quit
 }
 capture light
 capture dark
