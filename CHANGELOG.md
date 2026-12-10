@@ -7,6 +7,8 @@ contain breaking changes; they are always called out.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-10
+
 ### Fixed
 
 - **Moves**: the original folder set aside during a move (and the copy built during a
@@ -17,13 +19,16 @@ contain breaking changes; they are always called out.
   dropped, store and sealed placeholder, for a folder its tools rebuild; it used to be served
   half complete.
 - Store sizes reported for managed folders count the store only.
+- **Desktop**: without a tray icon, the application quit when the first-run guide ended: its
+  window was closed before the application's had opened. The result of a run that deleted
+  nothing no longer reads "freed 0 B", and a switch with a long description stays inside
+  its card.
 
 ### Added
 
 - **Cleanup**: in a folder still in use, the tool caches inside are offered for deletion on
   their own, never selected: Cargo's `*/incremental`, `.next/cache`, `node_modules/.cache`.
   Rules declare them with the new `caches` key; the scanner measures each one.
-
 - **Automation**: on a volume short of space (`automation.disk_pressure_percent`), the daemon
   now runs at least every 30 minutes and moves folders left alone for 15 minutes, instead of
   waiting two hours. `automation.act_on_disk_pressure` (on by default) turns it off. Before,
@@ -117,6 +122,7 @@ support in the documentation).
 
 - SQLite is bundled at version 3.54 (rusqlite 0.41) to avoid RUSTSEC-2026-0459.
 
-[Unreleased]: https://github.com/ndnci/slimmy/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/ndnci/slimmy/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/ndnci/slimmy/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ndnci/slimmy/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/ndnci/slimmy/releases/tag/v0.1.0
