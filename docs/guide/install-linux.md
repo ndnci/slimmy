@@ -21,7 +21,7 @@ Options:
 
 ```sh
 sh install.sh --edition headless          # desktop, headless or cli
-sh install.sh --version 0.3.0             # a specific release
+sh install.sh --version 0.4.0             # a specific release
 sh install.sh --prefix /opt/slimmy        # another prefix (you need write access)
 sh install.sh --archive slimmy-…tar.gz --checksums SHA256SUMS   # offline
 sh install.sh --no-launch                 # do not open the application afterwards
@@ -37,7 +37,7 @@ application, which starts with its guide; updates never open it. No service is s
 ## Debian, Ubuntu
 
 ```sh
-sudo apt install ./slimmy-desktop_0.3.0_amd64.deb ./slimmy-headless_0.3.0_amd64.deb ./slimmy-cli_0.3.0_amd64.deb
+sudo apt install ./slimmy-desktop_0.4.0_amd64.deb ./slimmy-headless_0.4.0_amd64.deb ./slimmy-cli_0.4.0_amd64.deb
 ```
 
 The packages install a systemd **user** unit (`/usr/lib/systemd/user/slimmy.service`) but do
@@ -50,7 +50,7 @@ slimmy daemon install       # or: systemctl --user enable --now slimmy
 ## Fedora, openSUSE
 
 ```sh
-sudo dnf install ./slimmy-desktop-0.3.0-1.x86_64.rpm ./slimmy-headless-0.3.0-1.x86_64.rpm ./slimmy-cli-0.3.0-1.x86_64.rpm
+sudo dnf install ./slimmy-desktop-0.4.0-1.x86_64.rpm ./slimmy-headless-0.4.0-1.x86_64.rpm ./slimmy-cli-0.4.0-1.x86_64.rpm
 ```
 
 ## AppImage
@@ -58,7 +58,7 @@ sudo dnf install ./slimmy-desktop-0.3.0-1.x86_64.rpm ./slimmy-headless-0.3.0-1.x
 The AppImage is a convenient way to **try** the desktop application:
 
 ```sh
-chmod +x Slimmy-0.3.0-x86_64.AppImage && ./Slimmy-0.3.0-x86_64.AppImage
+chmod +x Slimmy-0.4.0-x86_64.AppImage && ./Slimmy-0.4.0-x86_64.AppImage
 ```
 
 An AppImage runs from a temporary mount that disappears when it closes, so it **cannot start

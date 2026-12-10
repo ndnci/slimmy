@@ -13,14 +13,14 @@ blake3 = "1.8.9"
 rusqlite = { version = "0.41", features = ["bundled"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
-slimmy-compression = { version = "0.3.0", path = "../slimmy-compression" }
-slimmy-core = { version = "0.3.0", path = "../slimmy-core" }
-slimmy-dedup = { version = "0.3.0", path = "../slimmy-dedup" }
-slimmy-ecosystems = { version = "0.3.0", path = "../slimmy-ecosystems" }
-slimmy-fuse = { version = "0.3.0", path = "../slimmy-fuse" }
-slimmy-platform = { version = "0.3.0", path = "../slimmy-platform" }
-slimmy-scanner = { version = "0.3.0", path = "../slimmy-scanner" }
-slimmy-storage = { version = "0.3.0", path = "../slimmy-storage" }
+slimmy-compression = { version = "0.4.0", path = "../slimmy-compression" }
+slimmy-core = { version = "0.4.0", path = "../slimmy-core" }
+slimmy-dedup = { version = "0.4.0", path = "../slimmy-dedup" }
+slimmy-ecosystems = { version = "0.4.0", path = "../slimmy-ecosystems" }
+slimmy-fuse = { version = "0.4.0", path = "../slimmy-fuse" }
+slimmy-platform = { version = "0.4.0", path = "../slimmy-platform" }
+slimmy-scanner = { version = "0.4.0", path = "../slimmy-scanner" }
+slimmy-storage = { version = "0.4.0", path = "../slimmy-storage" }
 toml_edit = "0.25"
 tracing = "0.1.44"
 
