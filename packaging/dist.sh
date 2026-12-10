@@ -5,7 +5,7 @@
 #   packaging/dist.sh [path/to/slimmy]
 #
 # The `slimmy` binary used to generate pages and completions defaults to the release build of
-# the host. The licence list needs `cargo about` (cargo install cargo-about --locked).
+# the host. The licence list needs `cargo about` (cargo install cargo-about --locked --features cli).
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
