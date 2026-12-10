@@ -143,13 +143,14 @@ fn merging_shares_storage_without_touching_content_or_metadata() {
     let a = write(dir, "a", &data);
     let b = write(dir, "b", &data);
     let c = write(dir, "c", &data);
+    // Flushed while still writable: Windows refuses to flush a file opened for reading.
+    for path in [&a, &b, &c] {
+        std::fs::OpenOptions::new().write(true).open(path).unwrap().sync_all().unwrap();
+    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&b, std::fs::Permissions::from_mode(0o444)).unwrap();
-    }
-    for path in [&a, &b, &c] {
-        std::fs::File::open(path).unwrap().sync_all().unwrap();
     }
     let before: Vec<FileMeta> = [&a, &b, &c].iter().map(|p| FileMeta::of(p).unwrap()).collect();
     let report = find(vec![candidate(&a), candidate(&b), candidate(&c)], &options(), &NoProgress, &CancelToken::new()).unwrap();
