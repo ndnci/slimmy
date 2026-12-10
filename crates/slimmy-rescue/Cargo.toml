@@ -1,5 +1,6 @@
 [package]
 name = "slimmy-rescue"
+description = "Extract files from a Slimmy store without Slimmy, its daemon or its database"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +9,30 @@ repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
 
+[lib]
+name = "slimmy_rescue"
+
+[[bin]]
+name = "slimmy-rescue"
+path = "src/main.rs"
+
+# Only the format code of the storage crate: no SQLite, no FUSE, no daemon.
 [dependencies]
+clap = { version = "4.6.10", features = ["derive", "env", "wrap_help"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+slimmy-core = { version = "0.1.0", path = "../slimmy-core" }
+slimmy-i18n = { version = "0.1.0", path = "../slimmy-i18n" }
+slimmy-platform = { version = "0.1.0", path = "../slimmy-platform" }
+slimmy-storage = { version = "0.1.0", path = "../slimmy-storage", default-features = false }
+
+[target."cfg(unix)".dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+serde_json = "1.0.157"
+slimmy-storage = { version = "0.1.0", path = "../slimmy-storage" }
+tempfile = "3.27.0"
 
 [lints]
 workspace = true
