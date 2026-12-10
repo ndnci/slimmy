@@ -37,6 +37,9 @@ the same paths. They simply take less space.
 
 ## How it works, in one paragraph
 
+![How Slimmy fits in: your tools use the same paths, Slimmy compresses and deduplicates the folders into checked stores](/diagrams/architecture-light.svg){.sl-light-only}
+![How Slimmy fits in: your tools use the same paths, Slimmy compresses and deduplicates the folders into checked stores](/diagrams/architecture-dark.svg){.sl-dark-only}
+
 On Linux, an optimized folder becomes a **Slimmy store**: compressed, content-addressed blocks
 plus a log of the file tree, served at the original path by a small FUSE process. Identical
 blocks are stored once, across all the folders of a store. On filesystems that compress
