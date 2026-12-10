@@ -1,14 +1,673 @@
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
+//! The Slimmy daemon: a small background process that keeps managed directories served,
+//! notices new projects in the places the user approved, and optimizes them when the machine
+//! has resources to spare.
+//!
+//! What it never does: delete anything (automatic plans contain no cleanup), act outside the
+//! approved paths, or take files away with it when it stops. Every managed directory is
+//! served by its own helper process; stopping, crashing or uninstalling the daemon leaves
+//! them all mounted.
+
+mod watch;
+
+use slimmy_core::config::Config;
+use slimmy_core::model::{ScanMode, ScanReport};
+use slimmy_core::plan::{ActionKind, Outcome, Skipped};
+use slimmy_core::progress::{CancelToken, Progress, ProgressSink};
+use slimmy_core::{Error, Result};
+use slimmy_engine::{Engine, JobLock, PlanOptions};
+use slimmy_fuse::mount::{self, MountState};
+use slimmy_i18n::I18n;
+use slimmy_ipc::{DaemonStatus, Event, Handler, JobInfo, Request, Responder, Response, Server};
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, RwLock};
+use std::time::Duration;
+
+/// Builds the engine: at start, and again when the configuration is reloaded.
+pub type EngineFactory = Box<dyn Fn() -> Result<Engine> + Send + Sync>;
+/// Shows a notification (title, body). Replaceable so tests can listen.
+pub type Notifier = Box<dyn Fn(&str, &str) + Send + Sync>;
+
+const PAUSED_KEY: &str = "daemon.paused";
+const LAST_CYCLE_KEY: &str = "daemon.last_cycle";
+/// A new project brings the next cycle forward to this many seconds from now: long enough
+/// for a clone or an install to finish first.
+const SETTLE_SECS: i64 = 600;
+/// How long a held-back cycle waits before looking at the machine again.
+const RETRY_SECS: i64 = 120;
+
+#[derive(Default)]
+struct Runtime {
+    paused: bool,
+    paused_until: Option<i64>,
+    job: Option<JobInfo>,
+    /// The cancel token of the running automatic cycle, so a pause can hold it.
+    cycle: Option<CancelToken>,
+    holding: Option<String>,
+    last_cycle_at: Option<i64>,
+    next_cycle_at: Option<i64>,
+    /// Run a cycle at the next opportunity whatever the load (the user asked).
+    forced: bool,
+    /// The most recent scan of any kind, for planning.
+    report: Option<Arc<ScanReport>>,
+    disk_pressure: Vec<PathBuf>,
+    pressure_notified: HashMap<PathBuf, i64>,
+    mount_failures: HashSet<PathBuf>,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+struct Shared {
+    factory: EngineFactory,
+    engine: RwLock<Arc<Engine>>,
+    socket: PathBuf,
+    started_at: i64,
+    runtime: Mutex<Runtime>,
+    wake: Condvar,
+    stop: AtomicBool,
+    subscribers: Mutex<Vec<(u64, Responder)>>,
+    next_subscriber: AtomicU64,
+    notifier: Notifier,
+    /// How often mounts and resources are looked at.
+    tick: Duration,
+    stop_server: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
+}
 
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
+/// One job at a time, in this process and across processes.
+struct Job<'a> {
+    shared: &'a Shared,
+    _lock: JobLock,
+}
+
+impl Drop for Job<'_> {
+    fn drop(&mut self) {
+        self.shared.runtime().job = None;
+        self.shared.broadcast_status();
+    }
+}
+
+/// Progress of daemon-initiated work, sent to whoever is subscribed.
+struct Broadcast<'a>(&'a Shared);
+
+impl ProgressSink for Broadcast<'_> {
+    fn update(&self, progress: &Progress) {
+        self.0.broadcast(Event::Progress(progress.clone()));
+    }
+}
+
+impl Shared {
+    fn runtime(&self) -> std::sync::MutexGuard<'_, Runtime> {
+        self.runtime.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn engine(&self) -> Arc<Engine> {
+        self.engine.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    fn stopping(&self) -> bool {
+        self.stop.load(Ordering::SeqCst)
+    }
+
+    fn broadcast(&self, event: Event) {
+        self.subscribers.lock().unwrap_or_else(|e| e.into_inner()).retain(|(_, responder)| responder.event(event.clone()));
+    }
+
+    fn broadcast_status(&self) {
+        if !self.subscribers.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
+            self.broadcast(Event::Status(Box::new(self.status())));
+        }
+    }
+
+    fn notify(&self, config: &Config, wanted: bool, key: &str, path: Option<&Path>, bytes: Option<u64>) {
+        self.broadcast(Event::Notice { key: key.to_string(), path: path.map(Path::to_path_buf), bytes });
+        if !config.notifications.enabled || !wanted {
+            return;
+        }
+        let i18n = I18n::new(&config.general.language);
+        let shown = path.map(|p| p.display().to_string()).unwrap_or_default();
+        let size = bytes.map(|b| i18n.bytes(b)).unwrap_or_default();
+        (self.notifier)(&i18n.t("app-name"), &i18n.get(key, &[("path", shown.as_str().into()), ("size", size.as_str().into())]));
+    }
+
+    fn begin(&self, kind: &str, origin: &str) -> Result<Job<'_>> {
+        let mut runtime = self.runtime();
+        if let Some(job) = &runtime.job {
+            return Err(Error::Busy(format!("the daemon is busy ({})", job.kind)));
+        }
+        let lock = self.engine().job_lock(&format!("{kind} by the daemon"))?;
+        runtime.job = Some(JobInfo { kind: kind.to_string(), started_at: slimmy_platform::now(), origin: origin.to_string() });
+        drop(runtime);
+        self.broadcast_status();
+        Ok(Job { shared: self, _lock: lock })
+    }
+
+    /// Why automatic work should not run right now, as a stable identifier.
+    fn holding(&self, config: &Config) -> Option<&'static str> {
+        {
+            let mut runtime = self.runtime();
+            if runtime.paused && runtime.paused_until.is_some_and(|until| until <= slimmy_platform::now()) {
+                runtime.paused = false;
+                runtime.paused_until = None;
+                let _ = self.engine().set_setting(PAUSED_KEY, "");
+            }
+            if runtime.paused {
+                return Some("paused");
+            }
+        }
+        let resources = slimmy_platform::resources::sample();
+        if config.performance.pause_on_battery && resources.on_battery == Some(true) {
+            return Some("on-battery");
+        }
+        if resources.load_percent.is_some_and(|load| load > config.performance.pause_above_load_percent) {
+            return Some("busy");
+        }
+        if resources.memory_total > 0 && resources.memory_available < config.performance.min_available_memory_mib << 20 {
+            return Some("low-memory");
+        }
+        None
+    }
+
+    fn status(&self) -> DaemonStatus {
+        let engine = self.engine();
+        let managed = engine.managed_brief();
+        let mounted = managed.iter().filter(|m| m.is_store() && mount::state(&m.origin.path) == MountState::Mounted).count();
+        let runtime = self.runtime();
+        DaemonStatus {
+            version: env!("CARGO_PKG_VERSION").to_string(),
+            pid: std::process::id(),
+            started_at: self.started_at,
+            automation: engine.config.automation.enabled,
+            paused: runtime.paused,
+            paused_until: runtime.paused_until,
+            holding: runtime.holding.clone(),
+            job: runtime.job.clone(),
+            last_cycle_at: runtime.last_cycle_at,
+            next_cycle_at: if engine.config.automation.enabled { runtime.next_cycle_at } else { None },
+            managed: managed.len() as u32,
+            mounted: mounted as u32,
+            disk_pressure: runtime.disk_pressure.clone(),
+            totals: engine.totals().unwrap_or_default(),
+        }
+    }
+
+    fn set_paused(&self, minutes: Option<u64>) {
+        let until = minutes.map(|m| slimmy_platform::now() + (m as i64).saturating_mul(60));
+        let cycle = {
+            let mut runtime = self.runtime();
+            runtime.paused = true;
+            runtime.paused_until = until;
+            runtime.holding = Some("paused".into());
+            runtime.cycle.clone()
+        };
+        // Work in progress stops at its next safe point and waits there.
+        if let Some(cycle) = cycle {
+            cycle.pause();
+        }
+        let _ = self.engine().set_setting(PAUSED_KEY, &until.map_or("forever".to_string(), |t| t.to_string()));
+        self.broadcast_status();
+        self.wake.notify_all();
+    }
+
+    fn resume(&self) {
+        let cycle = {
+            let mut runtime = self.runtime();
+            runtime.paused = false;
+            runtime.paused_until = None;
+            runtime.holding = None;
+            runtime.cycle.clone()
+        };
+        if let Some(cycle) = cycle {
+            cycle.resume();
+        }
+        let _ = self.engine().set_setting(PAUSED_KEY, "");
+        self.broadcast_status();
+        self.wake.notify_all();
+    }
+
+    /// Keep every managed directory served. A mount that died is started again; one that
+    /// cannot be is reported once, and its path keeps refusing access meanwhile.
+    fn supervise_mounts(&self) {
+        let engine = self.engine();
+        // Never while a job runs, here or in another process: a restoration or a repair takes
+        // its directory offline on purpose, and must not see it mounted again under its feet.
+        let Some(_lock) = engine.try_job_lock("checking mounts") else { return };
+        for (path, result) in engine.mount_all() {
+            match result {
+                Ok(MountState::Mounted) => {
+                    self.runtime().mount_failures.remove(&path);
+                }
+                Ok(found) => {
+                    tracing::info!(path = %path.display(), ?found, "mounted a managed directory");
+                    self.runtime().mount_failures.remove(&path);
+                }
+                Err(error) => {
+                    if self.runtime().mount_failures.insert(path.clone()) {
+                        tracing::error!(path = %path.display(), %error, "a managed directory could not be mounted");
+                        self.notify(&engine.config, engine.config.notifications.on_error, "notice-mount-failed", Some(&path), None);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Volumes that hold the user's approved places and are running out of room.
+    fn check_disk_pressure(&self) {
+        let engine = self.engine();
+        let config = &engine.config;
+        let threshold = u64::from(config.automation.disk_pressure_percent);
+        let volumes = engine.volumes();
+        let mut places = watch::existing(&config.automation.approved_paths);
+        places.push(engine.env.home.clone());
+        let mut tight: Vec<PathBuf> = Vec::new();
+        for place in &places {
+            if let Some(volume) = slimmy_platform::volumes::volume_for(&volumes, place)
+                && volume.total > 0
+                && !volume.read_only
+                && volume.available.saturating_mul(100) / volume.total < threshold
+                && !tight.contains(&volume.mount_point)
+            {
+                tight.push(volume.mount_point.clone());
+            }
+        }
+        let now = slimmy_platform::now();
+        let mut fresh = Vec::new();
+        {
+            let mut runtime = self.runtime();
+            for mount_point in &tight {
+                if runtime.pressure_notified.get(mount_point).is_none_or(|at| now - at > 86_400) {
+                    runtime.pressure_notified.insert(mount_point.clone(), now);
+                    fresh.push(mount_point.clone());
+                }
+            }
+            // Space is short: look for something to compress sooner than scheduled.
+            if !fresh.is_empty() && config.automation.enabled {
+                runtime.next_cycle_at = Some(runtime.next_cycle_at.map_or(now, |next| next.min(now + RETRY_SECS)));
+            }
+            runtime.disk_pressure = tight;
+        }
+        for mount_point in fresh {
+            let available = volumes.iter().find(|v| v.mount_point == mount_point).map(|v| v.available);
+            self.notify(config, config.notifications.on_disk_pressure, "notice-disk-pressure", Some(&mount_point), available);
+        }
+    }
+
+    /// One automatic cycle: scan the approved places, plan what the user allowed, apply it.
+    fn cycle(&self, forced: bool) {
+        let engine = self.engine();
+        let config = &engine.config;
+        let roots = watch::existing(&config.automation.approved_paths);
+        let now = slimmy_platform::now();
+        let schedule_next = |runtime: &mut Runtime, after: i64| runtime.next_cycle_at = Some(now + after);
+        if roots.is_empty() {
+            schedule_next(&mut self.runtime(), (config.automation.scan_interval_minutes as i64).max(1) * 60);
+            return;
+        }
+        let job = match self.begin("automatic", "schedule") {
+            Ok(job) => job,
+            Err(error) => {
+                tracing::debug!(%error, "automatic cycle postponed");
+                schedule_next(&mut self.runtime(), RETRY_SECS);
+                return;
+            }
+        };
+        let cancel = CancelToken::new();
+        self.runtime().cycle = Some(cancel.clone());
+        let done = AtomicBool::new(false);
+        let sink = Broadcast(self);
+        let applied = std::thread::scope(|scope| {
+            // The governor: while the cycle runs, it is held whenever the machine is busy, on
+            // battery or short of memory, and let go again afterwards.
+            scope.spawn(|| {
+                while !done.load(Ordering::SeqCst) {
+                    if self.stopping() {
+                        cancel.cancel();
+                        cancel.resume();
+                        break;
+                    }
+                    let holding = self.holding(config).filter(|reason| !forced || *reason == "paused");
+                    let changed = {
+                        let mut runtime = self.runtime();
+                        let changed = runtime.holding.as_deref() != holding;
+                        runtime.holding = holding.map(str::to_string);
+                        changed
+                    };
+                    if holding.is_some() {
+                        cancel.pause()
+                    } else {
+                        cancel.resume()
+                    }
+                    if changed {
+                        self.broadcast_status();
+                    }
+                    std::thread::sleep(self.tick.min(Duration::from_secs(5)));
+                }
+            });
+            let outcome = (|| -> Result<_> {
+                let report = engine.scan(ScanMode::Custom, roots, &sink, &cancel)?;
+                let mut plan = engine.plan(&report, &PlanOptions { include_cleanup: false, automatic: true, ..PlanOptions::default() });
+                self.enforce_quota(&engine, &report, &mut plan);
+                let applied = engine.apply(&plan, Some(&report), None, &sink, &cancel);
+                self.runtime().report = Some(Arc::new(report));
+                Ok(applied)
+            })();
+            done.store(true, Ordering::SeqCst);
+            outcome
+        });
+        {
+            let mut runtime = self.runtime();
+            runtime.cycle = None;
+            runtime.last_cycle_at = Some(now);
+            runtime.forced = false;
+            schedule_next(&mut runtime, (config.automation.scan_interval_minutes as i64).max(1) * 60);
+        }
+        let _ = engine.set_setting(LAST_CYCLE_KEY, &now.to_string());
+        drop(job);
+        match applied {
+            Ok(applied) => {
+                let saved = applied.saved_compression + applied.saved_dedup;
+                tracing::info!(actions = applied.results.len(), saved, failed = applied.failed(), "automatic cycle finished");
+                if saved > 0 {
+                    self.notify(config, config.notifications.on_completion, "notice-optimized", None, Some(saved));
+                }
+                if let Some(failed) = applied.results.iter().find(|r| matches!(r.outcome, Outcome::Failed { .. })) {
+                    tracing::warn!(action = failed.action, "an automatic action failed");
+                    self.notify(config, config.notifications.on_error, "notice-action-failed", None, None);
+                }
+            }
+            Err(error) if error.is_cancelled() => tracing::info!("automatic cycle cancelled"),
+            Err(error) => {
+                tracing::error!(%error, "automatic cycle failed");
+                self.notify(config, config.notifications.on_error, "notice-action-failed", None, None);
+            }
+        }
+    }
+
+    /// Stop adopting once the stores would outgrow the space the user gave them.
+    fn enforce_quota(&self, engine: &Engine, report: &ScanReport, plan: &mut slimmy_core::plan::Plan) {
+        let quota = engine.config.automation.managed_quota_bytes;
+        if quota == 0 {
+            return;
+        }
+        let mut used: u64 = engine.managed().iter().map(|m| m.disk_bytes).sum();
+        for action in plan.actions.iter_mut().filter(|a| a.selected) {
+            if let ActionKind::AdoptIntoStore { path } = &action.kind {
+                let physical = report.targets().find(|t| &t.path == path).map_or(0, |t| t.size.physical);
+                let projected = physical.saturating_sub(action.estimated_savings);
+                if used + projected > quota {
+                    action.selected = false;
+                    plan.skipped.push(Skipped { path: path.clone(), reason: "quota".into() });
+                } else {
+                    used += projected;
+                }
+            }
+        }
+    }
+
+    /// The background loop: supervision on every tick, a cycle when one is due.
+    fn schedule(&self) {
+        let engine = self.engine();
+        // First of all, finish what a crash interrupted and serve what is managed.
+        for (path, result) in engine.recover() {
+            match result {
+                Ok(recovered) => tracing::warn!(path = %path.display(), outcome = recovered.outcome, "finished an interrupted operation"),
+                Err(error) => tracing::error!(path = %path.display(), %error, "an interrupted operation could not be repaired; run `slimmy repair`"),
+            }
+        }
+        drop(engine);
+        let mut last_pressure_check = 0;
+        loop {
+            if self.stopping() {
+                break;
+            }
+            self.supervise_mounts();
+            let now = slimmy_platform::now();
+            if now - last_pressure_check >= 300 {
+                last_pressure_check = now;
+                self.check_disk_pressure();
+            }
+            let engine = self.engine();
+            let (due, forced) = {
+                let runtime = self.runtime();
+                (runtime.next_cycle_at.is_some_and(|next| next <= now), runtime.forced)
+            };
+            if forced || (engine.config.automation.enabled && due) {
+                let holding = self.holding(&engine.config).filter(|reason| !forced || *reason == "paused");
+                let changed = {
+                    let mut runtime = self.runtime();
+                    let changed = runtime.holding.as_deref() != holding;
+                    runtime.holding = holding.map(str::to_string);
+                    if holding.is_some() && !forced {
+                        runtime.next_cycle_at = Some(now + RETRY_SECS);
+                    }
+                    changed
+                };
+                if changed {
+                    self.broadcast_status();
+                }
+                if holding.is_none() {
+                    drop(engine);
+                    self.cycle(forced);
+                    continue;
+                }
+            }
+            // Sleep until the next tick, or until something changes (resume, run now, stop).
+            let runtime = self.runtime();
+            let _ = self.wake.wait_timeout(runtime, self.tick);
+        }
+    }
+
+    /// Watch the approved places; a new directory brings the next cycle forward.
+    fn watch(&self) {
+        while !self.stopping() {
+            let engine = self.engine();
+            let roots = watch::existing(&engine.config.automation.approved_paths);
+            let watcher = if engine.config.automation.enabled { watch::Watcher::new(&watch::watch_list(&roots)) } else { None };
+            drop(engine);
+            // The watch list is rebuilt regularly: new first-level directories join it.
+            let rebuild_at = std::time::Instant::now() + Duration::from_secs(900);
+            while !self.stopping() && std::time::Instant::now() < rebuild_at {
+                match &watcher {
+                    Some(watcher) => {
+                        if watcher.wait(1000) {
+                            let soon = slimmy_platform::now() + SETTLE_SECS;
+                            let mut runtime = self.runtime();
+                            if runtime.next_cycle_at.is_none_or(|next| next > soon) {
+                                runtime.next_cycle_at = Some(soon);
+                                tracing::debug!("something new appeared in an approved location; next cycle brought forward");
+                            }
+                            break;
+                        }
+                    }
+                    None => std::thread::sleep(Duration::from_secs(1)),
+                }
+            }
+        }
+    }
+
+    fn latest_report(&self) -> Result<Arc<ScanReport>> {
+        if let Some(report) = self.runtime().report.clone() {
+            return Ok(report);
+        }
+        self.engine().last_scan().map(Arc::new).ok_or_else(|| Error::NotFound("a completed scan; scan first".into()))
+    }
+}
+
+impl Handler for Shared {
+    fn handle(&self, request: Request, responder: &Responder, cancel: &CancelToken) -> Result<Response> {
+        let engine = self.engine();
+        let origin: &str = &responder.client;
+        match request {
+            Request::Status => Ok(Response::Status(Box::new(self.status()))),
+            Request::Scan { mode, roots } => {
+                let _job = self.begin("scan", origin)?;
+                let report = engine.scan(mode, roots, responder, cancel)?;
+                self.runtime().report = Some(Arc::new(report.clone()));
+                Ok(Response::Scan(Box::new(report)))
+            }
+            Request::LastScan => Ok(Response::LastScan(self.latest_report().ok().map(|report| Box::new((*report).clone())))),
+            Request::Plan { options } => {
+                // A plan made for a person: never the daemon's own unattended rules.
+                let options = PlanOptions { automatic: false, ..options };
+                Ok(Response::Plan(Box::new(engine.plan(&*self.latest_report()?, &options))))
+            }
+            Request::Apply { plan } => {
+                let _job = self.begin("apply", origin)?;
+                let report = self.latest_report().ok();
+                // Docker actions are re-checked against the daemon's state by the executor.
+                let docker = slimmy_docker::Executor::new(engine.config.docker.clone());
+                let applied = engine.apply(&plan, report.as_deref(), Some(&docker), responder, cancel);
+                Ok(Response::Apply(Box::new(applied)))
+            }
+            Request::Managed => Ok(Response::Managed(engine.managed())),
+            Request::Restore { path, assume_idle } => {
+                let _job = self.begin("restore", origin)?;
+                engine.restore(&path, assume_idle, responder, cancel).map(Response::Restore)
+            }
+            Request::History { limit, offset } => engine.history(limit.min(10_000), offset).map(Response::History),
+            Request::Totals => engine.totals().map(Response::Totals),
+            Request::Pause { minutes } => {
+                self.set_paused(minutes);
+                Ok(Response::Done)
+            }
+            Request::Resume => {
+                self.resume();
+                Ok(Response::Done)
+            }
+            Request::RunNow => {
+                if watch::existing(&engine.config.automation.approved_paths).is_empty() {
+                    return Err(Error::Invalid("no approved location exists; add one to automation.approved_paths".into()));
+                }
+                self.runtime().forced = true;
+                self.wake.notify_all();
+                Ok(Response::Done)
+            }
+            Request::Reload => {
+                let fresh = (self.factory)()?;
+                *self.engine.write().unwrap_or_else(|e| e.into_inner()) = Arc::new(fresh);
+                self.broadcast_status();
+                self.wake.notify_all();
+                Ok(Response::Done)
+            }
+            Request::Subscribe => {
+                let id = self.next_subscriber.fetch_add(1, Ordering::SeqCst);
+                responder.event(Event::Status(Box::new(self.status())));
+                self.subscribers.lock().unwrap_or_else(|e| e.into_inner()).push((id, responder.clone()));
+                // Held open until the client leaves (a failed write drops the subscription)
+                // or the daemon stops. A periodic status doubles as the liveness probe.
+                let mut quiet = 0u32;
+                while !self.stopping() && !cancel.is_cancelled() {
+                    std::thread::sleep(Duration::from_millis(200));
+                    quiet += 1;
+                    if quiet.is_multiple_of(75) {
+                        self.broadcast_status();
+                    }
+                    if !self.subscribers.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|(other, _)| *other == id) {
+                        break;
+                    }
+                }
+                self.subscribers.lock().unwrap_or_else(|e| e.into_inner()).retain(|(other, _)| *other != id);
+                Ok(Response::Done)
+            }
+            Request::Shutdown => {
+                self.shutdown();
+                Ok(Response::Done)
+            }
+            // Answered by the server itself.
+            Request::Cancel { .. } => Ok(Response::Done),
+        }
+    }
+}
+
+impl Shared {
+    fn shutdown(&self) {
+        self.stop.store(true, Ordering::SeqCst);
+        if let Some(cycle) = self.runtime().cycle.clone() {
+            // A running migration rolls back to the untouched original.
+            cycle.cancel();
+            cycle.resume();
+        }
+        self.wake.notify_all();
+        if let Some(stop) = self.stop_server.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            stop();
+        }
+    }
+}
+
+pub struct Daemon {
+    shared: Arc<Shared>,
+}
+
+impl Daemon {
+    /// Prepare a daemon that will listen on `socket`. Nothing runs until [`Daemon::run`].
+    pub fn new(factory: EngineFactory, socket: &Path) -> Result<Daemon> {
+        let engine = factory()?;
+        let now = slimmy_platform::now();
+        let mut runtime = Runtime::default();
+        // Pause and schedule survive restarts.
+        match engine.setting(PAUSED_KEY).as_deref() {
+            Some("forever") => runtime.paused = true,
+            Some(until) => {
+                if let Ok(until) = until.parse::<i64>()
+                    && until > now
+                {
+                    runtime.paused = true;
+                    runtime.paused_until = Some(until);
+                }
+            }
+            None => {}
+        }
+        runtime.last_cycle_at = engine.setting(LAST_CYCLE_KEY).and_then(|at| at.parse().ok());
+        let interval = (engine.config.automation.scan_interval_minutes as i64).max(1) * 60;
+        // Never straight away: a session that just started has better things to do.
+        runtime.next_cycle_at = Some(runtime.last_cycle_at.map_or(now + RETRY_SECS, |last| (last + interval).max(now + RETRY_SECS)));
+        Ok(Daemon {
+            shared: Arc::new(Shared {
+                factory,
+                engine: RwLock::new(Arc::new(engine)),
+                socket: socket.to_path_buf(),
+                started_at: now,
+                runtime: Mutex::new(runtime),
+                wake: Condvar::new(),
+                stop: AtomicBool::new(false),
+                subscribers: Mutex::default(),
+                next_subscriber: AtomicU64::new(1),
+                notifier: Box::new(|title, body| {
+                    slimmy_platform::notify::send(title, body);
+                }),
+                tick: Duration::from_secs(30),
+                stop_server: Mutex::new(None),
+            }),
+        })
+    }
+
+    /// Replace how notifications are shown, and how often the daemon looks around.
+    pub fn with(mut self, notifier: Notifier, tick: Duration) -> Daemon {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.notifier = notifier;
+            shared.tick = tick;
+        }
+        self
+    }
+
+    /// A handle that stops the daemon from another thread (signals, tests).
+    pub fn stopper(&self) -> impl Fn() + Send + Sync + 'static + use<> {
+        let shared = self.shared.clone();
+        move || shared.shutdown()
+    }
+
+    /// Serve until asked to stop. Fails immediately when another daemon is already running.
+    pub fn run(&self) -> Result<()> {
+        let server = Server::bind(&self.shared.socket, slimmy_platform::current_uid())?;
+        *self.shared.stop_server.lock().unwrap_or_else(|e| e.into_inner()) = Some(Box::new(server.stopper()));
+        tracing::info!(socket = %self.shared.socket.display(), "daemon started");
+        std::thread::scope(|scope| {
+            scope.spawn(|| self.shared.schedule());
+            scope.spawn(|| self.shared.watch());
+            server.run(self.shared.clone());
+            // Reached through `shutdown`, or if the listener broke: stop the rest either way.
+            self.shared.stop.store(true, Ordering::SeqCst);
+            self.shared.wake.notify_all();
+        });
+        tracing::info!("daemon stopped; managed directories stay mounted");
+        Ok(())
     }
 }
