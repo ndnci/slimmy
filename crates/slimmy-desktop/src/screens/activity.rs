@@ -75,7 +75,7 @@ pub fn render(view: &View, cx: &App) -> AnyElement {
                 now = now.child(ui::field(t(cx, "desk-last-cycle"), i18n.date_time(at), cx));
             }
             if let Some(holding) = &status.holding {
-                now = now.child(ui::field(t(cx, "desk-daemon-holding"), i18n.id("holding", holding), cx));
+                now = now.child(ui::field(t(cx, "desk-daemon-holding"), ui::capitalized(i18n.id("holding", holding)), cx));
             }
             for path in &status.disk_pressure {
                 now = now.child(ui::notice(
@@ -202,7 +202,7 @@ pub fn render(view: &View, cx: &App) -> AnyElement {
         .child(ui::field(t(cx, "desk-service"), t(cx, &format!("service-{}", data.service)), cx))
         .child(ui::field(t(cx, "desk-config-file"), data.show(&config_file), cx))
         .child(ui::field(t(cx, "desk-data-dir"), data.show(&data_dir), cx))
-        .child(ui::field(t(cx, "desk-fuse"), t(cx, if data.fuse { "desk-available" } else { "desk-unavailable" }), cx))
+        .child(ui::field(t(cx, "desk-fuse"), ui::capitalized(t(cx, if data.fuse { "desk-available" } else { "desk-unavailable" })), cx))
         .child(ui::field(t(cx, "desk-rules"), f(cx, "desk-rule-warnings", &[("count", (data.rule_warnings as u64).into())]), cx))
         .child(
             div()

@@ -80,10 +80,11 @@ fn set_step(view: &View, step: usize) -> crate::app::Click {
         if let Some(o) = &mut r.onboarding {
             o.step = step;
         }
+        r.onboarding_scroll.scroll_to_top();
     })
 }
 
-pub fn render(o: &Onboarding, view: &View, cx: &App) -> AnyElement {
+pub fn render(o: &Onboarding, view: &View, scroller: &ui::Scroller, cx: &App) -> AnyElement {
     let t_ = theme(cx).clone();
     let step = shown_step(o, view);
     let busy = view.s.busy();
@@ -100,7 +101,7 @@ pub fn render(o: &Onboarding, view: &View, cx: &App) -> AnyElement {
                 .primary()
                 .large()
                 .icon("search")
-                .disabled(busy)
+                .disabled(busy || view.data().is_none_or(|d| d.config.scan.roots.is_empty()))
                 .on_click({
                     let scan = view.act(|s, cx| s.scan(ScanMode::Quick, Vec::new(), cx));
                     let next = set_step(view, 4);
@@ -142,8 +143,9 @@ pub fn render(o: &Onboarding, view: &View, cx: &App) -> AnyElement {
                     .primary()
                     .large()
                     .icon("check")
-                    .on_click(move |_, _, cx| {
+                    .on_click(move |_, window, cx| {
                         let approve = approve.clone();
+                        crate::app::grow_to_main(window);
                         state.update(cx, |s, cx| s.finish_onboarding(automation, compress, dedup, approve, cx));
                         root.update(cx, |r, cx| {
                             r.onboarding = None;
@@ -165,7 +167,8 @@ pub fn render(o: &Onboarding, view: &View, cx: &App) -> AnyElement {
     let skip = (step < 12 && !busy).then(|| {
         let state = view.state.clone();
         let root = view.root.clone();
-        button("onb-skip", t(cx, "desk-skip")).ghost().on_click(move |_, _, cx| {
+        button("onb-skip", t(cx, "desk-skip")).ghost().on_click(move |_, window, cx| {
+            crate::app::grow_to_main(window);
             state.update(cx, |s, cx| s.skip_onboarding(cx));
             root.update(cx, |r, cx| {
                 r.onboarding = None;
@@ -184,71 +187,71 @@ pub fn render(o: &Onboarding, view: &View, cx: &App) -> AnyElement {
         .role(Role::Dialog)
         .aria_label(title.clone())
         .size_full()
-        .flex()
-        .flex_col()
-        .items_center()
-        .overflow_y_scroll()
         .bg(t_.bg)
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(rems(1.4))
-                .w_full()
-                .max_w(rems(46.))
-                .px(rems(1.6))
-                .py(rems(2.2))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(rems(0.5))
-                                .child(img("brand/mark.svg").size(rems(1.6)))
-                                .child(div().font_weight(FontWeight::BOLD).child("Slimmy")),
-                        )
-                        .child(
-                            div()
-                                .id("onb-progress")
-                                .role(Role::ProgressIndicator)
-                                .aria_label(f(cx, "desk-onb-step", &[("step", (step as u64 + 1).into()), ("total", (STEPS as u64).into())]))
-                                .aria_numeric_value((step + 1) as f64)
-                                .aria_min_numeric_value(1.0)
-                                .aria_max_numeric_value(STEPS as f64)
-                                .flex()
-                                .items_center()
-                                .gap(rems(0.6))
-                                .child(dots)
-                                .child(ui::small(
-                                    f(cx, "desk-onb-step", &[("step", (step as u64 + 1).into()), ("total", (STEPS as u64).into())]),
-                                    cx,
-                                )),
-                        ),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(rems(0.5))
-                        .child(ui::heading(title, 1, cx))
-                        .child(div().text_size(rems(size::LEAD)).text_color(t_.text_muted).child(body)),
-                )
-                .child(content)
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .gap(rems(0.6))
-                        .pt(rems(0.6))
-                        .child(div().flex().gap(rems(0.4)).children(back).children(skip))
-                        .children(next),
-                ),
-        )
+        .child(ui::scroll_area(
+            "onboarding-scroll",
+            scroller,
+            // Centred both ways while it fits, scrolling from the top once it does not.
+            div().flex().flex_col().items_center().justify_center().min_h_full().w_full().p(rems(1.6)).child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(rems(1.4))
+                    .w_full()
+                    .max_w(rems(46.))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(rems(0.5))
+                                    .child(img("brand/mark.svg").size(rems(1.6)))
+                                    .child(div().font_weight(FontWeight::BOLD).child("Slimmy")),
+                            )
+                            .child(
+                                div()
+                                    .id("onb-progress")
+                                    .role(Role::ProgressIndicator)
+                                    .aria_label(f(cx, "desk-onb-step", &[("step", (step as u64 + 1).into()), ("total", (STEPS as u64).into())]))
+                                    .aria_numeric_value((step + 1) as f64)
+                                    .aria_min_numeric_value(1.0)
+                                    .aria_max_numeric_value(STEPS as f64)
+                                    .flex()
+                                    .items_center()
+                                    .gap(rems(0.6))
+                                    .child(dots)
+                                    .child(ui::small(
+                                        f(cx, "desk-onb-step", &[("step", (step as u64 + 1).into()), ("total", (STEPS as u64).into())]),
+                                        cx,
+                                    )),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(rems(0.5))
+                            .child(ui::heading(title, 1, cx))
+                            .child(div().text_size(rems(size::LEAD)).text_color(t_.text_muted).child(body)),
+                    )
+                    .child(content)
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap(rems(0.6))
+                            .pt(rems(0.6))
+                            .child(div().flex().gap(rems(0.4)).children(back).children(skip))
+                            .children(next),
+                    ),
+            ),
+            cx,
+        ))
         .into_any_element()
 }
 
@@ -335,11 +338,15 @@ fn step_content(o: &Onboarding, step: usize, view: &View, cx: &App) -> AnyElemen
             card.into_any_element()
         }
         3 => ui::card(cx)
-            .child(ui::field(
+            .child(crate::screens::settings::list_editor(
+                view,
+                "scan.roots",
                 t(cx, "desk-scan-roots"),
-                data.config.scan.roots.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", "),
+                data.config.scan.roots.iter().map(|p| p.display().to_string()).collect(),
+                Some(view.path_input),
                 cx,
             ))
+            .child(ui::small(t(cx, "desk-onb-scan-roots-note"), cx))
             .child(ui::small(t(cx, "desk-onb-scan-note"), cx))
             .when_some(crate::app::outcome(view, cx), |el, o| el.child(o))
             .into_any_element(),
@@ -397,7 +404,7 @@ fn step_content(o: &Onboarding, step: usize, view: &View, cx: &App) -> AnyElemen
             let max = kinds.values().copied().max().unwrap_or(1).max(1);
             let mut card = ui::card(cx).child(ui::section(t(cx, "desk-onb-kinds"), cx));
             for (kind, bytes) in &kinds {
-                card = card.child(ui::labelled_bar(i18n.id("kind", kind), i18n.bytes(*bytes), *bytes as f64 / max as f64, cx));
+                card = card.child(ui::labelled_bar(ui::capitalized(i18n.id("kind", kind)), i18n.bytes(*bytes), *bytes as f64 / max as f64, cx));
             }
             let mut ecos: Vec<_> = scan.by_ecosystem.iter().collect();
             ecos.sort_by_key(|e| std::cmp::Reverse(e.size.physical));
@@ -418,10 +425,11 @@ fn step_content(o: &Onboarding, step: usize, view: &View, cx: &App) -> AnyElemen
                 "desk-plan-total",
                 &[("count", selected.into()), ("size", i18n.bytes(plan.estimated_savings()).as_str().into())],
             )));
-            card = card.child(ui::muted(t(cx, "apply-downtime-note"), cx)).child(ui::small(t(cx, "desk-onb-optimize-note"), cx));
+            card = card.child(ui::muted(t(cx, "apply-downtime-note"), cx)).child(review::mode_choice(view, cx));
             if view.s.needs_acknowledgement() {
-                card = card.child(review::footer(view, cx));
+                card = card.child(review::acknowledgement(view, cx));
             }
+            card = card.child(ui::small(t(cx, "desk-onb-optimize-note"), cx));
             card.into_any_element()
         }
         11 => ui::card(cx)

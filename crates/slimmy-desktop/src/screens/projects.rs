@@ -225,11 +225,11 @@ fn details(view: &View, p: &Project, cx: &App) -> AnyElement {
     let mut dirs = div().flex().flex_col();
     for target in &p.targets {
         let m = managed.iter().find(|m| m.origin.path == target.path);
-        let state: SharedString = match m {
-            Some(m) => i18n.id("state", &m.state).into(),
+        let state: SharedString = ui::capitalized(match m {
+            Some(m) => SharedString::from(i18n.id("state", &m.state)),
             None if target.active => t(cx, "reason-active"),
             None => i18n.id("tier", target.tier.id()).into(),
-        };
+        });
         let mut line = div()
             .flex()
             .items_center()

@@ -48,6 +48,8 @@ const ICONS: &[(&str, &[u8])] = embed!(
     "search",
     "settings",
     "shield",
+    "square",
+    "squares",
     "storage",
     "sun",
     "trash",

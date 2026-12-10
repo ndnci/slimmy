@@ -4,8 +4,9 @@
 use crate::app::View;
 use crate::state::{AppState, category, f, i18n, t};
 use crate::ui::{self, button, size, theme};
-use gpui::{AnyElement, App, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, rems};
+use gpui::{AnyElement, App, FontWeight, IntoElement, ParentElement, Role, SharedString, Styled, div, prelude::*, px, rems};
 use slimmy_core::plan::{Action, ActionKind, Reversibility};
+use slimmy_engine::Migration;
 use std::rc::Rc;
 
 /// The categories a plan can hold, in the order they are presented.
@@ -57,7 +58,20 @@ pub fn allowed_switches(view: &View, cx: &App) -> impl IntoElement {
         .child(row("cleanup", allowed.cleanup, |s, v| s.allowed.cleanup = v, cx))
 }
 
-/// The plan, grouped by category, each action with its checkbox.
+/// Rows shown per category; "select all" also covers the ones beyond.
+const SHOWN: usize = 300;
+
+/// A checkbox that ticks or unticks the actions `ids` at once.
+fn select_all(view: &View, id: &str, ids: Vec<u32>, check: ui::Check, label: SharedString, detail: Option<SharedString>, cx: &App) -> AnyElement {
+    let on = check != ui::Check::On;
+    let act = view.act(move |s, cx| s.set_actions(&ids, on, cx));
+    ui::tristate(SharedString::from(id.to_string()), check, label, detail, None, Rc::from(act), cx)
+        .font_weight(FontWeight::SEMIBOLD)
+        .into_any_element()
+}
+
+/// The plan, grouped by category, each action with its checkbox. Each category has a box
+/// that ticks all of it, and shift-click ticks every row between two clicks.
 pub fn plan(view: &View, technical: bool, cx: &App) -> AnyElement {
     let Some(plan) = view.s.plan.as_ref() else {
         return ui::state_view("search", t(cx, "desk-no-plan"), t(cx, "desk-no-plan-detail"), None, cx).into_any_element();
@@ -68,25 +82,58 @@ pub fn plan(view: &View, technical: bool, cx: &App) -> AnyElement {
     let i18n = i18n(cx);
     let t_ = theme(cx).clone();
     let allowed = view.s.allowed;
+    let enabled = |cat: &str| match cat {
+        "compression" => allowed.compression,
+        "dedup" => allowed.dedup,
+        "cleanup" => allowed.cleanup,
+        _ => true,
+    };
     let mut groups = div().flex().flex_col().gap(rems(1.));
+
+    // One box for everything that changes nothing irreversibly; deletions are chosen in
+    // their own category, never by this box.
+    let safe: Vec<&Action> =
+        plan.actions.iter().filter(|a| category(&a.kind) != "cleanup" && category(&a.kind) != "docker" && enabled(category(&a.kind))).collect();
+    if safe.len() > 1 {
+        let on = safe.iter().filter(|a| a.selected).count();
+        groups = groups.child(div().pb(rems(0.4)).border_b_1().border_color(t_.border).child(select_all(
+            view,
+            "select-all",
+            safe.iter().map(|a| a.id).collect(),
+            ui::Check::of(on, safe.len()),
+            f(cx, "desk-select-all", &[("count", (safe.len() as u64).into())]),
+            Some(f(cx, "desk-select-all-detail", &[("selected", (on as u64).into())])),
+            cx,
+        )));
+    }
+
     for cat in CATEGORIES {
         let actions: Vec<&Action> = plan.actions.iter().filter(|a| category(&a.kind) == cat).collect();
         if actions.is_empty() {
             continue;
         }
-        let enabled = match cat {
-            "compression" => allowed.compression,
-            "dedup" => allowed.dedup,
-            "cleanup" => allowed.cleanup,
-            _ => true,
-        };
-        let shown = 40;
-        let mut group =
-            div().flex().flex_col().child(ui::section(f(cx, &format!("desk-category-{cat}"), &[("count", (actions.len() as u64).into())]), cx));
-        if !enabled {
+        let title = f(cx, &format!("desk-category-{cat}"), &[("count", (actions.len() as u64).into())]);
+        let mut group = div().flex().flex_col();
+        if enabled(cat) && actions.len() > 1 {
+            let on = actions.iter().filter(|a| a.selected).count();
+            let savings: u64 = actions.iter().filter(|a| a.selected).map(|a| a.estimated_savings).sum();
+            group = group.child(select_all(
+                view,
+                &format!("select-{cat}"),
+                actions.iter().map(|a| a.id).collect(),
+                ui::Check::of(on, actions.len()),
+                title,
+                Some(f(cx, "desk-category-selected", &[("selected", (on as u64).into()), ("size", i18n.bytes(savings).as_str().into())])),
+                cx,
+            ));
+        } else {
+            group = group.child(ui::section(title, cx));
+        }
+        if !enabled(cat) {
             group = group.child(ui::small(t(cx, "desk-category-not-allowed"), cx));
         }
-        for action in actions.iter().take(shown) {
+        let order: Rc<Vec<u32>> = Rc::new(actions.iter().take(SHOWN).map(|a| a.id).collect());
+        for action in actions.iter().take(SHOWN) {
             let id = action.id;
             let mut details = vec![i18n.id("reason", &action.reason)];
             details.push(f(cx, "desk-undo", &[("value", i18n.id("reversibility", action.reversibility.id()).as_str().into())]).to_string());
@@ -99,7 +146,12 @@ pub fn plan(view: &View, technical: bool, cx: &App) -> AnyElement {
                 ));
             }
             let irreversible = action.reversibility == Reversibility::Irreversible;
-            let toggle = view.act(move |s, cx| s.toggle_action(id, cx));
+            let state = view.state.clone();
+            let order = order.clone();
+            let click: ui::Handler = Rc::new(move |e: &gpui::ClickEvent, _, cx| {
+                let shift = e.modifiers().shift;
+                state.update(cx, |s, cx| s.click_action(id, shift, &order, cx));
+            });
             let label = format!("{} — {}", i18n.id("action", action.kind.id()), subject(view, action));
             let row = ui::checkbox(
                 SharedString::from(format!("action-{id}")),
@@ -107,13 +159,14 @@ pub fn plan(view: &View, technical: bool, cx: &App) -> AnyElement {
                 label,
                 Some(details.join(" · ").into()),
                 Some(format!("≈ {}", i18n.bytes(action.estimated_savings)).into()),
-                Rc::from(toggle),
+                click,
                 cx,
-            );
+            )
+            .pl(rems(1.6));
             group = group.child(if irreversible { row.child(ui::badge(t_.danger, "trash", t(cx, "desk-irreversible"))) } else { row });
         }
-        if actions.len() > shown {
-            group = group.child(ui::small(i18n.get("list-more", &[("count", ((actions.len() - shown) as u64).into())]), cx));
+        if actions.len() > SHOWN {
+            group = group.child(ui::small(i18n.get("list-more", &[("count", ((actions.len() - SHOWN) as u64).into())]), cx).pl(rems(2.1)));
         }
         groups = groups.child(group);
     }
@@ -130,17 +183,16 @@ pub fn plan(view: &View, technical: bool, cx: &App) -> AnyElement {
     groups.into_any_element()
 }
 
-/// The total, the acknowledgement for deletions, and the button that carries the plan out.
-pub fn footer(view: &View, cx: &App) -> AnyElement {
+/// The warning shown when deletions are selected, and the box that confirms them.
+pub fn acknowledgement(view: &View, cx: &App) -> AnyElement {
     let Some(plan) = view.s.plan.as_ref() else { return div().into_any_element() };
+    if !view.s.needs_acknowledgement() {
+        return div().into_any_element();
+    }
     let i18n = i18n(cx);
     let t_ = theme(cx).clone();
-    let selected = plan.selected().count();
-    let deletions = plan.selected().filter(|a| matches!(a.kind, ActionKind::CleanDirectory { .. })).count();
-    let needs_ack = view.s.needs_acknowledgement();
-    let acknowledged = view.s.cleanup_acknowledged;
-    let blocked = selected == 0 || (needs_ack && !acknowledged) || view.s.busy();
-    let go = view.act(|s, cx| s.optimize(cx));
+    let deletions: Vec<&Action> = plan.selected().filter(|a| matches!(a.kind, ActionKind::CleanDirectory { .. })).collect();
+    let size: u64 = deletions.iter().map(|a| a.estimated_savings).sum();
     let ack = view.act(|s, cx| {
         s.cleanup_acknowledged = !s.cleanup_acknowledged;
         cx.notify();
@@ -149,17 +201,34 @@ pub fn footer(view: &View, cx: &App) -> AnyElement {
         .flex()
         .flex_col()
         .gap(rems(0.8))
-        .when(needs_ack, |el| {
-            el.child(ui::notice(t_.danger, "trash", t(cx, "desk-cleanup-warning"), Some(t(cx, "cleanup-explanation")), cx)).child(ui::checkbox(
-                "ack-cleanup",
-                acknowledged,
-                i18n.get("cleanup-confirm", &[("count", (deletions as u64).into())]),
-                None,
-                None,
-                Rc::from(ack),
-                cx,
-            ))
-        })
+        .child(ui::notice(t_.danger, "trash", t(cx, "desk-cleanup-warning"), Some(t(cx, "cleanup-explanation")), cx))
+        .child(ui::checkbox(
+            "ack-cleanup",
+            view.s.cleanup_acknowledged,
+            i18n.get("cleanup-confirm", &[("count", (deletions.len() as u64).into()), ("size", i18n.bytes(size).as_str().into())]),
+            None,
+            None,
+            Rc::from(ack),
+            cx,
+        ))
+        .into_any_element()
+}
+
+/// The total, the acknowledgement for deletions, and the button that carries the plan out.
+pub fn footer(view: &View, cx: &App) -> AnyElement {
+    let Some(plan) = view.s.plan.as_ref() else { return div().into_any_element() };
+    let i18n = i18n(cx);
+    let selected = plan.selected().count();
+    let needs_ack = view.s.needs_acknowledgement();
+    let acknowledged = view.s.cleanup_acknowledged;
+    let blocked = selected == 0 || (needs_ack && !acknowledged) || view.s.busy();
+    let go = view.act(|s, cx| s.optimize(cx));
+    div()
+        .flex()
+        .flex_col()
+        .gap(rems(0.8))
+        .child(acknowledgement(view, cx))
+        .child(mode_choice(view, cx))
         .child(
             div()
                 .flex()
@@ -188,5 +257,91 @@ pub fn footer(view: &View, cx: &App) -> AnyElement {
                         .on_click(go),
                 ),
         )
+        .into_any_element()
+}
+
+/// How folders move into their stores: a safe copy, or a space-saving move. The free space
+/// preselects one, and rules out the copy when it could not fit.
+pub fn mode_choice(view: &View, cx: &App) -> AnyElement {
+    let Some(space) = view.s.migration_space() else { return div().into_any_element() };
+    let chosen = view.s.migration().unwrap_or(space.recommended);
+    let i18n = i18n(cx);
+    let t_ = theme(cx).clone();
+    let (needs, free) = (i18n.bytes(space.needs), i18n.bytes(space.available));
+    let option = |mode: Migration, glyph: &'static str, enabled: bool, requirement: SharedString| -> AnyElement {
+        let on = chosen == mode;
+        let key = mode.id();
+        let title = t(cx, &format!("desk-migration-{key}"));
+        let pick = view.act(move |s, cx| {
+            s.migration_choice = Some(mode);
+            cx.notify();
+        });
+        div()
+            .id(SharedString::from(format!("migration-{key}")))
+            .role(Role::RadioButton)
+            .aria_label(title.clone())
+            .aria_toggled(crate::app::toggled(on))
+            .aria_description(requirement.clone())
+            .focusable()
+            .tab_stop(enabled)
+            .flex()
+            .flex_col()
+            .gap(rems(0.4))
+            .flex_1()
+            .min_w(rems(15.))
+            .p(rems(0.9))
+            .rounded(px(10.))
+            .border_2()
+            .border_color(if on { t_.accent } else { t_.border })
+            .bg(if on { t_.success.bg } else { t_.surface })
+            .focus_visible(|s| s.border_color(t_.focus))
+            .when(!enabled, |el| el.opacity(0.55))
+            .when(enabled && !on, |el| el.cursor_pointer().hover(|s| s.bg(t_.hover)))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(rems(0.5))
+                    .child(
+                        div()
+                            .size(rems(1.05))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(999.))
+                            .border_2()
+                            .border_color(if on { t_.accent } else { t_.border_strong })
+                            .when(on, |el| el.child(div().size(rems(0.45)).rounded(px(999.)).bg(t_.accent))),
+                    )
+                    .child(ui::icon(glyph, 1.0, t_.accent_text))
+                    .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).child(title))
+                    .when(mode == space.recommended && enabled, |el| el.child(ui::badge(t_.success, "check", t(cx, "desk-recommended")))),
+            )
+            .child(ui::muted(t(cx, &format!("desk-migration-{key}-detail")), cx))
+            .child(ui::small(requirement, cx))
+            .when(enabled, |el| el.on_click(move |e, w, cx| pick(e, w, cx)))
+            .into_any_element()
+    };
+    let copy_requirement = if space.copy_fits {
+        f(cx, "desk-migration-copy-needs", &[("needs", needs.as_str().into()), ("free", free.as_str().into())])
+    } else {
+        f(cx, "desk-migration-copy-impossible", &[("needs", needs.as_str().into()), ("free", free.as_str().into())])
+    };
+    let batch = i18n.bytes(space.in_place_needs);
+    div()
+        .id("migration")
+        .role(Role::RadioGroup)
+        .aria_label(t(cx, "desk-migration-title"))
+        .flex()
+        .flex_col()
+        .gap(rems(0.5))
+        .child(div().font_weight(FontWeight::SEMIBOLD).child(t(cx, "desk-migration-title")))
+        .child(div().flex().flex_wrap().gap(rems(0.6)).child(option(Migration::Copy, "shield", space.copy_fits, copy_requirement)).child(option(
+            Migration::InPlace,
+            "compress",
+            true,
+            f(cx, "desk-migration-in-place-needs", &[("needs", batch.as_str().into())]),
+        )))
         .into_any_element()
 }

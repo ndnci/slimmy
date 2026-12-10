@@ -15,17 +15,50 @@ orders; closing the window never stops the daemon or cuts access to managed fold
 daemon does not run, the application does the work itself, taking the same machine-wide lock as
 the CLI and the daemon so that two programs can never change the same data at once.
 
+Only one copy of the application runs for each user. Starting it again (from the applications
+menu, or with `slimmy-desktop`) shows the window of the one already running.
+
+## The window
+
+The window draws its own title bar with the usual buttons (minimize, maximize or restore,
+close) where the desktop leaves decorations to applications, as GNOME on Wayland does.
+Drag the title bar to move the window, double-click it to maximize, right-click it for the
+window menu, and drag an edge or a corner to resize it.
+
+**Closing the window** (`appearance.keep_running`, on by default) keeps the application
+running: an operation it started goes on, and the tray icon stays. Open the window again from
+the tray or the applications menu; quit from the tray menu. With the option off, closing the
+window quits. While an operation runs, Slimmy asks first, then stops it at its next safe point.
+Without a tray, closing the window during an operation lets the operation finish, with a
+notification, before the application quits.
+
+If an operation was interrupted (a crash, a power cut), it is finished or undone at the next
+start, before anything else, as `slimmy repair` would: by the daemon when it runs, otherwise by
+the application. The application also mounts the managed folders again when the daemon does
+not run.
+
 ## First run
 
-The onboarding guide walks through five things, and changes nothing until the last step:
+The first-run guide opens in a smaller window, centred on the screen, and changes nothing until
+you start the optimization:
 
 1. What Slimmy does, and what it never does without you.
-2. The volumes found, and what Slimmy can do on each one: compress through a store, use the
+2. The language.
+3. The volumes found, and what Slimmy can do on each one: compress through a store, use the
    filesystem's own compression, or analysis only.
-3. A scan of your home folder (read-only, stoppable at any time).
-4. What was found, by kind, with the part that tools could rebuild.
-5. Your choices: which folders are approved for automatic work, and whether to compress and
-   share identical files there. Deleting is not offered here: automatic work never deletes.
+4. Which folders to scan (your home folder by default): keep the ones that hold your projects
+   for a faster scan. The scan is read-only and can be stopped at any time.
+5. The scan, with its figures as it runs.
+6. What could be saved (estimated), and the part that tools could rebuild.
+7. What was found, by kind and by ecosystem.
+8. What Slimmy may do: compress, share identical files, and, only if you turn it on, delete
+   rebuildable content.
+9. The plan, which you can review as described in [Reviewing a plan](#reviewing-a-plan).
+10. How to move the folders, then the confirmation. Optimizing starts here.
+11. The optimization, which can be paused or cancelled.
+12. The results, measured on disk.
+13. Whether to keep doing it automatically, and in which folders. Deleting is not offered
+    here: automatic work never deletes.
 
 ## Screens
 
@@ -62,6 +95,24 @@ its estimated saving, its risk and whether it can be undone. Nothing has changed
 point. Compression and deduplication are selected by default; deleting a rebuildable folder is
 listed only when you ask for it, and each deletion must be ticked one by one. Estimates are
 labelled as such; the history afterwards shows sizes measured on disk.
+
+* The box at the top selects or clears every compression and deduplication at once, and each
+  category has its own box. A box that is partly ticked shows a dash. Deletions are never part
+  of these boxes.
+* Click a line, then <kbd>Shift</kbd>-click another, to tick or untick every line between
+  them.
+* Long lists have a scrollbar that can be dragged, or clicked to jump.
+
+Before starting, choose how folders move into their stores
+([how it works](./compression.md#how-a-folder-becomes-a-store)):
+
+* **Safe copy** copies each folder whole and verifies it before switching. The folder stays
+  usable until then, but the disk needs room for the store.
+* **Space-saving** moves files in small batches, each verified before its originals are
+  deleted, so it needs very little free space. Each folder is unavailable while it moves.
+
+Slimmy measures the free space and preselects the mode `compression.migration` would pick.
+When the store would not fit, the safe copy is disabled, with the space it would need.
 
 ## Tray icon and notifications
 

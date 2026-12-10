@@ -9,6 +9,7 @@ use gpui::{
     InteractiveElement, IntoElement, KeyBinding, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, TitlebarOptions,
     Toggled, Window, WindowBounds, WindowOptions, actions, div, img, prelude::*, pulsating_between, px, relative, rems, size as gsize,
 };
+use std::cell::Cell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -95,6 +96,12 @@ pub struct Root {
     pub path_input: Entity<TextField>,
     pub pattern_input: Entity<TextField>,
     pub docker_input: Entity<TextField>,
+    /// A press on the title bar that becomes a window move once the pointer moves.
+    pub drag: Rc<Cell<bool>>,
+    pub content_scroll: ui::Scroller,
+    pub onboarding_scroll: ui::Scroller,
+    /// The screen drawn last: another one starts at its top.
+    shown: Option<Screen>,
 }
 
 /// Everything a screen needs to draw itself and to act.
@@ -187,6 +194,9 @@ impl Root {
         // A button that goes away once used (Analyze, Apply…) takes the focus with it, and
         // the shortcuts only reach a focused window: give the focus back to the root.
         cx.on_focus_lost(window, |root, window, cx| window.focus(&root.focus, cx)).detach();
+        // The system's close button, or Alt+F4: the same question as Slimmy's own.
+        let this = cx.entity().downgrade();
+        window.on_window_should_close(cx, move |_, cx| this.upgrade().is_none_or(|root| may_close(&root, cx)));
         let mut root = Root {
             state,
             focus,
@@ -197,6 +207,10 @@ impl Root {
             path_input,
             pattern_input,
             docker_input,
+            drag: Rc::new(Cell::new(false)),
+            content_scroll: ui::Scroller::default(),
+            onboarding_scroll: ui::Scroller::default(),
+            shown: None,
         };
         root.sync_theme(window, cx);
         root
@@ -262,6 +276,10 @@ impl Render for Root {
             cx.set_global(Theme::for_appearance(mode, window.appearance()));
         }
         let t_ = theme(cx).clone();
+        let screen = self.state.read(cx).screen;
+        if self.shown.replace(screen) != Some(screen) {
+            self.content_scroll.scroll_to_top();
+        }
         let view = View {
             root: cx.entity(),
             state: self.state.clone(),
@@ -273,7 +291,7 @@ impl Render for Root {
             docker_input: &self.docker_input,
         };
         let body: AnyElement = match &self.onboarding {
-            Some(onboarding) => crate::onboarding::render(onboarding, &view, cx),
+            Some(onboarding) => crate::onboarding::render(onboarding, &view, &self.onboarding_scroll, cx),
             None => div()
                 .flex()
                 .size_full()
@@ -287,19 +305,19 @@ impl Render for Root {
                         .h_full()
                         .when_some(job_panel(&view, cx), |el, panel| el.child(panel))
                         .when_some(flash(&view, cx), |el, flash| el.child(flash))
-                        .child(
-                            div()
-                                .id("content")
-                                .role(Role::Main)
-                                .flex_1()
-                                .min_h(px(0.))
-                                .overflow_y_scroll()
-                                .child(div().p(rems(1.6)).max_w(rems(78.)).w_full().child(crate::screens::render(&view, cx))),
-                        ),
+                        .child(div().id("main").role(Role::Main).flex_1().min_h(px(0.)).child(ui::scroll_area(
+                            "content",
+                            &self.content_scroll,
+                            div().p(rems(1.6)).max_w(rems(78.)).w_full().child(crate::screens::render(&view, cx)),
+                            cx,
+                        ))),
                 )
                 .into_any_element(),
         };
         let confirm = self.confirm.as_ref().map(|c| confirm_dialog(c, &view, cx));
+        let client_side = crate::chrome::client_side(window);
+        let title_bar = client_side.then(|| crate::chrome::title_bar("Slimmy".into(), self.drag.clone(), window, cx));
+        let body = div().flex().flex_col().size_full().children(title_bar).child(div().flex().flex_col().flex_1().min_h(px(0.)).child(body));
         div()
             .id("root")
             .key_context(CONTEXT)
@@ -313,7 +331,11 @@ impl Render for Root {
             .on_action(cx.listener(|r, _: &GoActivity, _, cx| r.go(Screen::Activity, cx)))
             .on_action(cx.listener(|r, _: &GoSettings, _, cx| r.go(Screen::Settings, cx)))
             .on_action(cx.listener(|r, _: &Refresh, _, cx| r.state.update(cx, |s, cx| s.refresh(cx))))
-            .on_action(cx.listener(|_, _: &CloseWindow, window, _| window.remove_window()))
+            .on_action(cx.listener(|_, _: &CloseWindow, window, cx| {
+                if may_close(&cx.entity(), cx) {
+                    window.remove_window();
+                }
+            }))
             .on_action(cx.listener(|r, _: &Dismiss, _, cx| {
                 if r.confirm.take().is_some() {
                     cx.notify();
@@ -327,6 +349,63 @@ impl Render for Root {
             .font_family(crate::assets::UI_FONT)
             .child(body)
             .when_some(confirm, |el, c| el.child(c))
+            .children(crate::chrome::resize_borders(window))
+    }
+}
+
+/// Whether the window may close now. Closing quits when the user turned "keep running" off;
+/// with a job running, that is asked first, and the window stays until the answer.
+pub fn may_close(root: &Entity<Root>, cx: &mut App) -> bool {
+    let state = root.read(cx).state.clone();
+    let s = state.read(cx);
+    let keep = s.data.as_ref().is_none_or(|d| d.config.appearance.keep_running);
+    if keep || s.job.is_none() {
+        return true;
+    }
+    let action: Rc<dyn Fn(&mut App)> = Rc::new(move |cx: &mut App| {
+        // Stop at the next safe point, and quit once stopped.
+        state.update(cx, |s, cx| {
+            s.quit_when_idle = true;
+            s.cancel_job(cx);
+        });
+        for window in cx.windows() {
+            let _ = window.update(cx, |_, window, _| window.remove_window());
+        }
+    });
+    let confirm = Confirm { title: t(cx, "desk-quit-busy"), body: t(cx, "desk-quit-busy-detail"), confirm: t(cx, "desk-quit"), danger: true, action };
+    root.update(cx, |r, cx| {
+        r.confirm = Some(confirm);
+        cx.notify();
+    });
+    false
+}
+
+/// The last window was closed: keep running in the tray, finish the running job first, or quit.
+pub fn last_window_closed(state: &Entity<AppState>, in_tray: bool, cx: &mut App) {
+    let s = state.read(cx);
+    let keep = s.data.as_ref().is_none_or(|d| d.config.appearance.keep_running);
+    if keep && in_tray {
+        return;
+    }
+    if s.busy() {
+        // Without a tray to come back to, the job finishes and then Slimmy ends; starting it
+        // again meanwhile shows the window with the job.
+        let config = s.data.as_ref().map(|d| d.config.clone());
+        state.update(cx, |s, _| s.quit_when_idle = true);
+        crate::notify::continuing(config.as_ref(), cx);
+        return;
+    }
+    cx.quit();
+}
+
+const MAIN_SIZE: gpui::Size<gpui::Pixels> = gsize(px(1180.), px(800.));
+const ONBOARDING_SIZE: gpui::Size<gpui::Pixels> = gsize(px(860.), px(760.));
+
+/// Give the window the size of the full application, when the guide ends.
+pub fn grow_to_main(window: &mut Window) {
+    let current = window.bounds().size;
+    if !window.is_maximized() && (current.width < MAIN_SIZE.width || current.height < MAIN_SIZE.height) {
+        window.resize(gsize(current.width.max(MAIN_SIZE.width), current.height.max(MAIN_SIZE.height)));
     }
 }
 
@@ -341,12 +420,14 @@ pub fn open(state: Entity<AppState>, onboarding: bool, cx: &mut App) {
         });
         return;
     }
-    let bounds = Bounds::centered(None, gsize(px(1180.), px(800.)), cx);
+    // The guide is a short column: it opens in a window its size, which grows to the full
+    // application when the guide ends.
+    let bounds = Bounds::centered(None, if onboarding { ONBOARDING_SIZE } else { MAIN_SIZE }, cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: Some(TitlebarOptions { title: Some("Slimmy".into()), ..Default::default() }),
         app_id: Some("slimmy".to_string()),
-        window_min_size: Some(gsize(px(860.), px(560.))),
+        window_min_size: Some(gsize(px(720.), px(520.))),
         icon: crate::assets::rasterize(crate::assets::APP_ICON, 256).and_then(|px| image::RgbaImage::from_raw(256, 256, px)).map(Arc::new),
         ..Default::default()
     };
@@ -415,17 +496,20 @@ fn sidebar(view: &View, cx: &App) -> impl IntoElement {
         .child(daemon_card(view, cx))
 }
 
-/// The daemon's state, in words, with the one action that makes sense now.
+/// The daemon's state: a coloured dot that breathes while it works for the user, a word, a
+/// line of detail, and the one action that makes sense now. The word is always there: the
+/// colour is never the only sign.
 fn daemon_card(view: &View, cx: &App) -> impl IntoElement {
     let t_ = theme(cx).clone();
     let i18n = i18n(cx);
     let Some(data) = view.data() else {
         return div().child(ui::small(t(cx, "desk-loading"), cx)).into_any_element();
     };
-    let (tone, glyph, title, detail): (_, _, SharedString, Option<SharedString>) = match &data.daemon {
+    // (colour, breathing, state, detail)
+    let (color, alive, title, detail): (_, bool, SharedString, Option<SharedString>) = match &data.daemon {
         Daemon::Running(status) if status.paused => (
-            t_.warning,
-            "pause",
+            t_.warning.fg,
+            false,
             t(cx, "desk-daemon-paused"),
             Some(match status.paused_until {
                 Some(until) => f(cx, "desk-until", &[("time", i18n.date_time(until).as_str().into())]),
@@ -433,17 +517,17 @@ fn daemon_card(view: &View, cx: &App) -> impl IntoElement {
             }),
         ),
         Daemon::Running(status) => match (&status.job, &status.holding) {
-            (Some(job), _) => (t_.info, "bolt", t(cx, "desk-daemon-working"), Some(i18n.id("job", &job.kind).into())),
-            (None, Some(holding)) => (t_.warning, "clock", t(cx, "desk-daemon-holding"), Some(i18n.id("holding", holding).into())),
-            (None, None) if !status.automation => (t_.neutral, "circle", t(cx, "desk-daemon-manual"), None),
+            (Some(job), _) => (t_.info.fg, true, t(cx, "desk-daemon-working"), Some(i18n.id("job", &job.kind).into())),
+            (None, Some(holding)) => (t_.warning.fg, false, t(cx, "desk-daemon-holding"), Some(i18n.id("holding", holding).into())),
+            (None, None) if !status.automation => (t_.text_faint, false, t(cx, "desk-daemon-manual"), None),
             (None, None) => (
-                t_.success,
-                "check",
+                t_.data,
+                true,
                 t(cx, "desk-daemon-active"),
                 status.next_cycle_at.map(|at| f(cx, "desk-next-cycle", &[("time", i18n.date_time(at).as_str().into())])),
             ),
         },
-        Daemon::NotRunning => (t_.neutral, "dot", t(cx, "desk-daemon-off"), Some(t(cx, &format!("desk-service-{}", data.service)))),
+        Daemon::NotRunning => (t_.danger.fg, false, t(cx, "desk-daemon-off"), Some(t(cx, &format!("desk-service-{}", data.service)))),
     };
     let running = matches!(data.daemon, Daemon::Running(_));
     let paused = data.paused();
@@ -453,28 +537,51 @@ fn daemon_card(view: &View, cx: &App) -> impl IntoElement {
         Some(button("daemon-start", t(cx, "desk-daemon-start")).icon("play").on_click(act).into_any_element())
     } else if paused {
         let act = view.act(|s, cx| s.resume_automation(cx));
-        Some(button("daemon-resume", t(cx, "desk-resume")).icon("play").on_click(act).into_any_element())
+        Some(button("daemon-resume", t(cx, "desk-resume")).icon("play").ghost().on_click(act).into_any_element())
     } else if running {
         let act = view.act(|s, cx| s.pause_automation(Some(60), cx));
         Some(button("daemon-pause", t(cx, "desk-pause-hour")).icon("pause").ghost().on_click(act).into_any_element())
     } else {
         None
     };
+    let dot_size = rems(0.62);
+    let halo = div().absolute().size(dot_size).rounded(px(999.)).bg(color);
+    let halo: AnyElement = if alive && !cx.reduce_motion() {
+        halo.with_animation("daemon-pulse", Animation::new(Duration::from_millis(2000)).repeat(), |el, delta| {
+            // A ring that grows out of the dot and fades.
+            let grow = 1.0 + delta * 1.6;
+            el.size(rems(0.62 * grow)).opacity(0.45 * (1.0 - delta)).top(rems(-0.31 * (grow - 1.0))).left(rems(-0.31 * (grow - 1.0)))
+        })
+        .into_any_element()
+    } else {
+        halo.opacity(0.).into_any_element()
+    };
+    let dot = div().relative().flex_none().size(dot_size).child(halo).child(div().absolute().size(dot_size).rounded(px(999.)).bg(color));
     div()
         .id("daemon-status")
         .role(Role::Status)
-        .aria_label(SharedString::from(format!("{title}. {}", detail.clone().unwrap_or_default())))
+        .aria_label(SharedString::from(format!("{}: {title}. {}", t(cx, "desk-daemon"), detail.clone().unwrap_or_default())))
         .flex()
         .flex_col()
-        .gap(rems(0.5))
-        .p(rems(0.75))
-        .rounded(px(9.))
-        .bg(t_.surface)
-        .border_1()
-        .border_color(t_.border)
-        .child(ui::small(t(cx, "desk-daemon"), cx))
-        .child(ui::badge(tone, glyph, title))
-        .when_some(detail, |el, d| el.child(div().text_size(rems(size::SMALL)).text_color(t_.text_muted).child(d)))
+        .gap(rems(0.35))
+        .px(rems(0.6))
+        .py(rems(0.55))
+        .child(
+            div().flex().items_center().gap(rems(0.6)).child(dot).child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .min_w(px(0.))
+                    .child(div().text_size(rems(size::BODY)).font_weight(FontWeight::MEDIUM).text_color(t_.text).truncate().child(title))
+                    .child(
+                        div()
+                            .text_size(rems(size::SMALL))
+                            .text_color(t_.text_faint)
+                            .truncate()
+                            .child(ui::capitalized(detail.unwrap_or_else(|| t(cx, "desk-daemon")))),
+                    ),
+            ),
+        )
         .when_some(action, |el, a| el.child(a))
         .into_any_element()
 }

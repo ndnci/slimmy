@@ -5,7 +5,7 @@ mod dashboard;
 mod docker;
 mod projects;
 pub mod review;
-mod settings;
+pub mod settings;
 mod storage;
 
 use crate::app::View;

@@ -7,6 +7,36 @@ contain breaking changes; they are always called out.
 
 ## [Unreleased]
 
+### Added
+
+- **Space-saving moves** ([ADR 0013](https://ndnci.github.io/slimmy/adr/0013-in-place-migration)): a folder can move
+  into its store in verified batches, deleting the originals of each batch once the store
+  holds them. It needs about 256 MiB free plus the reserve, instead of room for the whole
+  store. `compression.migration` picks `copy`, `in-place` or `auto` (the default: copy only
+  when the volume has room to spare). The desktop shows the choice before optimizing,
+  preselects it from the free space measured, and disables the copy when it cannot fit.
+- **Desktop**: its own title bar and window buttons, and resizable edges, where the desktop
+  leaves decorations to applications (GNOME on Wayland).
+- **Desktop**: select-all boxes for the plan and for each category (deletions excluded),
+  Shift-click ranges, and a scrollbar that can be dragged.
+- **Desktop**: `appearance.keep_running` (on by default): closing the window keeps the
+  application and its operation running. Off, closing asks before stopping an operation.
+- **Desktop**: one application per user; starting it again shows the running one.
+- **Desktop**: the first-run guide asks which folders to scan, and opens in a smaller,
+  centred window.
+- **Install script**: on a first install in a graphical session, the desktop application
+  opens (`--no-launch` to skip), and its menu entry names the installed program by its full
+  path, so it appears in GNOME's search even when `~/.local/bin` is not in its `PATH`.
+
+### Fixed
+
+- **Desktop**: the confirmation box of the plan showed its message identifier instead of its
+  text; the last step of the first-run guide had two "Optimize now" buttons.
+- **Desktop**: an operation interrupted while only the application ran is finished or undone
+  when it starts again, and managed folders are mounted again.
+- **Desktop**: descriptions starting with a lowercase identifier ("next check …") start with
+  a capital; the background service card is a status dot that pulses while it works.
+
 ## [0.1.0] - 2026-12-10
 
 First public pre-release. Linux is the reference platform. macOS and Windows builds pass the

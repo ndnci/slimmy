@@ -26,3 +26,12 @@ pub fn finished(kind: &JobKind, finished: &Finished, config: Option<&Config>, cx
     };
     cx.show_system_notification(SystemNotification { tag: "slimmy-job".into(), title, body, actions: Vec::new() });
 }
+
+/// The window was closed while a job runs: say that it goes on, and how to see it.
+pub fn continuing(config: Option<&Config>, cx: &mut App) {
+    if config.is_some_and(|c| !c.notifications.enabled) {
+        return;
+    }
+    let (title, body) = (t(cx, "app-name"), t(cx, "desk-notice-continuing"));
+    cx.show_system_notification(SystemNotification { tag: "slimmy-job".into(), title, body, actions: Vec::new() });
+}

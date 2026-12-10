@@ -363,6 +363,14 @@ fn section(view: &View, key: &str, cx: &App) -> Vec<AnyElement> {
                 ["zstd", "lz4", "none"].iter().map(|v| (v.to_string(), t(cx, &format!("desk-codec-{v}")))).collect(),
                 cx,
             ));
+            out.push(choice(
+                view,
+                "compression.migration",
+                c.compression.migration.clone(),
+                ["auto", "copy", "in-place"].iter().map(|v| (v.to_string(), t(cx, &format!("desk-migration-choice-{v}")))).collect(),
+                cx,
+            ));
+            out.push(ui::small(t(cx, "desk-cfg-compression-migration-detail"), cx).into_any_element());
             for (k, v) in [
                 ("compression.level_hot", c.compression.level_hot),
                 ("compression.level_warm", c.compression.level_warm),
@@ -498,6 +506,7 @@ fn section(view: &View, key: &str, cx: &App) -> Vec<AnyElement> {
                 )
                 .into_any_element(),
             );
+            out.push(switch(view, "appearance.keep_running", c.appearance.keep_running, true, cx));
             out.push(switch(view, "appearance.tray_icon", c.appearance.tray_icon, true, cx));
             if c.appearance.tray_icon && !crate::tray::shown(cx) {
                 out.push(

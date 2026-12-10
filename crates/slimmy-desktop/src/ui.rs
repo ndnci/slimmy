@@ -48,6 +48,17 @@ pub fn heading(text: impl Into<SharedString>, level: usize, cx: &App) -> Statefu
         .child(text)
 }
 
+/// `text` with a capital first letter: identifiers' messages are written to fit inside a
+/// sentence ("in use right now"), and start one where they stand alone.
+pub fn capitalized(text: impl Into<SharedString>) -> SharedString {
+    let text: SharedString = text.into();
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) if first.is_lowercase() => SharedString::from(first.to_uppercase().chain(chars).collect::<String>()),
+        _ => text,
+    }
+}
+
 pub fn muted(text: impl Into<SharedString>, cx: &App) -> Div {
     div().text_size(rems(size::BODY)).text_color(theme(cx).text_muted).line_height(relative(1.45)).child(text.into())
 }
@@ -72,7 +83,7 @@ pub fn stat(label: impl Into<SharedString>, value: impl Into<SharedString>, deta
         .flex_1()
         .child(div().text_size(rems(size::SMALL)).text_color(t.text_muted).child(label.into()))
         .child(div().text_size(rems(size::TITLE + 0.2)).font_weight(FontWeight::SEMIBOLD).text_color(t.text).child(value.into()))
-        .when_some(detail, |el, detail| el.child(div().text_size(rems(size::SMALL)).text_color(t.text_faint).child(detail)))
+        .when_some(detail, |el, detail| el.child(div().text_size(rems(size::SMALL)).text_color(t.text_faint).child(capitalized(detail))))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -208,7 +219,7 @@ pub fn badge(tone: Tone, icon_name: &str, text: impl Into<SharedString>) -> Div 
         .font_weight(FontWeight::MEDIUM)
         .whitespace_nowrap()
         .child(icon(icon_name, 0.85, tone.fg))
-        .child(text.into())
+        .child(capitalized(text))
 }
 
 /// A switch with its label. The whole row toggles.
@@ -275,6 +286,26 @@ pub fn toggle(
         .on_click(move |e, w, cx| f(e, w, cx))
 }
 
+/// The state of a checkbox that can stand for several others.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Check {
+    On,
+    Off,
+    /// Some of the boxes it stands for are ticked.
+    Mixed,
+}
+
+impl Check {
+    /// The state of a box standing for `on` ticked boxes out of `total`.
+    pub fn of(on: usize, total: usize) -> Check {
+        match on {
+            0 => Check::Off,
+            n if n >= total => Check::On,
+            _ => Check::Mixed,
+        }
+    }
+}
+
 /// A checkbox row with a label and an optional description and trailing text.
 pub fn checkbox(
     id: impl Into<ElementId>,
@@ -285,13 +316,31 @@ pub fn checkbox(
     f: Handler,
     cx: &App,
 ) -> Stateful<Div> {
+    tristate(id, if checked { Check::On } else { Check::Off }, label, description, trailing, f, cx)
+}
+
+/// A checkbox row whose box may also show "some", for a box that ticks a whole list.
+pub fn tristate(
+    id: impl Into<ElementId>,
+    check: Check,
+    label: impl Into<SharedString>,
+    description: Option<SharedString>,
+    trailing: Option<SharedString>,
+    f: Handler,
+    cx: &App,
+) -> Stateful<Div> {
     let t = theme(cx).clone();
     let label = label.into();
+    let filled = check != Check::Off;
     div()
         .id(id)
         .role(Role::CheckBox)
         .aria_label(label.clone())
-        .aria_toggled(if checked { Toggled::True } else { Toggled::False })
+        .aria_toggled(match check {
+            Check::On => Toggled::True,
+            Check::Off => Toggled::False,
+            Check::Mixed => Toggled::Mixed,
+        })
         .when_some(description.clone(), |el, d| el.aria_description(d))
         .focusable()
         .tab_stop(true)
@@ -316,9 +365,10 @@ pub fn checkbox(
                 .justify_center()
                 .rounded(px(4.))
                 .border_1()
-                .border_color(if checked { t.accent } else { t.border_strong })
-                .bg(if checked { t.accent } else { t.surface })
-                .when(checked, |el| el.child(icon("check", 0.8, t.on_accent))),
+                .border_color(if filled { t.accent } else { t.border_strong })
+                .bg(if filled { t.accent } else { t.surface })
+                .when(check == Check::On, |el| el.child(icon("check", 0.8, t.on_accent)))
+                .when(check == Check::Mixed, |el| el.child(icon("minus", 0.8, t.on_accent))),
         )
         .child(
             div()
@@ -328,7 +378,7 @@ pub fn checkbox(
                 .flex_1()
                 .min_w(px(0.))
                 .child(div().text_size(rems(size::BODY)).text_color(t.text).child(label))
-                .when_some(description, |el, d| el.child(div().text_size(rems(size::SMALL)).text_color(t.text_faint).child(d))),
+                .when_some(description, |el, d| el.child(div().text_size(rems(size::SMALL)).text_color(t.text_faint).child(capitalized(d)))),
         )
         .when_some(trailing, |el, text| {
             el.child(div().flex_none().text_size(rems(size::BODY)).font_weight(FontWeight::MEDIUM).text_color(t.text).child(text))
@@ -587,4 +637,119 @@ pub fn field(key: impl Into<SharedString>, value: impl Into<SharedString>, cx: &
         .text_size(rems(size::BODY))
         .child(div().w(rems(11.)).flex_none().text_color(t.text_muted).child(key.into()))
         .child(div().flex_1().min_w(px(0.)).text_color(t.text).child(value.into()))
+}
+
+/// A vertical scroll area with a visible scrollbar: its thumb can be dragged, and a click on
+/// the track jumps there. The state lives in the view, so that it survives frames.
+#[derive(Clone, Default)]
+pub struct Scroller {
+    pub handle: gpui::ScrollHandle,
+    /// Where the thumb was grabbed, from its top, while it is being dragged.
+    grab: Rc<std::cell::Cell<Option<f32>>>,
+}
+
+impl Scroller {
+    pub fn scroll_to_top(&self) {
+        self.handle.set_offset(point(px(0.), px(0.)));
+    }
+}
+
+/// Track width, and the thumb's width at rest and under the pointer.
+const TRACK: f32 = 12.0;
+const THUMB: f32 = 6.0;
+const THUMB_HOVER: f32 = 9.0;
+const THUMB_MIN: f32 = 28.0;
+
+/// `content` in a scroll area that fills its parent, with a scrollbar on the right.
+pub fn scroll_area(id: impl Into<ElementId>, scroller: &Scroller, content: impl IntoElement, cx: &App) -> Div {
+    let t = theme(cx).clone();
+    let handle = scroller.handle.clone();
+    let grab = scroller.grab.clone();
+    let geometry = move |track: gpui::Bounds<Pixels>, handle: &gpui::ScrollHandle| -> Option<(f32, f32, f32)> {
+        // (thumb top, thumb height, scrollable distance), all in pixels.
+        let max = f32::from(handle.max_offset().y);
+        let viewport = f32::from(handle.bounds().size.height);
+        if max <= 0.5 || viewport <= 0.0 {
+            return None;
+        }
+        let height = f32::from(track.size.height);
+        let thumb = (height * viewport / (viewport + max)).clamp(THUMB_MIN.min(height), height);
+        let offset = (-f32::from(handle.offset().y)).clamp(0.0, max);
+        Some((f32::from(track.origin.y) + (height - thumb) * offset / max, thumb, max))
+    };
+    let bar = canvas(
+        |_, _, _| (),
+        move |track, _, window, _| {
+            let Some((top, thumb, _)) = geometry(track, &handle) else { return };
+            let mouse = window.mouse_position();
+            let hot = grab.get().is_some() || track.contains(&mouse);
+            let width = if hot { THUMB_HOVER } else { THUMB };
+            let x = f32::from(track.origin.x) + f32::from(track.size.width) - width - 2.0;
+            let bounds = gpui::Bounds::new(point(px(x), px(top)), gpui::size(px(width), px(thumb)));
+            window.paint_quad(gpui::fill(bounds, if hot { t.thumb_hover } else { t.thumb }).corner_radii(px(width / 2.0)));
+
+            let (down_handle, move_handle) = (handle.clone(), handle.clone());
+            let (down_grab, move_grab, up_grab) = (grab.clone(), grab.clone(), grab.clone());
+            window.on_mouse_event(move |e: &gpui::MouseDownEvent, phase, window, cx| {
+                if phase != gpui::DispatchPhase::Bubble || e.button != gpui::MouseButton::Left || !track.contains(&e.position) {
+                    return;
+                }
+                let Some((top, thumb, max)) = geometry(track, &down_handle) else { return };
+                let y = f32::from(e.position.y);
+                let at = if (top..top + thumb).contains(&y) {
+                    y - top
+                } else {
+                    // A click on the track brings the thumb's middle there.
+                    let at = thumb / 2.0;
+                    let travel = (f32::from(track.size.height) - thumb).max(1.0);
+                    let fraction = ((y - at - f32::from(track.origin.y)) / travel).clamp(0.0, 1.0);
+                    down_handle.set_offset(point(px(0.), px(-fraction * max)));
+                    at
+                };
+                down_grab.set(Some(at));
+                cx.stop_propagation();
+                window.refresh();
+            });
+            window.on_mouse_event(move |e: &gpui::MouseMoveEvent, phase, window, cx| {
+                if phase != gpui::DispatchPhase::Bubble {
+                    return;
+                }
+                let Some(at) = move_grab.get() else {
+                    // Hovering the track widens the thumb.
+                    if track.contains(&e.position) {
+                        window.refresh();
+                    }
+                    return;
+                };
+                if e.pressed_button != Some(gpui::MouseButton::Left) {
+                    move_grab.set(None);
+                    window.refresh();
+                    return;
+                }
+                let Some((_, thumb, max)) = geometry(track, &move_handle) else { return };
+                let travel = (f32::from(track.size.height) - thumb).max(1.0);
+                let fraction = ((f32::from(e.position.y) - at - f32::from(track.origin.y)) / travel).clamp(0.0, 1.0);
+                move_handle.set_offset(point(px(0.), px(-fraction * max)));
+                cx.stop_propagation();
+                window.refresh();
+            });
+            window.on_mouse_event(move |_: &gpui::MouseUpEvent, _, window, _| {
+                if up_grab.take().is_some() {
+                    window.refresh();
+                }
+            });
+        },
+    )
+    .absolute()
+    .top_0()
+    .right_0()
+    .bottom_0()
+    .w(px(TRACK));
+    let id = id.into();
+    div()
+        .relative()
+        .size_full()
+        .min_h(px(0.))
+        .child(div().id(id).size_full().overflow_y_scroll().track_scroll(&scroller.handle).child(content))
+        .child(bar)
 }

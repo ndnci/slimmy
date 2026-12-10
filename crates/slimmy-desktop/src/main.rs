@@ -5,7 +5,9 @@
 
 mod app;
 mod assets;
+mod chrome;
 mod input;
+mod instance;
 mod notify;
 mod onboarding;
 mod screens;
@@ -44,6 +46,16 @@ fn main() {
     }
     let background = args.iter().any(|a| a == "--background");
     let onboarding = args.iter().any(|a| a == "--onboarding");
+    // Already running: show that one. A start with the session (--background) has nothing
+    // to show and simply ends.
+    let running = if background {
+        instance::running()
+    } else {
+        instance::forward(if onboarding { instance::Request::Onboarding } else { instance::Request::Open })
+    };
+    if running {
+        return;
+    }
     let config = Config::load_from(&Layout::user().config_file).unwrap_or_default();
     let wanted = std::env::var("SLIMMY_LANG").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| config.general.language.clone());
     let language = slimmy_i18n::resolve(&wanted);
@@ -60,9 +72,37 @@ fn main() {
         app::bind_keys(cx);
         let state = state::create(cx);
         let in_tray = config.appearance.tray_icon && tray::start(state.clone(), cx);
-        // With a tray icon, closing the window keeps the application (and its icon) alive;
-        // "Quit" in the tray menu ends it. Without one, closing the window quits.
-        cx.set_quit_mode(if in_tray { QuitMode::Explicit } else { QuitMode::LastWindowClosed });
+        // What closing the window does is decided when it happens (the setting may change
+        // meanwhile): see `app::last_window_closed`.
+        cx.set_quit_mode(QuitMode::Explicit);
+        {
+            let state = state.clone();
+            cx.on_window_closed(move |cx, _| {
+                if cx.windows().is_empty() {
+                    app::last_window_closed(&state, in_tray, cx);
+                }
+            })
+            .detach();
+        }
+        // Later starts open this application's window.
+        let (tx, mut rx) = futures::channel::mpsc::unbounded::<instance::Request>();
+        instance::listen(move |request| {
+            let _ = tx.unbounded_send(request);
+        });
+        {
+            let state = state.clone();
+            cx.spawn(async move |cx| {
+                use futures::StreamExt;
+                while let Some(request) = rx.next().await {
+                    let state = state.clone();
+                    cx.update(|cx| {
+                        state.update(cx, |s, _| s.quit_when_idle = false);
+                        app::open(state, request == instance::Request::Onboarding, cx);
+                    });
+                }
+            })
+            .detach();
+        }
         if !background || !in_tray {
             app::open(state, onboarding || !config.general.onboarded, cx);
         }

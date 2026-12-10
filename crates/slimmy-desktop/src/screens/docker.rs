@@ -202,7 +202,7 @@ pub fn render(view: &View, cx: &App) -> AnyElement {
                     vec![
                         ui::cell(if r.description.is_empty() { r.kind.clone() } else { r.description.clone() }, cx),
                         ui::cell(i18n.bytes(r.size), cx),
-                        ui::cell_muted(t(cx, if r.in_use { "protection-in-use" } else { "desk-idle" }), cx),
+                        ui::cell_muted(ui::capitalized(t(cx, if r.in_use { "protection-in-use" } else { "desk-idle" })), cx),
                         ui::cell_muted(r.last_used_at.clone().unwrap_or_else(|| "—".into()), cx),
                     ],
                     &w,
@@ -536,7 +536,11 @@ fn cleanup(view: &View, cx: &App) -> AnyElement {
     ));
     for r in &preview.remove {
         tbl = tbl.child(ui::row(
-            vec![ui::cell(r.name.clone(), cx), ui::cell_muted(i18n.id("docker-kind", &r.kind), cx), ui::cell_muted(i18n.bytes(r.size), cx)],
+            vec![
+                ui::cell(r.name.clone(), cx),
+                ui::cell_muted(ui::capitalized(i18n.id("docker-kind", &r.kind)), cx),
+                ui::cell_muted(i18n.bytes(r.size), cx),
+            ],
             &w,
             cx,
         ));

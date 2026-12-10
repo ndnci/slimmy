@@ -12,7 +12,7 @@ use slimmy_core::model::{ScanMode, ScanReport, Volume};
 use slimmy_core::plan::{ActionKind, ApplyReport, Plan};
 use slimmy_core::{CancelToken, Config, Error, Progress, ProgressSink, Result};
 use slimmy_docker::{CleanupOptions, CleanupPlan, DockerReport};
-use slimmy_engine::{Engine, HistoryEntry, Layout, ManagedStatus, PlanOptions, Totals};
+use slimmy_engine::{Engine, HistoryEntry, Layout, ManagedStatus, Migration, PlanOptions, Totals};
 use slimmy_i18n::{Arg, I18n};
 use slimmy_ipc::{Client, DaemonStatus, Request, Response};
 use std::path::{Path, PathBuf};
@@ -261,6 +261,20 @@ impl ProgressSink for Sink {
     }
 }
 
+/// Room for copying the folders of a plan, on their volumes.
+#[derive(Debug, Clone, Copy)]
+pub struct MigrationSpace {
+    /// Whether every folder could be copied whole.
+    pub copy_fits: bool,
+    /// What the free space recommends.
+    pub recommended: Migration,
+    /// The free space copying the largest folder needs, and what its volume has.
+    pub needs: u64,
+    pub available: u64,
+    /// The free space a space-saving move needs.
+    pub in_place_needs: u64,
+}
+
 /// What the onboarding and the review screen let the user choose.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Allowed {
@@ -318,6 +332,13 @@ pub struct AppState {
     pub allowed: Allowed,
     /// The user confirmed, for this plan, that the listed deletions cannot be undone.
     pub cleanup_acknowledged: bool,
+    /// The last action ticked or unticked by itself: a shift-click selects from it.
+    pub plan_anchor: Option<u32>,
+    /// How folders move into their stores, when the user chose; otherwise what the free
+    /// space recommends.
+    pub migration_choice: Option<Migration>,
+    /// The window was closed while a job ran: quit once it is over.
+    pub quit_when_idle: bool,
     pub docker: DockerView,
     pub screen: Screen,
     /// A short message from the last quick action (pause, settings change...).
@@ -337,6 +358,9 @@ impl AppState {
             planner_selected: Vec::new(),
             allowed: Allowed::default(),
             cleanup_acknowledged: false,
+            plan_anchor: None,
+            migration_choice: None,
+            quit_when_idle: false,
             docker: DockerView { report: None, error: None, options: CleanupOptions::from_config(&Config::default().docker), preview: None },
             screen: Screen::Dashboard,
             flash: None,
@@ -352,6 +376,34 @@ impl AppState {
                 notified: None,
             },
         };
+        // Without the daemon, which does it when it starts, nobody finishes or undoes an
+        // operation that was interrupted (Slimmy closed, the computer stopped), nor serves the
+        // managed folders after a restart: the application does it. Serving is quick and
+        // quiet; finishing an interrupted operation can take a while and is shown as a repair.
+        cx.spawn(async move |this, cx| {
+            let interrupted = cx
+                .background_executor()
+                .spawn(async {
+                    let layout = Layout::user();
+                    if matches!(daemon_status(&layout), Daemon::Running(_)) {
+                        return false;
+                    }
+                    let Ok(engine) = Engine::open(layout) else { return false };
+                    let uid = slimmy_platform::current_uid();
+                    let interrupted = slimmy_engine::managed::containers(&engine.layout, &engine.volumes(), uid)
+                        .iter()
+                        .any(|c| slimmy_engine::managed::Journal::load(c).is_some());
+                    if !interrupted && let Ok(_lock) = engine.job_lock("slimmy desktop: mount") {
+                        engine.mount_all();
+                    }
+                    interrupted
+                })
+                .await;
+            if interrupted {
+                let _ = this.update(cx, |s, cx| s.repair(cx));
+            }
+        })
+        .detach();
         // Keep the snapshot fresh: often enough for the daemon's state to look live, rarely
         // enough to cost nothing measurable.
         cx.spawn(async move |this, cx| {
@@ -472,6 +524,9 @@ impl AppState {
                 if follow_docker {
                     self.docker_scan(cx);
                 }
+                if self.quit_when_idle && cx.windows().is_empty() {
+                    cx.quit();
+                }
             }
         }
         cx.notify();
@@ -481,6 +536,7 @@ impl AppState {
         self.planner_selected = plan.actions.iter().filter(|a| a.selected).map(|a| a.id).collect();
         self.plan = Some(plan);
         self.cleanup_acknowledged = false;
+        self.plan_anchor = None;
         self.apply_allowed();
     }
 
@@ -502,27 +558,86 @@ impl AppState {
         }
     }
 
-    pub fn toggle_action(&mut self, id: u32, cx: &mut Context<Self>) {
+    /// Tick or untick the actions `ids`. A category the user did not allow stays out of the
+    /// plan, one action at a time too; ticking or unticking a deletion asks for the
+    /// acknowledgement again.
+    pub fn set_actions(&mut self, ids: &[u32], on: bool, cx: &mut Context<Self>) {
         let allowed = self.allowed;
-        if let Some(plan) = &mut self.plan
-            && let Some(action) = plan.actions.iter_mut().find(|a| a.id == id)
-        {
-            // A category the user did not allow stays out of the plan, one action at a time too.
+        let Some(plan) = &mut self.plan else { return };
+        for action in plan.actions.iter_mut().filter(|a| ids.contains(&a.id)) {
             let permitted = match category(&action.kind) {
                 "compression" => allowed.compression,
                 "dedup" => allowed.dedup,
                 "cleanup" => allowed.cleanup,
                 _ => true,
             };
-            if !permitted && !action.selected {
-                return;
+            if (on && !permitted) || action.selected == on {
+                continue;
             }
-            action.selected = !action.selected;
+            action.selected = on;
             if matches!(action.kind, ActionKind::CleanDirectory { .. }) {
                 self.cleanup_acknowledged = false;
             }
         }
         cx.notify();
+    }
+
+    /// A click on the action `id`, in a list showing `order`: it flips that action, or with
+    /// shift held, gives every action from the previous click to this one the new state.
+    pub fn click_action(&mut self, id: u32, shift: bool, order: &[u32], cx: &mut Context<Self>) {
+        let Some(on) = self.plan.as_ref().and_then(|p| p.actions.iter().find(|a| a.id == id)).map(|a| !a.selected) else { return };
+        let range = match (shift, self.plan_anchor.and_then(|anchor| order.iter().position(|&i| i == anchor)), order.iter().position(|&i| i == id)) {
+            (true, Some(from), Some(to)) => order[from.min(to)..=from.max(to)].to_vec(),
+            _ => vec![id],
+        };
+        self.plan_anchor = Some(id);
+        self.set_actions(&range, on, cx);
+    }
+
+    /// What the free space allows for the folders the plan would move into stores, or `None`
+    /// when it moves none. Folders are moved one after the other and each frees its space
+    /// before the next, so the largest one decides.
+    pub fn migration_space(&self) -> Option<MigrationSpace> {
+        let data = self.data.as_ref()?;
+        let plan = self.plan.as_ref()?;
+        let scan = data.last_scan.as_deref();
+        let mut out: Option<MigrationSpace> = None;
+        for action in plan.selected() {
+            let ActionKind::AdoptIntoStore { path } = &action.kind else { continue };
+            let Some(volume) = slimmy_platform::volumes::volume_for(&data.volumes, path) else { continue };
+            let size = scan.and_then(|s| s.targets().find(|t| &t.path == path)).map_or(action.estimated_savings, |t| t.size.logical);
+            let store = size.saturating_sub(action.estimated_savings);
+            let (fits, recommended) = slimmy_engine::choose_migration(store, volume.total, volume.available);
+            let needs = slimmy_engine::copy_needs(store, volume.total);
+            let space = out.get_or_insert(MigrationSpace {
+                copy_fits: true,
+                recommended: Migration::Copy,
+                needs: 0,
+                available: volume.available,
+                in_place_needs: 0,
+            });
+            space.in_place_needs = space.in_place_needs.max(slimmy_engine::in_place_needs(volume.total));
+            space.copy_fits &= fits;
+            if recommended == Migration::InPlace {
+                space.recommended = Migration::InPlace;
+            }
+            if needs > space.needs {
+                space.needs = needs;
+                space.available = volume.available;
+            }
+        }
+        out
+    }
+
+    /// The way folders will move: the user's choice when the space allows it.
+    pub fn migration(&self) -> Option<Migration> {
+        let space = self.migration_space()?;
+        Some(match self.migration_choice {
+            Some(Migration::Copy) if space.copy_fits => Migration::Copy,
+            Some(Migration::InPlace) => Migration::InPlace,
+            _ if !space.copy_fits => Migration::InPlace,
+            _ => space.recommended,
+        })
     }
 
     pub fn needs_acknowledgement(&self) -> bool {
@@ -556,7 +671,8 @@ impl AppState {
     }
 
     pub fn optimize(&mut self, cx: &mut Context<Self>) {
-        let Some(plan) = self.plan.clone() else { return };
+        let Some(mut plan) = self.plan.clone() else { return };
+        plan.migration = self.migration().map(|m| m.id().to_string());
         if plan.selected().count() == 0 || (self.needs_acknowledgement() && !self.cleanup_acknowledged) {
             return;
         }

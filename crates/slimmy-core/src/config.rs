@@ -258,12 +258,15 @@ pub struct Appearance {
     /// Multiplier applied to every text size in the desktop app (0.8 to 1.6).
     pub text_scale: f32,
     pub tray_icon: bool,
+    /// Closing the desktop window keeps the application running (in the tray where there is
+    /// one), so that a job it started goes on. Quit from the tray menu.
+    pub keep_running: bool,
     pub show_technical_details: bool,
 }
 
 impl Default for Appearance {
     fn default() -> Self {
-        Appearance { theme: "auto".into(), reduce_motion: false, text_scale: 1.0, tray_icon: true, show_technical_details: false }
+        Appearance { theme: "auto".into(), reduce_motion: false, text_scale: 1.0, tray_icon: true, keep_running: true, show_technical_details: false }
     }
 }
 

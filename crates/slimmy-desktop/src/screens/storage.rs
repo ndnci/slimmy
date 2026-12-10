@@ -63,7 +63,7 @@ pub fn render(view: &View, cx: &App) -> AnyElement {
                     .gap(rems(0.6))
                     .child(div().w(rems(13.)).flex_none().child(i18n.id("backend", b.backend.id())))
                     .child(ui::badge(tone, glyph, t(cx, &format!("desk-stability-{stability}"))))
-                    .when_some(b.reason, |el, r| el.child(ui::small(i18n.id("desk-backend-reason", &r), cx))),
+                    .when_some(b.reason, |el, r| el.child(ui::small(ui::capitalized(i18n.id("desk-backend-reason", &r)), cx))),
             );
         }
         volumes =

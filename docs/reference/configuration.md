@@ -133,6 +133,7 @@ Automatic work never deletes: there is no setting for it.
 | `reduce_motion` | `false` | Fewer animations in the desktop application. |
 | `text_scale` | `1.0` | Text size, from `0.8` to `1.6`. |
 | `tray_icon` | `true` | Show the tray icon where the desktop supports it. |
+| `keep_running` | `true` | Closing the window keeps the application running, so that a job it started goes on; open it again from the tray or the applications menu, quit from the tray menu. Off: closing the window quits (after asking, while a job runs). |
 | `show_technical_details` | `false` | Show paths, identifiers and raw sizes in the desktop application. |
 
 ## `[updates]`

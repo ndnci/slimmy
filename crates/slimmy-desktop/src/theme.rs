@@ -77,6 +77,9 @@ pub struct Theme {
     /// Data marks (bars, the area of the storage chart).
     pub data: Hsla,
     pub data_soft: Hsla,
+    /// Scrollbar thumbs, at rest and under the pointer.
+    pub thumb: Hsla,
+    pub thumb_hover: Hsla,
 }
 
 impl Theme {
@@ -105,6 +108,8 @@ impl Theme {
             track: hex(0xE3EAE6),
             data: hex(0x0F9D63),
             data_soft: hex(0xBFEBD6),
+            thumb: hex(0xB4C2BA),
+            thumb_hover: hex(0x7D9187),
         }
     }
 
@@ -133,6 +138,8 @@ impl Theme {
             track: hex(0x1E2A24),
             data: hex(0x34D399),
             data_soft: hex(0x175A3F),
+            thumb: hex(0x3A4C43),
+            thumb_hover: hex(0x5E7569),
         }
     }
 
