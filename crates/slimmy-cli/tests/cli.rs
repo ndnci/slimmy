@@ -54,6 +54,26 @@ impl Drop for World {
         for point in points {
             let _ = Command::new("fusermount3").args(["-u", "-z", point]).status();
         }
+        open_up(self.root.path());
+    }
+}
+
+/// Placeholders are sealed (mode 000): a temporary directory holding one cannot be removed
+/// when the test ends, and stays in the target directory forever. Open every closed directory
+/// so that it can.
+fn open_up(root: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(md) = fs::symlink_metadata(&dir) else { continue };
+        if !md.is_dir() {
+            continue;
+        }
+        if md.permissions().mode() & 0o700 != 0o700 {
+            let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(md.permissions().mode() | 0o700));
+        }
+        let Ok(entries) = fs::read_dir(&dir) else { continue };
+        stack.extend(entries.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()));
     }
 }
 

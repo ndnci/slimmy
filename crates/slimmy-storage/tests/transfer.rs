@@ -3,7 +3,7 @@
 //! Importing a real directory tree into a store and exporting it back, byte for byte.
 
 use slimmy_storage::format::ROOT_INO;
-use slimmy_storage::transfer::{Batch, check_drainable, compare_tree, drain_tree, export_tree, import_tree};
+use slimmy_storage::transfer::{Batch, check_movable, compare_tree, drain_tree, export_tree, import_tree};
 use slimmy_storage::{Store, StoreOptions};
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
@@ -228,7 +228,7 @@ fn a_drained_tree_ends_up_whole_in_the_store_and_gone_from_disk() {
     build_tree(&src);
     let original = tmp.path().join("original");
     reference(&src, &original);
-    check_drainable(&src).unwrap();
+    check_movable(&src).unwrap();
 
     let mut store = Store::create(&tmp.path().join("store"), opts()).unwrap();
     let mut checks = 0;
@@ -324,10 +324,44 @@ fn a_tree_that_cannot_be_read_is_refused_before_anything_moves() {
     std::fs::write(src.join("fine"), b"x").unwrap();
     std::fs::set_permissions(src.join("closed"), std::fs::Permissions::from_mode(0o000)).unwrap();
     // Root reads everything: nothing to check then.
-    let refused = check_drainable(&src);
+    let refused = check_movable(&src);
     std::fs::set_permissions(src.join("closed"), std::fs::Permissions::from_mode(0o755)).unwrap();
     if slimmy_platform::current_uid() != 0 {
         assert!(matches!(refused, Err(slimmy_core::Error::PermissionDenied(_))), "{refused:?}");
     }
     assert!(src.join("fine").exists() && src.join("closed/file").exists(), "nothing was touched");
+}
+
+#[test]
+fn a_write_protected_directory_of_this_user_can_still_be_moved() {
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("src");
+    std::fs::create_dir_all(src.join("locked")).unwrap();
+    std::fs::write(src.join("locked/file"), b"x").unwrap();
+    std::fs::set_permissions(src.join("locked"), std::fs::Permissions::from_mode(0o555)).unwrap();
+    let checked = check_movable(&src);
+    std::fs::set_permissions(src.join("locked"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    checked.unwrap();
+}
+
+#[test]
+fn a_directory_of_another_user_that_cannot_be_emptied_is_refused() {
+    // Needs a directory owned by someone else: /proc/1 style trees are virtual, so look for a
+    // real one the system already has, owned by root and closed to writing (`/usr` always is).
+    if slimmy_platform::current_uid() == 0 {
+        return;
+    }
+    let usr = std::path::Path::new("/usr/share");
+    let Ok(md) = std::fs::symlink_metadata(usr) else { return };
+    use std::os::unix::fs::MetadataExt;
+    if md.uid() != 0 {
+        return;
+    }
+    // Read only: check_movable never writes.
+    match check_movable(usr) {
+        Err(slimmy_core::Error::PermissionDenied(message)) => {
+            assert!(message.contains("cannot be read") || message.contains("belongs to"), "{message}")
+        }
+        other => panic!("{other:?}"),
+    }
 }

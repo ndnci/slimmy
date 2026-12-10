@@ -29,6 +29,18 @@ pub fn current_uid() -> u32 {
     }
 }
 
+/// Numeric id of the primary group of the user running this process (0 where there is none).
+pub fn current_gid() -> u32 {
+    #[cfg(unix)]
+    {
+        rustix::process::getgid().as_raw()
+    }
+    #[cfg(not(unix))]
+    {
+        0
+    }
+}
+
 /// Seconds since the Unix epoch.
 pub fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)

@@ -46,6 +46,6 @@ pub fn drain_tree(_: &mut Store, _: &Path, _: &Path, _: Batch, _: &mut dyn FnMut
     Err(unsupported())
 }
 
-pub fn check_drainable(_: &Path) -> Result<()> {
+pub fn check_movable(_: &Path) -> Result<()> {
     Err(unsupported())
 }

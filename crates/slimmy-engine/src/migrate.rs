@@ -144,8 +144,32 @@ impl MigrationReport {
 pub struct Recovered {
     pub path: PathBuf,
     pub operation: Operation,
-    /// `rolled-back` (as before the migration) or `completed`.
+    /// `rolled-back` (as before the migration), `completed`, or `returned-incomplete` (the
+    /// original is back, but some of its files were lost before this was repaired).
     pub outcome: &'static str,
+}
+
+/// A container that holds a set-aside original and nothing that says what to do with it: no
+/// journal, no origin, no store. Left by deletions that removed the rest of a container in the
+/// middle of a move (fixed since; the containers they left are repaired).
+fn is_orphan(container: &Path) -> bool {
+    container.join("original").is_dir()
+        && !container.join(managed::JOURNAL_FILE).exists()
+        && !container.join(ORIGIN_FILE).exists()
+        && !container.join(STORE_DIR).exists()
+}
+
+/// When the inode at `path` last changed (its creation, for a placeholder nobody touches).
+#[cfg(unix)]
+fn changed_at(path: &Path) -> Option<std::time::SystemTime> {
+    use std::os::unix::fs::MetadataExt;
+    let md = std::fs::symlink_metadata(path).ok()?;
+    Some(std::time::UNIX_EPOCH + Duration::new(md.ctime().max(0) as u64, md.ctime_nsec().clamp(0, 999_999_999) as u32))
+}
+
+#[cfg(not(unix))]
+fn changed_at(_: &Path) -> Option<std::time::SystemTime> {
+    None
 }
 
 /// Where a migration keeps the directory it set aside, or the one it is building: inside the
@@ -351,6 +375,10 @@ impl Context<'_> {
 
         self.check_adoptable(path)?;
         ensure_idle(path, options.assume_idle)?;
+        // Everything that could stop the move halfway is checked while nothing has moved: a
+        // copy removes the original at the end, an in-place move file by file.
+        #[cfg(unix)]
+        transfer::check_movable(path)?;
         let level = options.level.unwrap_or(self.config.compression.level_warm);
         let before = fingerprint(path, cancel)?;
         let volume = volumes::volume_for(self.volumes, path).ok_or_else(|| Error::Unsupported("unknown volume".into()))?;
@@ -494,8 +522,6 @@ impl Context<'_> {
         started: Instant,
         cancel: &CancelToken,
     ) -> Result<MigrationReport> {
-        // Everything that could stop the move halfway is checked while nothing has moved.
-        transfer::check_drainable(path)?;
         let id = managed::new_id(path);
         let container = managed::create_container(self.layout, self.volumes, self.uid, path, &id)?;
         let backup = sidecar(&container, "original");
@@ -784,17 +810,87 @@ impl Context<'_> {
         self.discard_container(container)
     }
 
-    /// Finish or undo every migration that was interrupted (crash, power cut, kill).
-    pub fn recover(&self) -> Vec<(PathBuf, Result<Recovered>)> {
+    /// Finish or undo every migration that was interrupted (crash, power cut, kill), and put
+    /// back any set-aside original that lost its journal. `candidates` are paths an adoption
+    /// failed on (from the history): where such an original may belong.
+    pub fn recover(&self, candidates: &[PathBuf]) -> Vec<(PathBuf, Result<Recovered>)> {
         let mut out = Vec::new();
-        for container in managed::containers(self.layout, self.volumes, self.uid) {
-            let Some(journal) = Journal::load(&container) else { continue };
+        let containers = managed::containers(self.layout, self.volumes, self.uid);
+        for container in &containers {
+            let Some(journal) = Journal::load(container) else { continue };
             let path = journal.path.clone();
             let operation = journal.operation;
-            let outcome = self.recover_one(&journal, &container).map(|outcome| Recovered { path: path.clone(), operation, outcome });
+            let outcome = self.recover_one(&journal, container).map(|outcome| Recovered { path: path.clone(), operation, outcome });
             out.push((path, outcome));
         }
+        for container in &containers {
+            if !is_orphan(container) {
+                continue;
+            }
+            match self.orphan_home(container, candidates) {
+                Some(path) => {
+                    let outcome =
+                        self.return_orphan(container, &path).map(|outcome| Recovered { path: path.clone(), operation: Operation::Adopt, outcome });
+                    out.push((path, outcome));
+                }
+                None => out.push((
+                    container.clone(),
+                    Err(Error::Integrity(format!(
+                        "a directory set aside by an interrupted move is kept at {}; where it belongs could not be established",
+                        sidecar(container, "original").display()
+                    ))),
+                )),
+            }
+        }
         out
+    }
+
+    /// Where the set-aside original of an orphaned container belongs: the path its container
+    /// recorded, or else the one sealed placeholder among `candidates` that was made in the same
+    /// moment the original was set aside. Never a guess between several.
+    fn orphan_home(&self, container: &Path, candidates: &[PathBuf]) -> Option<PathBuf> {
+        if let Ok(record) = managed::read_json::<managed::TargetRecord>(&container.join(managed::TARGET_FILE)) {
+            return Some(record.path);
+        }
+        let times = std::fs::metadata(container.join(DRAIN_TIMES)).ok()?.modified().ok()?;
+        let born = std::fs::metadata(container).ok().and_then(|md| md.created().ok()).unwrap_or(times - Duration::from_secs(5));
+        let (from, to) = (born - Duration::from_secs(2), times + Duration::from_secs(2));
+        let claimed: Vec<PathBuf> = self.managed().into_iter().map(|m| m.origin.path).collect();
+        let mut matches = candidates
+            .iter()
+            .filter(|path| !claimed.contains(path) && mount::is_placeholder(path))
+            .filter(|path| changed_at(path).is_some_and(|at| at >= from && at <= to));
+        let first = matches.next()?.clone();
+        matches.all(|other| *other == first).then_some(first)
+    }
+
+    /// Put an orphaned original back at `path` in place of its placeholder, then drop the
+    /// container, which holds nothing else. Part of the files may have been lost with the store
+    /// that held them: then the outcome says so.
+    fn return_orphan(&self, container: &Path, path: &Path) -> Result<&'static str> {
+        let original = sidecar(container, "original");
+        match mount::state(path) {
+            MountState::Mounted => {
+                return Err(Error::Refused(format!("{} is served by a store; its original is kept at {}", path.display(), original.display())));
+            }
+            MountState::Stale => mount::detach_stale(path)?,
+            MountState::NotMounted => {}
+        }
+        if mount::is_placeholder(path) {
+            mount::remove_placeholder(path)?;
+        }
+        if std::fs::symlink_metadata(path).is_ok() {
+            return Err(Error::Refused(format!("{} is in the way; its original is kept at {}", path.display(), original.display())));
+        }
+        std::fs::rename(&original, path).at(path)?;
+        sync_parent(path)?;
+        let drained = container.join(DRAIN_TIMES).exists();
+        for name in [DRAIN_TIMES, managed::TARGET_FILE] {
+            let _ = std::fs::remove_file(container.join(name));
+        }
+        std::fs::remove_dir(container).at(container)?;
+        sync_parent(container)?;
+        Ok(if drained { "returned-incomplete" } else { "rolled-back" })
     }
 
     fn recover_one(&self, journal: &Journal, container: &Path) -> Result<&'static str> {

@@ -161,6 +161,26 @@ impl Drop for Bench {
                 let _ = mount::remove_placeholder(path);
             }
         }
+        open_up(self.root.path());
+    }
+}
+
+/// Placeholders are sealed (mode 000): a temporary directory holding one cannot be removed
+/// when the test ends, and stays in the target directory forever. Open every closed directory
+/// so that it can.
+fn open_up(root: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(md) = fs::symlink_metadata(&dir) else { continue };
+        if !md.is_dir() {
+            continue;
+        }
+        if md.permissions().mode() & 0o700 != 0o700 {
+            let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(md.permissions().mode() | 0o700));
+        }
+        let Ok(entries) = fs::read_dir(&dir) else { continue };
+        stack.extend(entries.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()));
     }
 }
 
@@ -848,4 +868,203 @@ fn a_request_waits_for_the_mount_check_but_not_for_another_job() {
     }
     assert!(started.elapsed() < Duration::from_secs(10));
     drop(lock);
+}
+
+fn action(id: u32, kind: ActionKind) -> slimmy_core::plan::Action {
+    slimmy_core::plan::Action {
+        id,
+        kind,
+        reason: "test".into(),
+        ecosystem: Some("javascript".into()),
+        estimated_savings: 0,
+        risk: slimmy_core::plan::Risk::Low,
+        reversibility: slimmy_core::plan::Reversibility::Irreversible,
+        selected: true,
+    }
+}
+
+fn plan_of(actions: Vec<slimmy_core::plan::Action>) -> slimmy_core::plan::Plan {
+    slimmy_core::plan::Plan { id: "test".into(), created_at: 0, actions, skipped: Vec::new(), migration: None }
+}
+
+/// A directory that holds something its user cannot empty is neither moved nor deleted: both
+/// would stop halfway. Giving its content back to the user makes both possible again.
+#[test]
+fn a_move_that_could_not_finish_is_refused_before_anything_moves() {
+    if !fuse_available() {
+        return;
+    }
+    let bench = Bench::new();
+    let engine = &bench.engine;
+    let cancel = CancelToken::new();
+    let modules = bench.project("app", 24).join("node_modules");
+    let closed = modules.join("left-pad/closed");
+    fs::create_dir_all(&closed).unwrap();
+    fs::write(closed.join("file.js"), b"x").unwrap();
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).unwrap();
+
+    for migration in [Migration::InPlace, Migration::Copy] {
+        let options = AdoptOptions { migration: Some(migration), ..AdoptOptions::default() };
+        let refused = engine.adopt(&modules, &options, &NoProgress, &cancel);
+        assert!(matches!(refused, Err(Error::PermissionDenied(_))), "{migration:?}: {refused:?}");
+        assert!(!mount::is_placeholder(&modules) && modules.join("left-pad/lib/index.js").exists());
+        assert!(bench.containers().is_empty());
+    }
+    assert!(matches!(engine.clean(&modules, &cancel), Err(Error::PermissionDenied(_))));
+    assert!(modules.join("left-pad/lib/index.js").exists());
+
+    // The scan says so, and the plan offers the fix before anything else.
+    let report = engine.scan(ScanMode::Custom, vec![bench.home()], &NoProgress, &cancel).unwrap();
+    let target = report.targets().find(|t| t.path == modules).expect("found");
+    assert_eq!(target.blocked.as_ref().map(|b| (b.path.clone(), b.owner)), Some((closed.clone(), None)));
+    let plan = engine.plan(&report, &PlanOptions { include_cleanup: true, ..PlanOptions::default() });
+    let fix = plan.actions.iter().find(|a| a.kind == ActionKind::FixAccess { path: modules.clone() }).expect("fix offered");
+    assert!(!fix.selected);
+    assert!(plan.actions.iter().all(|a| !a.selected), "nothing runs before the fix: {plan:?}");
+
+    // Ticked alone, what follows it waits; with the fix, it runs.
+    let mut plan = plan;
+    for a in &mut plan.actions {
+        a.selected = matches!(a.kind, ActionKind::AdoptIntoStore { .. });
+    }
+    let applied = engine.apply(&plan, Some(&report), None, &NoProgress, &cancel);
+    assert_eq!(applied.results[0].outcome, Outcome::Skipped { reason: "unmovable".into() }, "{applied:?}");
+    for a in &mut plan.actions {
+        a.selected = matches!(a.kind, ActionKind::AdoptIntoStore { .. } | ActionKind::FixAccess { .. });
+    }
+    let applied = engine.apply(&plan, Some(&report), None, &NoProgress, &cancel);
+    assert!(applied.results.iter().all(|r| r.outcome == Outcome::Done), "{applied:?}");
+    assert_eq!(mount::state(&modules), MountState::Mounted);
+    assert_eq!(fs::read(modules.join("left-pad/closed/file.js")).unwrap(), b"x");
+}
+
+/// The bug this guards against: a deletion ran on a directory whose move had stopped halfway,
+/// and removed the store that held part of its files.
+#[test]
+fn a_deletion_never_removes_a_store_in_the_middle_of_a_move() {
+    if !fuse_available() {
+        return;
+    }
+    let bench = Bench::new();
+    let engine = &bench.engine;
+    let uid = slimmy_platform::current_uid();
+    let modules = bench.project("app", 2).join("node_modules");
+    let before = bench.digest(&modules);
+    let id = managed::new_id(&modules);
+    let container = managed::create_container(&engine.layout, &engine.volumes(), uid, &modules, &id).unwrap();
+    let sidecar = container.join("original");
+    let mut journal = Journal::new(Operation::Adopt, Stage::Importing, &id, &modules, &sidecar);
+    journal.advance(&container, Stage::Draining).unwrap();
+    fs::rename(&modules, &sidecar).unwrap();
+    mount::create_placeholder(&modules).unwrap();
+    let origin = managed::Origin::new(
+        &id,
+        &modules,
+        slimmy_storage::backend::BackendId::SlimstoreFuse,
+        Some("javascript.node-modules".into()),
+        None,
+        "zstd",
+        3,
+    );
+    managed::write_json(&container.join(managed::ORIGIN_FILE), &origin).unwrap();
+    let mut store = Store::create(&container.join(managed::STORE_DIR), StoreOptions::default()).unwrap();
+    let mut entries = 0;
+    let stopped = transfer::drain_tree(
+        &mut store,
+        &sidecar,
+        &container.join("drain-times.json"),
+        transfer::Batch { bytes: 1 << 20, files: 3 },
+        &mut |_| Ok(()),
+        &mut |_, _| {
+            entries += 1;
+            if entries == 10 { Err(Error::Cancelled) } else { Ok(()) }
+        },
+    );
+    assert!(stopped.is_err());
+    drop(store);
+
+    let refused = engine.clean(&modules, &CancelToken::new());
+    assert!(matches!(refused, Err(Error::Busy(_))), "{refused:?}");
+    assert!(container.join(managed::STORE_DIR).exists() && sidecar.exists());
+
+    assert_eq!(engine.recover()[0].1.as_ref().unwrap().outcome, "completed");
+    assert_eq!(bench.digest(&modules), before);
+}
+
+/// A set-aside original whose container lost everything else (journal, origin, store) goes
+/// back where it came from: found through the path its container recorded, or else through
+/// the placeholder sealed at the same moment at a path an adoption failed on.
+#[test]
+fn an_original_left_without_its_journal_is_put_back() {
+    if !fuse_available() {
+        return;
+    }
+    let bench = Bench::new();
+    let engine = &bench.engine;
+    let uid = slimmy_platform::current_uid();
+    let orphan = |modules: &Path, forget_path: bool| {
+        let id = managed::new_id(modules);
+        let container = managed::create_container(&engine.layout, &engine.volumes(), uid, modules, &id).unwrap();
+        if forget_path {
+            fs::remove_file(container.join(managed::TARGET_FILE)).unwrap();
+        }
+        fs::rename(modules, container.join("original")).unwrap();
+        mount::create_placeholder(modules).unwrap();
+        fs::write(container.join("drain-times.json"), b"[]").unwrap();
+        container
+    };
+
+    let recorded = bench.project("recorded", 1).join("node_modules");
+    let content = bench.digest(&recorded);
+    let container = orphan(&recorded, false);
+    let recovered = engine.recover();
+    assert_eq!(recovered.len(), 1, "{recovered:?}");
+    assert_eq!(recovered[0].1.as_ref().unwrap().outcome, "returned-incomplete");
+    assert_eq!(bench.digest(&recorded), content);
+    assert!(!container.exists());
+
+    // No record of the path: the failed adoption and the moment the placeholder was sealed.
+    let paired = bench.project("paired", 1).join("node_modules");
+    let closed = paired.join("closed");
+    fs::create_dir_all(&closed).unwrap();
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).unwrap();
+    assert!(bench.adopt(&paired).is_err(), "an adoption fails on it first");
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).unwrap();
+    let content = bench.digest(&paired);
+    let container = orphan(&paired, true);
+    let recovered = engine.recover();
+    assert_eq!(recovered.len(), 1, "{recovered:?}");
+    assert_eq!(recovered[0].0, paired);
+    assert_eq!(bench.digest(&paired), content);
+    assert!(!container.exists());
+
+    // Nothing to pair it with: kept where it is, and said so.
+    let lost = bench.project("lost", 1).join("node_modules");
+    let container = orphan(&lost, true);
+    fs::remove_dir(&lost).unwrap_or_else(|_| mount::remove_placeholder(&lost).unwrap());
+    let recovered = engine.recover();
+    assert!(recovered[0].1.is_err());
+    assert!(container.join("original/left-pad/lib/index.js").exists());
+}
+
+/// A directory the user chose to delete is not compressed first.
+#[test]
+fn a_directory_chosen_for_deletion_is_not_compressed_first() {
+    if !fuse_available() {
+        return;
+    }
+    let bench = Bench::new();
+    let modules = bench.project("app", 1).join("node_modules");
+    let plan = plan_of(vec![
+        action(1, ActionKind::AdoptIntoStore { path: modules.clone() }),
+        action(2, ActionKind::CleanDirectory { path: modules.join(".cache") }),
+        action(3, ActionKind::CleanDirectory { path: modules.clone() }),
+    ]);
+    let applied = bench.engine.apply(&plan, None, None, &NoProgress, &CancelToken::new());
+    let outcomes: Vec<_> = applied.results.iter().map(|r| r.outcome.clone()).collect();
+    assert_eq!(
+        outcomes,
+        [Outcome::Skipped { reason: "deleted-instead".into() }, Outcome::Skipped { reason: "deleted-instead".into() }, Outcome::Done]
+    );
+    assert!(!modules.exists() && bench.containers().is_empty());
 }

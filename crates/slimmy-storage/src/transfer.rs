@@ -548,20 +548,28 @@ fn settle(store: &mut Store, moved: &mut Vec<Moved>, opened: &mut HashMap<PathBu
     Ok(())
 }
 
-/// Refuse, before anything is moved, a tree that `drain_tree` could not finish: one that
-/// crosses into another filesystem, or holds a directory or file its owner cannot read.
-pub fn check_drainable(src: &Path) -> Result<()> {
+/// Refuse, before anything is moved, a tree that could not be moved to the end: one that
+/// crosses into another filesystem, holds a directory or file its owner cannot read, or holds a
+/// directory of another user (often root, when a container wrote into a bind mount) whose files
+/// this user cannot delete. A directory of this user's that is only write-protected is fine: the
+/// move opens it for the instant it needs.
+pub fn check_movable(src: &Path) -> Result<()> {
     let device = std::fs::symlink_metadata(src).at(src)?.dev();
-    let readable = |path: &Path, dir: bool| -> bool {
+    // SAFETY: geteuid has no preconditions and cannot fail.
+    let uid = unsafe { libc::geteuid() };
+    let access = |path: &Path, mode: i32| -> bool {
         let Ok(c) = std::ffi::CString::new(path.as_os_str().as_bytes()) else { return false };
-        let mode = if dir { libc::R_OK | libc::X_OK } else { libc::R_OK };
         // SAFETY: the path is NUL-terminated.
         unsafe { libc::access(c.as_ptr(), mode) == 0 }
     };
     let mut stack = vec![src.to_path_buf()];
     while let Some(dir) = stack.pop() {
-        if !readable(&dir, true) {
+        if !access(&dir, libc::R_OK | libc::X_OK) {
             return Err(Error::PermissionDenied(format!("{} cannot be read", dir.display())));
+        }
+        let owner = std::fs::symlink_metadata(&dir).at(&dir)?.uid();
+        if owner != uid && !access(&dir, libc::W_OK) {
+            return Err(Error::PermissionDenied(format!("{} {}", dir.display(), owned_by(owner))));
         }
         for entry in std::fs::read_dir(&dir).at(&dir)? {
             let path = entry.at(&dir)?.path();
@@ -571,12 +579,17 @@ pub fn check_drainable(src: &Path) -> Result<()> {
                     return Err(Error::Refused(format!("{} is a mount point", path.display())));
                 }
                 stack.push(path);
-            } else if md.is_file() && !readable(&path, false) {
+            } else if md.is_file() && !access(&path, libc::R_OK) {
                 return Err(Error::PermissionDenied(format!("{} cannot be read", path.display())));
             }
         }
     }
     Ok(())
+}
+
+/// The end of a "cannot move" message, naming the owner the way people know it.
+fn owned_by(owner: u32) -> String {
+    if owner == 0 { "belongs to root".to_string() } else { format!("belongs to another user (uid {owner})") }
 }
 
 /// Move the tree at `src` into `store` with little free space: files are copied one batch at a

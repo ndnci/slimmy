@@ -4,6 +4,7 @@
 //! and no long-lived state besides the history database; the mounts it starts live in their
 //! own processes and survive it.
 
+mod access;
 mod apply;
 mod fingerprint;
 mod layout;
@@ -26,6 +27,7 @@ pub use plan::PlanOptions;
 pub use state::{HistoryEntry, State, Totals};
 pub use tune::Tuning;
 
+pub use access::{Elevate, SystemElevate};
 use migrate::Context;
 use serde::{Deserialize, Serialize};
 use slimmy_core::config::Config;
@@ -63,6 +65,8 @@ pub struct Engine {
     pub rule_warnings: Vec<RuleWarning>,
     /// The `slimmy-fs` executable, when it is not next to the current one or in `PATH`.
     pub helper: Option<PathBuf>,
+    /// How the one privileged command (giving files back to the user) is run.
+    pub elevate: std::sync::Arc<dyn Elevate>,
     uid: u32,
     state: Mutex<State>,
 }
@@ -93,6 +97,7 @@ impl Engine {
             env,
             rule_warnings: Vec::new(),
             helper: None,
+            elevate: std::sync::Arc::new(SystemElevate),
             uid: slimmy_platform::current_uid(),
             state: Mutex::new(state),
         })
@@ -298,7 +303,14 @@ impl Engine {
         let result = self.context(&volumes).adopt(path, options, sink, cancel);
         match &result {
             Ok(report) => self.record("adopt-into-store", path, "done", (report.physical_before, report.physical_after), started, ""),
-            Err(e) => self.record("adopt-into-store", path, if e.is_cancelled() { "cancelled" } else { "failed" }, (0, 0), started, e.code()),
+            Err(e) => self.record(
+                "adopt-into-store",
+                path,
+                if e.is_cancelled() { "cancelled" } else { "failed" },
+                (0, 0),
+                started,
+                &state::failure_detail(e),
+            ),
         }
         result
     }
@@ -329,7 +341,7 @@ impl Engine {
         });
         match &result {
             Ok(report) => self.record("restore", path, "done", (report.physical_before, report.physical_after), started, ""),
-            Err(e) => self.record("restore", path, if e.is_cancelled() { "cancelled" } else { "failed" }, (0, 0), started, e.code()),
+            Err(e) => self.record("restore", path, if e.is_cancelled() { "cancelled" } else { "failed" }, (0, 0), started, &state::failure_detail(e)),
         }
         result
     }
@@ -373,11 +385,14 @@ impl Engine {
     pub fn recover(&self) -> Vec<(PathBuf, Result<Recovered>)> {
         let volumes = self.volumes();
         let started = Instant::now();
-        let out = self.context(&volumes).recover();
+        // Where an adoption failed, an original may have been left set aside (see `recover`).
+        let mut candidates: Vec<PathBuf> = self.state().failed_paths("adopt-into-store").unwrap_or_default().into_iter().map(PathBuf::from).collect();
+        candidates.dedup();
+        let out = self.context(&volumes).recover(&candidates);
         for (path, result) in &out {
             match result {
                 Ok(recovered) => self.record("repair", path, "done", (0, 0), started, recovered.outcome),
-                Err(e) => self.record("repair", path, "failed", (0, 0), started, e.code()),
+                Err(e) => self.record("repair", path, "failed", (0, 0), started, &state::failure_detail(e)),
             }
         }
         out
@@ -427,6 +442,11 @@ impl Engine {
     }
 
     // ───────────────────────────── History ─────────────────────────────
+
+    /// The most recent history entry of `kind` (an action id) for `path`.
+    pub fn last_entry(&self, kind: &str, path: &Path) -> Option<HistoryEntry> {
+        self.state().last_entry(kind, &path.display().to_string()).ok().flatten()
+    }
 
     pub fn history(&self, limit: u32, offset: u32) -> Result<Vec<HistoryEntry>> {
         self.state().history(limit, offset)

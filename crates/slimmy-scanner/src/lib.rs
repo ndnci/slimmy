@@ -312,6 +312,7 @@ pub fn scan(options: &ScanOptions, registry: &Registry, env: &Env, sink: &dyn Pr
             link_source: task.candidate.link_source,
             caches: task.measured.caches,
             prunable,
+            blocked: task.measured.blocked,
         };
         match task.project {
             Some(index) => projects[index].targets.push(target),

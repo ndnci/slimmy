@@ -212,6 +212,20 @@ pub struct Target {
     /// The tool that owns this cache is installed and can prune it itself.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub prunable: bool,
+    /// Something inside that this user cannot move or delete: neither compression nor
+    /// deletion could finish, so neither is offered until it is fixed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocked: Option<Blocked>,
+}
+
+/// The first entry of a target that stops it from being moved or deleted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Blocked {
+    pub path: PathBuf,
+    /// The directory belongs to this other user (0 is root, often a container that wrote into
+    /// a bind mount). `None`: it belongs to this user but cannot be read (mode 000).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<u32>,
 }
 
 /// A cache directory inside a target, measured on its own.

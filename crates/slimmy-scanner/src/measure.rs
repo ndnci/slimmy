@@ -4,7 +4,7 @@
 use crate::shared::{Shared, io_code};
 use crate::walk::{Boundaries, Crossing};
 use slimmy_core::Result;
-use slimmy_core::model::{CachePart, SizeInfo};
+use slimmy_core::model::{Blocked, CachePart, SizeInfo};
 use slimmy_dedup::Candidate as DuplicateCandidate;
 use slimmy_platform::fsmeta::{FileId, FileMeta, is_precompressed_name};
 use std::collections::HashMap;
@@ -73,6 +73,8 @@ pub struct Measured {
     pub partial: bool,
     /// The tool caches found inside, measured on their own (also counted in `size`).
     pub caches: Vec<CachePart>,
+    /// The first entry this user could neither move nor delete.
+    pub blocked: Option<Blocked>,
 }
 
 pub struct Measure<'a> {
@@ -112,6 +114,9 @@ impl Measure<'_> {
                 Ok(entries) => entries,
                 Err(e) => {
                     self.shared.warn(io_code(&e), &dir);
+                    if e.kind() == std::io::ErrorKind::PermissionDenied && out.blocked.is_none() {
+                        out.blocked = Some(Blocked { path: dir.clone(), owner: None });
+                    }
                     continue;
                 }
             };
@@ -135,6 +140,11 @@ impl Measure<'_> {
                     }
                     out.size.dirs += 1;
                     out.size.physical += md.physical;
+                    // Root reads and deletes everything; anyone else cannot empty another
+                    // user's directory.
+                    if md.uid != self.uid && self.uid != 0 && out.blocked.is_none() {
+                        out.blocked = Some(Blocked { path: path.clone(), owner: Some(md.uid) });
+                    }
                     let cache = cache.or_else(|| {
                         let relative = path.strip_prefix(root).ok()?;
                         (depth < 3 && slimmy_ecosystems::is_cache(self.caches, relative)).then(|| {

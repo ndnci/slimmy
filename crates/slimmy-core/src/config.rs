@@ -247,11 +247,13 @@ pub struct Notifications {
     pub on_completion: bool,
     pub on_error: bool,
     pub on_disk_pressure: bool,
+    /// Announce each automatic check as it starts. Off by default: it happens every few hours.
+    pub on_cycle_start: bool,
 }
 
 impl Default for Notifications {
     fn default() -> Self {
-        Notifications { enabled: true, on_completion: true, on_error: true, on_disk_pressure: true }
+        Notifications { enabled: true, on_completion: true, on_error: true, on_disk_pressure: true, on_cycle_start: false }
     }
 }
 

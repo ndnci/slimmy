@@ -21,7 +21,8 @@ fn target(ctx: &Ctx, engine: &Engine, action: &Action) -> String {
         ActionKind::CompressNative { path, .. }
         | ActionKind::AdoptIntoStore { path }
         | ActionKind::CleanDirectory { path }
-        | ActionKind::PruneCache { path } => show(engine, path),
+        | ActionKind::PruneCache { path }
+        | ActionKind::FixAccess { path } => show(engine, path),
         ActionKind::DedupFiles { paths, .. } => {
             let first = paths.first().map(|p| show(engine, p)).unwrap_or_default();
             format!("{} — {first}", ctx.f("count-files", &[("count", paths.len().into())]))

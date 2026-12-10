@@ -40,11 +40,28 @@ pub struct HistoryEntry {
     pub physical_before: u64,
     pub physical_after: u64,
     pub duration_ms: u64,
-    /// Error code or skip reason; empty when everything went well.
+    /// Skip reason, or for a failure its error code followed by `: ` and the message (which
+    /// names the file that stopped it); empty when everything went well. Entries written
+    /// before the message was kept hold the code alone.
     pub detail: String,
 }
 
+/// The `detail` of a failure: its stable code, then what happened.
+pub fn failure_detail(error: &slimmy_core::Error) -> String {
+    format!("{}: {error}", error.code())
+}
+
 impl HistoryEntry {
+    /// The error code or skip reason, without the message.
+    pub fn code(&self) -> &str {
+        self.detail.split_once(": ").map_or(self.detail.as_str(), |(code, _)| code)
+    }
+
+    /// What happened, in English, when the entry kept it.
+    pub fn message(&self) -> Option<&str> {
+        self.detail.split_once(": ").map(|(_, message)| message)
+    }
+
     pub fn saved(&self) -> u64 {
         if self.outcome == "done" { self.physical_before.saturating_sub(self.physical_after) } else { 0 }
     }
@@ -110,6 +127,38 @@ impl State {
             )
             .map_err(db)?;
         Ok(self.db.last_insert_rowid())
+    }
+
+    /// The most recent entry of `kind` for `path`.
+    pub fn last_entry(&self, kind: &str, path: &str) -> Result<Option<HistoryEntry>> {
+        let mut statement = self
+            .db
+            .prepare("SELECT id, at, kind, path, outcome, physical_before, physical_after, duration_ms, detail FROM history WHERE kind = ?1 AND path = ?2 ORDER BY id DESC LIMIT 1")
+            .map_err(db)?;
+        let mut rows = statement
+            .query_map(params![kind, path], |row| {
+                Ok(HistoryEntry {
+                    id: row.get(0)?,
+                    at: row.get(1)?,
+                    kind: row.get(2)?,
+                    path: row.get(3)?,
+                    outcome: row.get(4)?,
+                    physical_before: row.get::<_, i64>(5)? as u64,
+                    physical_after: row.get::<_, i64>(6)? as u64,
+                    duration_ms: row.get::<_, i64>(7)? as u64,
+                    detail: row.get(8)?,
+                })
+            })
+            .map_err(db)?;
+        rows.next().transpose().map_err(db)
+    }
+
+    /// Every path an action of `kind` ever failed on, most recent first, each once.
+    pub fn failed_paths(&self, kind: &str) -> Result<Vec<String>> {
+        let mut statement =
+            self.db.prepare("SELECT path FROM history WHERE kind = ?1 AND outcome = 'failed' GROUP BY path ORDER BY MAX(id) DESC").map_err(db)?;
+        let rows = statement.query_map(params![kind], |row| row.get::<_, String>(0)).map_err(db)?;
+        rows.collect::<std::result::Result<Vec<_>, _>>().map_err(db)
     }
 
     /// Most recent first.

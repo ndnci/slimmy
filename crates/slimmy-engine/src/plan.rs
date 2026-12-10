@@ -89,6 +89,7 @@ pub fn build(report: &ScanReport, config: &Config, options: &PlanOptions) -> Pla
 
     for target in targets {
         let path = target.path.as_path();
+        let first = plan.actions.len();
         if target.managed {
             continue; // already done; listed by `status`, not by a plan
         }
@@ -100,14 +101,40 @@ pub fn build(report: &ScanReport, config: &Config, options: &PlanOptions) -> Pla
             skip(&mut plan, path, "not-approved");
             continue;
         }
+        // Something inside cannot be moved or deleted by this user: either would stop halfway.
+        // Unattended, the directory waits. On request, the fix comes first (giving the files
+        // back to the user, with the system's password dialog when another user owns them),
+        // and what follows it is offered unticked: it only runs once the fix has.
+        let blocked = target.blocked.is_some();
+        if blocked {
+            if options.automatic {
+                skip(&mut plan, path, "unmovable");
+                continue;
+            }
+            push(
+                &mut plan,
+                ActionKind::FixAccess { path: path.to_path_buf() },
+                "unmovable",
+                Some(target),
+                0,
+                Risk::Low,
+                Reversibility::Reversible,
+                false,
+            );
+        }
         let volume = volumes::volume_for(&report.volumes, path);
         let backend = volume.and_then(|v| backend::compression_backend(v, config.compression.experimental_backends));
 
         // Irreversible cleanup is offered on request only, for what tools can rebuild; never
         // selected on the user's behalf, never automatic.
         let offer_cleanup = options.include_cleanup && !options.automatic && target.regenerable && !target.active && !target.link_source;
-        let cleanable = offer_cleanup && target.kind != TargetKind::Toolchain && target.tier == Tier::Cold && target.estimate.cleanup > 0;
-        if offer_cleanup && !cleanable {
+        // A whole directory once nobody touched it for a long time; build output at any time,
+        // since the next build makes it again (what `cargo clean` does).
+        let cleanable = offer_cleanup
+            && target.kind != TargetKind::Toolchain
+            && (target.tier == Tier::Cold || target.kind == TargetKind::BuildArtifacts)
+            && target.estimate.cleanup > 0;
+        if offer_cleanup && (!cleanable || target.tier != Tier::Cold) {
             // In a target still in use, the tool's own cache alone: the build starts it again
             // by itself, a little slower once. Listed first, so it goes before any move.
             for part in target.caches.iter().filter(|part| part.reclaimable >= MIN_WORTHWHILE_SAVINGS) {
@@ -184,20 +211,25 @@ pub fn build(report: &ScanReport, config: &Config, options: &PlanOptions) -> Pla
             }
         }
 
-        // The whole directory, once nobody touched it for a long time.
+        // The whole directory.
         if cleanable {
             // Dependencies need the network and a lock file to come back; build output does not.
             let risk = if target.kind == TargetKind::Dependencies || target.kind == TargetKind::GlobalCache { Risk::Medium } else { Risk::Low };
             push(
                 &mut plan,
                 ActionKind::CleanDirectory { path: path.to_path_buf() },
-                "unused-regenerable",
+                if target.tier == Tier::Cold { "unused-regenerable" } else { "rebuilt-on-next-build" },
                 Some(target),
                 target.estimate.cleanup,
                 risk,
                 Reversibility::Irreversible,
                 false,
             );
+        }
+        if blocked {
+            for action in &mut plan.actions[first..] {
+                action.selected = false;
+            }
         }
     }
 
@@ -264,6 +296,7 @@ mod tests {
             link_source: false,
             caches: Vec::new(),
             prunable: false,
+            blocked: None,
         }
     }
 
@@ -360,22 +393,59 @@ mod tests {
         toolchain.regenerable = false;
         let mut deps = target("/home/dev/code/app/node_modules", 1 << 30, Tier::Cold);
         deps.kind = TargetKind::Dependencies;
+        let mut fresh_deps = target("/home/dev/code/web/node_modules", 1 << 30, Tier::Hot);
+        fresh_deps.kind = TargetKind::Dependencies;
+        let mut held = target("/home/dev/code/held/target", 1 << 30, Tier::Hot);
+        held.active = true;
         let report = report(vec![
             target("/home/dev/code/app/target", 1 << 30, Tier::Cold),
-            target("/home/dev/code/app/fresh", 1 << 30, Tier::Warm),
+            target("/home/dev/code/app/fresh", 1 << 30, Tier::Hot),
             deps,
+            fresh_deps,
+            held,
             toolchain,
         ]);
         let plan = build(&report, &Config::default(), &PlanOptions { include_cleanup: true, ..Default::default() });
         let cleanups: Vec<&Action> = plan.actions.iter().filter(|a| a.kind.id() == "clean-directory").collect();
-        assert_eq!(cleanups.len(), 2, "only cold, regenerable directories; never a toolchain");
+        assert_eq!(
+            cleanups.iter().map(|a| (subject(a), a.reason.as_str())).collect::<Vec<_>>(),
+            [
+                ("/home/dev/code/app/fresh", "rebuilt-on-next-build"),
+                ("/home/dev/code/app/node_modules", "unused-regenerable"),
+                ("/home/dev/code/app/target", "unused-regenerable"),
+            ],
+            "cold regenerable directories, and build output at any time; never dependencies in use, a held directory or a toolchain"
+        );
         assert!(cleanups.iter().all(|a| !a.selected && a.reversibility == Reversibility::Irreversible));
         assert_eq!(
             cleanups.iter().map(|a| a.risk).collect::<Vec<_>>(),
-            [Risk::Medium, Risk::Low],
+            [Risk::Low, Risk::Medium, Risk::Low],
             "dependencies are riskier to delete than build output"
         );
         assert!(!plan.has_irreversible(), "nothing irreversible is selected by default");
+    }
+
+    fn subject(action: &Action) -> &str {
+        match &action.kind {
+            ActionKind::CleanDirectory { path } | ActionKind::AdoptIntoStore { path } | ActionKind::FixAccess { path } => path.to_str().unwrap_or(""),
+            _ => "",
+        }
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_directory_that_cannot_be_moved_waits_for_its_fix() {
+        let mut blocked = target("/home/dev/code/app/target", 1 << 30, Tier::Cold);
+        blocked.blocked = Some(slimmy_core::model::Blocked { path: "/home/dev/code/app/target/docker".into(), owner: Some(0) });
+        let report = report(vec![blocked]);
+        let plan = build(&report, &Config::default(), &PlanOptions { include_cleanup: true, ..Default::default() });
+        assert_eq!(kinds(&plan), [("fix-access", false), ("adopt-into-store", false), ("clean-directory", false)]);
+        let mut config = Config::default();
+        config.automation.enabled = true;
+        config.automation.approved_paths = vec!["/home/dev".into()];
+        let automatic = build(&report, &config, &PlanOptions { automatic: true, ..Default::default() });
+        assert!(automatic.actions.is_empty());
+        assert_eq!(skipped(&automatic), [("/home/dev/code/app/target".to_string(), "unmovable")]);
     }
 
     #[test]

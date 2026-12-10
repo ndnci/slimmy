@@ -17,6 +17,9 @@ use std::path::{Path, PathBuf};
 
 pub const ORIGIN_FILE: &str = "ORIGIN.json";
 pub const JOURNAL_FILE: &str = "JOURNAL.json";
+/// The path a container was made for, written before anything else: a container that lost its
+/// journal and its origin still knows where its content belongs.
+pub const TARGET_FILE: &str = "TARGET.json";
 /// The store proper, inside its container.
 pub const STORE_DIR: &str = "store";
 pub const MOUNT_LOG: &str = "mount.log";
@@ -275,7 +278,14 @@ pub fn create_container(layout: &Layout, volumes: &[Volume], uid: u32, target: &
     let container = root.join(id);
     std::fs::create_dir(&container).at(&container)?;
     safefs::create_private_dir(&container)?;
+    write_json(&container.join(TARGET_FILE), &TargetRecord { path: target.to_path_buf() })?;
     Ok(container)
+}
+
+/// The content of `TARGET.json`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TargetRecord {
+    pub path: PathBuf,
 }
 
 #[cfg(test)]

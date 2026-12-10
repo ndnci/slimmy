@@ -34,7 +34,8 @@ fn subject(kind: &ActionKind) -> std::path::PathBuf {
         ActionKind::CompressNative { path, .. }
         | ActionKind::AdoptIntoStore { path }
         | ActionKind::CleanDirectory { path }
-        | ActionKind::PruneCache { path } => path.clone(),
+        | ActionKind::PruneCache { path }
+        | ActionKind::FixAccess { path } => path.clone(),
         ActionKind::DedupFiles { paths, .. } => paths.first().cloned().unwrap_or_default(),
         ActionKind::DockerRemove { context, .. } | ActionKind::DockerBuildCachePrune { context, .. } => format!("docker:{context}").into(),
     }
@@ -53,11 +54,45 @@ impl Engine {
     ) -> ApplyReport {
         let started = Instant::now();
         let mut out = ApplyReport { plan: plan.id.clone(), ..Default::default() };
+        // A directory the user chose to delete is neither compressed first nor cleaned in
+        // parts: the deletion covers it all.
+        let deleted: Vec<&Path> = plan
+            .selected()
+            .filter_map(|a| match &a.kind {
+                ActionKind::CleanDirectory { path } => Some(path.as_path()),
+                _ => None,
+            })
+            .collect();
+        // Directories whose content must first be given back to the user: what else is done
+        // to them waits for that, and is skipped when it did not happen.
+        let needs_fix: Vec<&Path> = plan
+            .actions
+            .iter()
+            .filter_map(|a| match &a.kind {
+                ActionKind::FixAccess { path } => Some(path.as_path()),
+                _ => None,
+            })
+            .collect();
+        let mut fixed: Vec<std::path::PathBuf> = Vec::new();
         for action in plan.selected() {
             let action_started = Instant::now();
             let path = subject(&action.kind);
+            let waiting = !matches!(action.kind, ActionKind::FixAccess { .. })
+                && !matches!(action.kind, ActionKind::DedupFiles { .. } | ActionKind::DockerRemove { .. } | ActionKind::DockerBuildCachePrune { .. })
+                && needs_fix.iter().any(|p| path.starts_with(p) && !fixed.iter().any(|f| f == p));
+            let superseded = match &action.kind {
+                ActionKind::CleanDirectory { path } => deleted.iter().any(|d| path != d && path.starts_with(d)),
+                ActionKind::AdoptIntoStore { path } | ActionKind::CompressNative { path, .. } | ActionKind::PruneCache { path } => {
+                    deleted.iter().any(|d| path.starts_with(d))
+                }
+                _ => false,
+            };
             let (outcome, before, after) = if cancel.is_cancelled() {
                 (Outcome::Cancelled, 0, 0)
+            } else if superseded {
+                (Outcome::Skipped { reason: "deleted-instead".into() }, 0, 0)
+            } else if waiting {
+                (Outcome::Skipped { reason: "unmovable".into() }, 0, 0)
             } else {
                 match self.run(action, plan.migration.as_deref(), report, external, sink, cancel) {
                     Ok(Done::Measured(before, after)) => (Outcome::Done, before, after),
@@ -69,12 +104,15 @@ impl Engine {
             let (label, detail) = match &outcome {
                 Outcome::Done => ("done", String::new()),
                 Outcome::Skipped { reason } => ("skipped", reason.clone()),
-                Outcome::Failed { error } => ("failed", error.code.clone()),
+                Outcome::Failed { error } => ("failed", format!("{}: {}", error.code, error.message)),
                 Outcome::Cancelled => ("cancelled", String::new()),
             };
             // Adoption and restoration record themselves, with the same figures.
             if !matches!(action.kind, ActionKind::AdoptIntoStore { .. }) || label == "skipped" {
                 self.record(action.kind.id(), &path, label, (before, after), action_started, &detail);
+            }
+            if matches!(action.kind, ActionKind::FixAccess { .. }) && matches!(outcome, Outcome::Done) {
+                fixed.push(path.clone());
             }
             out.record(ActionResult {
                 action: action.id,
@@ -122,6 +160,7 @@ impl Engine {
             ActionKind::DedupFiles { hash, paths } => self.dedup(hash, paths, cancel),
             ActionKind::CleanDirectory { path } => self.clean(path, cancel).map(|freed| Done::Measured(freed, 0)),
             ActionKind::PruneCache { path } => self.prune(path, cancel),
+            ActionKind::FixAccess { path } => self.fix_access(path, cancel).map(|()| Done::Measured(0, 0)),
             ActionKind::DockerRemove { .. } | ActionKind::DockerBuildCachePrune { .. } => match external.and_then(|e| e.execute(action, cancel)) {
                 Some(result) => result.map(|(before, after)| Done::Measured(before, after)),
                 None => Ok(Done::Skipped("no-executor")),
@@ -226,6 +265,14 @@ impl Engine {
         let all = self.volumes();
         if let Some(m) = managed::find(&self.layout, &all, self.uid, path) {
             // A managed directory is deleted by deleting its store; the path disappears with it.
+            // Never in the middle of a move: the container then holds the only copy of part of
+            // the files, and the journal decides what happens to them.
+            if managed::Journal::load(&m.location).is_some() {
+                return Err(Error::Busy(format!("an interrupted operation on {} must be repaired first", path.display())));
+            }
+            if std::fs::symlink_metadata(m.location.join("original")).is_ok() {
+                return refuse("the original directory is still kept beside its store; repair it first");
+            }
             if m.origin.rule.is_none() {
                 return refuse("it was adopted by hand, not recognized as regenerable");
             }
@@ -283,6 +330,9 @@ impl Engine {
             return refuse("it lies in a directory Slimmy serves from a store; clean the whole directory instead");
         }
         migrate::ensure_idle(path, false)?;
+        // A deletion that stops halfway leaves a broken directory: refused up front instead.
+        #[cfg(unix)]
+        slimmy_storage::transfer::check_movable(path)?;
         let before = fingerprint(path, cancel)?;
         cancel.checkpoint()?;
         // Removal is tied to the inode that was just examined: a directory swapped in at the

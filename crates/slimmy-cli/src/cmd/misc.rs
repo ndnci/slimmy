@@ -46,8 +46,11 @@ pub fn history(ctx: &Ctx, engine: &Engine, args: &HistoryArgs) -> Result<Exit> {
         .map(|e| {
             let mut outcome = i.id("outcome", &e.outcome);
             if !e.detail.is_empty() {
-                let detail = if e.outcome == "failed" { i.id("error", &e.detail) } else { i.id("reason", &e.detail) };
+                let detail = if e.outcome == "failed" { i.id("error", e.code()) } else { i.id("reason", e.code()) };
                 outcome.push_str(&format!(" ({detail})"));
+                if let Some(message) = e.message() {
+                    outcome.push_str(&format!(" {message}"));
+                }
             }
             let saved = e.physical_before.saturating_sub(e.physical_after);
             vec![
