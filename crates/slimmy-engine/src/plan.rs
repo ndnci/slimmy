@@ -260,6 +260,16 @@ mod tests {
         }
     }
 
+    #[test]
+    #[cfg(not(target_os = "linux"))]
+    fn the_store_is_not_offered_where_it_is_still_experimental() {
+        let report = report(vec![target("/home/dev/code/app/target", 1 << 30, Tier::Cold)]);
+        let plan = build(&report, &Config::default(), &PlanOptions::default());
+        assert!(plan.actions.is_empty());
+        assert_eq!(skipped(&plan), [("/home/dev/code/app/target".to_string(), "experimental-backend")]);
+    }
+
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     fn kinds(plan: &Plan) -> Vec<(&str, bool)> {
         plan.actions.iter().map(|a| (a.kind.id(), a.selected)).collect()
     }
@@ -268,7 +278,10 @@ mod tests {
         plan.skipped.iter().map(|s| (s.path.display().to_string(), s.reason.as_str())).collect()
     }
 
+    // The store is validated on Linux only; elsewhere it is experimental and opt-in, which the
+    // last test checks.
     #[test]
+    #[cfg(target_os = "linux")]
     fn a_default_plan_is_non_destructive() {
         let mut active = target("/home/dev/code/app/node_modules", 1 << 30, Tier::Hot);
         active.active = true;
@@ -339,6 +352,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "linux")]
     fn automation_stays_inside_what_was_approved() {
         let report = report(vec![
             target("/home/dev/code/app/target", 1 << 30, Tier::Cold),
