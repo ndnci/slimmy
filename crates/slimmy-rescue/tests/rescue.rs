@@ -1,3 +1,4 @@
+#![cfg(unix)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! The rescue tool against real stores written by the storage crate, with the index removed.
 
@@ -45,10 +46,36 @@ fn source(root: &Path) -> bool {
     std::fs::set_permissions(root.join("ro/file"), std::fs::Permissions::from_mode(0o444)).unwrap();
     std::fs::set_permissions(root.join("ro"), std::fs::Permissions::from_mode(0o555)).unwrap();
     // User attributes are not supported everywhere; only check them where they are.
-    let path = std::ffi::CString::new(root.join("empty").as_os_str().as_encoded_bytes()).unwrap();
+    set_user_attribute(&root.join("empty"))
+}
+
+/// Linux only: the attribute calls and namespaces differ on other systems.
+#[cfg(target_os = "linux")]
+fn set_user_attribute(path: &Path) -> bool {
+    let path = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
     let name = std::ffi::CString::new("user.slimmy.test").unwrap();
     // SAFETY: both strings are NUL-terminated and the value is valid for its length.
     unsafe { libc::lsetxattr(path.as_ptr(), name.as_ptr(), b"value".as_ptr().cast(), 5, 0) == 0 }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn set_user_attribute(_: &Path) -> bool {
+    false
+}
+
+#[cfg(target_os = "linux")]
+fn user_attribute(path: &Path) -> Vec<u8> {
+    let path = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
+    let name = std::ffi::CString::new("user.slimmy.test").unwrap();
+    let mut value = [0u8; 16];
+    // SAFETY: both strings are NUL-terminated and the buffer is valid for its length.
+    let n = unsafe { libc::lgetxattr(path.as_ptr(), name.as_ptr(), value.as_mut_ptr().cast(), value.len()) };
+    value[..n.max(0) as usize].to_vec()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn user_attribute(_: &Path) -> Vec<u8> {
+    Vec::new()
 }
 
 /// A container like the engine makes: `ORIGIN.json` plus `store/`, without its index.
@@ -99,6 +126,19 @@ fn describe(root: &Path) -> BTreeMap<PathBuf, Item> {
     out
 }
 
+/// Whether the store's lock is free. Another test in this process may be starting a program
+/// at the moment the store holds its lock: between `fork` and `exec` the child holds a copy
+/// of the descriptor, so the lock can look taken for an instant after the store is closed.
+fn released(store: &Path) -> bool {
+    (0..50).any(|_| {
+        let free = !slimmy_rescue::in_use(store);
+        if !free {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        free
+    })
+}
+
 fn make_writable(root: &Path) {
     let _ = std::fs::set_permissions(root.join("ro"), std::fs::Permissions::from_mode(0o755));
 }
@@ -115,7 +155,7 @@ fn extracts_an_identical_tree_without_the_index() {
     assert_eq!(locate(&container.join("store")).unwrap(), located, "a store and its container are the same thing");
     assert_eq!(located.origin.as_ref().unwrap().path, src);
     assert!(located.interrupted.is_none());
-    assert!(!slimmy_rescue::in_use(&located.store));
+    assert!(released(&located.store));
 
     let mut snapshot = Snapshot::open(&located.store).unwrap();
     let summary = snapshot.summary();
@@ -135,12 +175,7 @@ fn extracts_an_identical_tree_without_the_index() {
     assert_eq!((a.dev(), a.ino()), (b.dev(), b.ino()), "hard links stay hard links");
     assert!(std::fs::metadata(dest.join("sparse.dat")).unwrap().blocks() * 512 < 420_000, "the run of zeros was not written out as data");
     if xattrs {
-        let path = std::ffi::CString::new(dest.join("empty").as_os_str().as_encoded_bytes()).unwrap();
-        let name = std::ffi::CString::new("user.slimmy.test").unwrap();
-        let mut value = [0u8; 16];
-        // SAFETY: both strings are NUL-terminated and the buffer is valid for its length.
-        let n = unsafe { libc::lgetxattr(path.as_ptr(), name.as_ptr(), value.as_mut_ptr().cast(), value.len()) };
-        assert_eq!(&value[..n.max(0) as usize], b"value");
+        assert_eq!(user_attribute(&dest.join("empty")), b"value");
     }
     let verified = snapshot.verify(&mut |_, _| {}).unwrap();
     assert!(verified.damaged.is_empty());
@@ -256,7 +291,7 @@ fn refuses_to_overwrite_to_write_into_the_store_or_to_read_a_store_in_use() {
     assert_eq!(output.status.code(), Some(5));
     assert!(!tmp.path().join("copy").exists(), "nothing written while the store is in use");
     drop(open);
-    assert!(!slimmy_rescue::in_use(&located.store));
+    assert!(released(&located.store));
     make_writable(&src);
 }
 
