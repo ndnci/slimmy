@@ -22,10 +22,25 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$out"
 sed "s/@VERSION@/$version/g" "$root/packaging/macos/Info.plist" >"$app/Contents/Info.plist"
 
+if [ -n "${MACOS_SIGNING_IDENTITY:-}" ]; then
+    sign() { codesign --force --options runtime --timestamp --sign "$MACOS_SIGNING_IDENTITY" "$@"; }
+else
+    echo "warning: MACOS_SIGNING_IDENTITY is not set; the app is ad-hoc signed and Gatekeeper will warn" >&2
+    sign() { codesign --force --sign - "$@"; }
+fi
+
 # Everything lives next to the desktop executable, where it looks for the daemon and the CLI.
-for bin in slimmy-desktop slimmyd slimmy slimmy-rescue; do
-    install -m 0755 "$release/$bin" "$app/Contents/MacOS/$bin"
+# The helpers are signed before they enter the bundle: codesign takes an executable inside
+# Contents/MacOS for part of the bundle, and an Intel cross-build is not signed at all. The
+# desktop executable is the bundle's own and is signed with it, at the end.
+helpers=$root/target/macos/helpers
+rm -rf "$helpers" && mkdir -p "$helpers"
+for bin in slimmyd slimmy slimmy-rescue; do
+    install -m 0755 "$release/$bin" "$helpers/$bin"
+    sign "$helpers/$bin"
+    install -m 0755 "$helpers/$bin" "$app/Contents/MacOS/$bin"
 done
+install -m 0755 "$release/slimmy-desktop" "$app/Contents/MacOS/slimmy-desktop"
 
 iconset=$root/target/macos/Slimmy.iconset
 rm -rf "$iconset" && mkdir -p "$iconset"
@@ -35,16 +50,8 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$iconset" -o "$app/Contents/Resources/Slimmy.icns"
 
-if [ -n "${MACOS_SIGNING_IDENTITY:-}" ]; then
-    codesign --force --options runtime --timestamp --sign "$MACOS_SIGNING_IDENTITY" "$app/Contents/MacOS/"*
-    codesign --force --options runtime --timestamp --sign "$MACOS_SIGNING_IDENTITY" "$app"
-else
-    echo "warning: MACOS_SIGNING_IDENTITY is not set; the app is ad-hoc signed and Gatekeeper will warn" >&2
-    # The executables first: a cross-built one is not signed at all, and a bundle cannot be
-    # signed around unsigned code.
-    codesign --force --sign - "$app/Contents/MacOS/"*
-    codesign --force --sign - "$app"
-fi
+sign "$app"
+codesign --verify --strict --verbose=2 "$app"
 
 dmg=$out/Slimmy-$version-$arch.dmg
 rm -f "$dmg"
