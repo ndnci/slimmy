@@ -21,6 +21,7 @@ default-members = [
     "crates/slimmy-cli",
     "crates/slimmy-rescue",
     "crates/slimmy-benchmarks",
+    "crates/slimmy-update",
 ]
 
 [workspace.package]

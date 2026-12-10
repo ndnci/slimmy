@@ -5086,6 +5086,7 @@ dependencies = [
  "slimmy-ipc",
  "slimmy-platform",
  "slimmy-storage",
+ "slimmy-update",
  "tempfile",
  "toml 1.2.3+spec-1.1.0",
 ]
@@ -5163,6 +5164,7 @@ dependencies = [
  "slimmy-ipc",
  "slimmy-platform",
  "slimmy-storage",
+ "slimmy-update",
 ]
 
 [[package]]
@@ -5308,6 +5310,17 @@ dependencies = [
  "slimmy-platform",
  "tempfile",
  "windows-sys 0.101.0",
+]
+
+[[package]]
+name = "slimmy-update"
+version = "0.1.0"
+dependencies = [
+ "semver",
+ "serde",
+ "serde_json",
+ "slimmy-core",
+ "tempfile",
 ]
 
 [[package]]

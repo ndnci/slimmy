@@ -143,6 +143,14 @@ make_dir lib/slimmy
     esac
     printf '%s\n' "$file" >>"$listing"
 done
+# An update: files of the earlier version that this one no longer ships are Slimmy's own,
+# recorded in its manifest, so they go (directories stay, for the uninstaller).
+if [ -f "$manifest" ]; then
+    grep -v '/$' "$manifest" | while IFS= read -r file; do
+        case "$file" in "" | /* | ../* | */../*) continue ;; esac
+        grep -qxF "$file" "$listing" || rm -f "$prefix/$file"
+    done
+fi
 mv "$listing" "$manifest"
 
 if [ "$edition" = "desktop" ]; then

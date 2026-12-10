@@ -1,0 +1,20 @@
+[package]
+name = "slimmy-update"
+description = "Finding Slimmy's new versions and installing them where Slimmy can do it itself"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+semver = "1.0.28"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+slimmy-core = { version = "0.1.0", path = "../slimmy-core" }
+tempfile = "3.27.0"
+
+[lints]
+workspace = true
