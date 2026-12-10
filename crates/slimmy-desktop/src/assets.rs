@@ -55,6 +55,24 @@ const ICONS: &[(&str, &[u8])] = embed!(
 );
 
 pub const MARK: &[u8] = include_bytes!("../../../assets/brand/mark.svg");
+
+/// The interface font. On Linux, GPUI's system font is IBM Plex Sans, which most systems do not
+/// have, so text fell back to whatever was installed: Slimmy brings Inter (SIL Open Font
+/// Licence 1.1, see assets/fonts/OFL.txt and NOTICE). macOS and Windows keep their own system font.
+#[cfg(target_os = "linux")]
+pub const UI_FONT: &str = "Inter";
+#[cfg(not(target_os = "linux"))]
+pub const UI_FONT: &str = ".SystemUIFont";
+
+#[cfg(target_os = "linux")]
+pub const FONTS: [&[u8]; 4] = [
+    include_bytes!("../assets/fonts/Inter-Regular.ttf"),
+    include_bytes!("../assets/fonts/Inter-Medium.ttf"),
+    include_bytes!("../assets/fonts/Inter-SemiBold.ttf"),
+    include_bytes!("../assets/fonts/Inter-Bold.ttf"),
+];
+#[cfg(not(target_os = "linux"))]
+pub const FONTS: [&[u8]; 0] = [];
 pub const MARK_MONO: &[u8] = include_bytes!("../../../assets/brand/mark-mono.svg");
 pub const APP_ICON: &[u8] = include_bytes!("../../../assets/brand/app-icon.svg");
 

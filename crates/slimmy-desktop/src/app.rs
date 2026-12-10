@@ -321,7 +321,7 @@ impl Render for Root {
             .bg(t_.bg)
             .text_color(t_.text)
             .text_size(rems(size::BODY))
-            .font_family(".SystemUIFont")
+            .font_family(crate::assets::UI_FONT)
             .child(body)
             .when_some(confirm, |el, c| el.child(c))
     }

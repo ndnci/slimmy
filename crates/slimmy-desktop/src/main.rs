@@ -50,6 +50,9 @@ fn main() {
 
     gpui_platform::application().with_assets(assets::Assets).run(move |cx: &mut App| {
         cx.set_global(Tr(Arc::new(I18n::new(language))));
+        if let Err(e) = cx.text_system().add_fonts(assets::FONTS.iter().map(|font| std::borrow::Cow::Borrowed(*font)).collect()) {
+            eprintln!("slimmy-desktop: the interface font could not be loaded ({e}); using the system's");
+        }
         let mode = theme::Mode::parse(&config.appearance.theme);
         cx.set_global(theme::Theme::for_appearance(mode, cx.window_appearance()));
         cx.set_reduce_motion(config.appearance.reduce_motion);
