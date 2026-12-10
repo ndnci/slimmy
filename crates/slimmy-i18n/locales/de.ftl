@@ -1242,3 +1242,12 @@ desk-quit-busy = Slimmy beenden, während es arbeitet?
 desk-quit-busy-detail = Der Vorgang hält am nächsten sicheren Punkt an, dann wird Slimmy beendet. Was fertig ist, bleibt fertig, und nichts bleibt halb erledigt.
 desk-quit = Beenden
 desk-notice-continuing = Slimmy beendet den Vorgang im Hintergrund und schließt sich dann. Öffnen Sie es erneut, um ihn zu verfolgen.
+
+## Disk rings
+
+desk-disk-effect-title = Datenträger { $disk }
+desk-disk-effect-usage = Belegt: { $before } → { $after }
+desk-disk-effect-estimated = ≈ { $size } von { $total } zurückzugewinnen (Schätzung)
+desk-disk-effect-measured = { $size } von { $total } zurückgewonnen (gemessen)
+desk-disk-effect-share = des Datenträgers
+desk-disk-effect-label = { $disk }: { $share } des Datenträgers, Belegung von { $before } auf { $after }

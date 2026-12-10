@@ -1158,3 +1158,12 @@ desk-quit-busy = Slimmy çalışırken çıkılsın mı?
 desk-quit-busy-detail = İşlem bir sonraki güvenli noktada durur, ardından Slimmy kapanır. Biten kısım yapılmış kalır, hiçbir şey yarım kalmaz.
 desk-quit = Çık
 desk-notice-continuing = Slimmy işlemi arka planda bitirip kapanacak. Takip etmek için yeniden açın.
+
+## Disk rings
+
+desk-disk-effect-title = Disk { $disk }
+desk-disk-effect-usage = Kullanılan: { $before } → { $after }
+desk-disk-effect-estimated = { $total } içinden ≈ { $size } geri kazanılabilir (tahmin)
+desk-disk-effect-measured = { $total } içinden { $size } geri kazanıldı (ölçülen)
+desk-disk-effect-share = diskin
+desk-disk-effect-label = { $disk }: diskin { $share } kadarı, kullanım { $before } → { $after }

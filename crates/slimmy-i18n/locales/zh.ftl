@@ -1099,3 +1099,12 @@ desk-quit-busy = 在 Slimmy 工作时退出？
 desk-quit-busy-detail = 操作会在下一个安全点停止，然后 Slimmy 退出。已完成的部分保持完成，不会留下半途的状态。
 desk-quit = 退出
 desk-notice-continuing = Slimmy 会在后台完成操作后退出。再次打开即可查看进度。
+
+## Disk rings
+
+desk-disk-effect-title = 磁盘 { $disk }
+desk-disk-effect-usage = 已用：{ $before } → { $after }
+desk-disk-effect-estimated = { $total } 中约可回收 { $size }（估算）
+desk-disk-effect-measured = { $total } 中已回收 { $size }（实测）
+desk-disk-effect-share = 占磁盘
+desk-disk-effect-label = { $disk }：占磁盘 { $share }，使用率从 { $before } 到 { $after }

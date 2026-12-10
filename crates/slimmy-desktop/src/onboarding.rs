@@ -391,6 +391,14 @@ fn step_content(o: &Onboarding, step: usize, view: &View, cx: &App) -> AnyElemen
                             cx,
                         )),
                 )
+                .children(ui::disk_effects(
+                    &crate::state::disk_effects(
+                        &data.volumes,
+                        scan.targets().filter(|t| !t.managed).map(|t| (t.path.as_path(), t.estimate.compression + t.estimate.dedup)),
+                        false,
+                    ),
+                    cx,
+                ))
                 .when(!scan.completed, |el| el.child(ui::notice(t_.warning, "alert", t(cx, "scan-incomplete"), None, cx)))
                 .child(ui::small(t(cx, "scan-estimates-note"), cx))
                 .into_any_element()
@@ -425,7 +433,8 @@ fn step_content(o: &Onboarding, step: usize, view: &View, cx: &App) -> AnyElemen
                 "desk-plan-total",
                 &[("count", selected.into()), ("size", i18n.bytes(plan.estimated_savings()).as_str().into())],
             )));
-            card = card.child(ui::muted(t(cx, "apply-downtime-note"), cx)).child(review::mode_choice(view, cx));
+            card =
+                card.children(review::plan_effects(view, cx)).child(ui::muted(t(cx, "apply-downtime-note"), cx)).child(review::mode_choice(view, cx));
             if view.s.needs_acknowledgement() {
                 card = card.child(review::acknowledgement(view, cx));
             }

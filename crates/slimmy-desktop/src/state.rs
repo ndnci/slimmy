@@ -15,6 +15,7 @@ use slimmy_docker::{CleanupOptions, CleanupPlan, DockerReport};
 use slimmy_engine::{Engine, HistoryEntry, Layout, ManagedStatus, Migration, PlanOptions, Totals};
 use slimmy_i18n::{Arg, I18n};
 use slimmy_ipc::{Client, DaemonStatus, Request, Response};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -289,6 +290,51 @@ impl Default for Allowed {
     }
 }
 
+/// The folder an action changes, when it changes one (Docker actions change the engine's own
+/// storage, whose disk is not known here).
+pub fn action_path(kind: &ActionKind) -> Option<&Path> {
+    match kind {
+        ActionKind::CompressNative { path, .. } | ActionKind::AdoptIntoStore { path } | ActionKind::CleanDirectory { path } => Some(path),
+        ActionKind::DedupFiles { paths, .. } => paths.first().map(PathBuf::as_path),
+        ActionKind::DockerRemove { .. } | ActionKind::DockerBuildCachePrune { .. } => None,
+    }
+}
+
+/// What some space given back means for one disk.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DiskEffect {
+    pub mount_point: PathBuf,
+    pub total: u64,
+    /// Space in use before and after.
+    pub before: u64,
+    pub after: u64,
+    /// Whether the space comes from an estimate (to give back) or a measure (given back).
+    pub estimated: bool,
+}
+
+/// Group the space each folder gives back by disk, largest first. `measured`: the space is
+/// already given back, so the volumes as read now show the state after.
+pub fn disk_effects<'a>(volumes: &[Volume], items: impl IntoIterator<Item = (&'a Path, u64)>, measured: bool) -> Vec<DiskEffect> {
+    let mut by_volume: Vec<(&Volume, u64)> = Vec::new();
+    for (path, bytes) in items {
+        let Some(volume) = slimmy_platform::volumes::volume_for(volumes, path) else { continue };
+        match by_volume.iter_mut().find(|(v, _)| v.mount_point == volume.mount_point) {
+            Some((_, sum)) => *sum += bytes,
+            None => by_volume.push((volume, bytes)),
+        }
+    }
+    by_volume.retain(|(v, bytes)| *bytes > 0 && v.total > 0);
+    by_volume.sort_by_key(|(_, bytes)| std::cmp::Reverse(*bytes));
+    by_volume
+        .into_iter()
+        .map(|(v, bytes)| {
+            let now = v.total.saturating_sub(v.available);
+            let (before, after) = if measured { ((now + bytes).min(v.total), now) } else { (now, now.saturating_sub(bytes)) };
+            DiskEffect { mount_point: v.mount_point.clone(), total: v.total, before, after, estimated: !measured }
+        })
+        .collect()
+}
+
 pub fn category(kind: &ActionKind) -> &'static str {
     match kind {
         ActionKind::CompressNative { .. } | ActionKind::AdoptIntoStore { .. } => "compression",
@@ -339,6 +385,9 @@ pub struct AppState {
     pub migration_choice: Option<Migration>,
     /// The window was closed while a job ran: quit once it is over.
     pub quit_when_idle: bool,
+    /// The folder each action of the running or last optimization works on, to tell on which
+    /// disk its measured saving landed.
+    pub applied_paths: HashMap<u32, PathBuf>,
     pub docker: DockerView,
     pub screen: Screen,
     /// A short message from the last quick action (pause, settings change...).
@@ -361,6 +410,7 @@ impl AppState {
             plan_anchor: None,
             migration_choice: None,
             quit_when_idle: false,
+            applied_paths: HashMap::new(),
             docker: DockerView { report: None, error: None, options: CleanupOptions::from_config(&Config::default().docker), preview: None },
             screen: Screen::Dashboard,
             flash: None,
@@ -676,6 +726,7 @@ impl AppState {
         if plan.selected().count() == 0 || (self.needs_acknowledgement() && !self.cleanup_acknowledged) {
             return;
         }
+        self.applied_paths = plan.selected().filter_map(|a| action_path(&a.kind).map(|p| (a.id, p.to_path_buf()))).collect();
         self.run(JobKind::Optimize, cx, move |engine, sink, cancel| {
             let _lock = match engine.job_lock("slimmy desktop: optimize") {
                 Ok(lock) => lock,
@@ -1148,4 +1199,41 @@ impl gpui::EventEmitter<()> for AppState {}
 /// Create the shared state entity.
 pub fn create(cx: &mut gpui::App) -> gpui::Entity<AppState> {
     cx.new(AppState::new)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn volume(mount: &str, total: u64, available: u64) -> Volume {
+        Volume {
+            mount_point: PathBuf::from(mount),
+            device: "dev".into(),
+            fs_type: "ext4".into(),
+            total,
+            available,
+            read_only: false,
+            removable: false,
+            network: false,
+            capabilities: Default::default(),
+        }
+    }
+
+    #[test]
+    fn disk_effects_group_by_disk_and_tell_before_from_after() {
+        let volumes = [volume("/", 1000, 100), volume("/home", 500, 400)];
+        let items = [(Path::new("/home/a/target"), 30), (Path::new("/srv/x"), 50), (Path::new("/home/b/node_modules"), 20), (Path::new("/opt/y"), 0)];
+        let estimated = disk_effects(&volumes, items, false);
+        // Largest first; each folder counted on the disk it lives on.
+        assert_eq!(estimated.len(), 2);
+        assert_eq!((estimated[0].mount_point.as_path(), estimated[0].before, estimated[0].after), (Path::new("/home"), 100, 50));
+        assert_eq!((estimated[1].mount_point.as_path(), estimated[1].before, estimated[1].after), (Path::new("/"), 900, 850));
+        assert!(estimated[0].estimated);
+        // Measured: the volumes already show the state after.
+        let measured = disk_effects(&volumes, [(Path::new("/srv/x"), 50)], true);
+        assert_eq!((measured[0].before, measured[0].after, measured[0].estimated), (950, 900, false));
+        // Never more than the disk.
+        let full = disk_effects(&[volume("/", 1000, 0)], [(Path::new("/x"), 5000)], true);
+        assert_eq!((full[0].before, full[0].after), (1000, 1000));
+    }
 }

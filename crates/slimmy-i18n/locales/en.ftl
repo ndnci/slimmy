@@ -1246,3 +1246,12 @@ desk-quit-busy = Quit Slimmy while it is working?
 desk-quit-busy-detail = The job stops at its next safe point, then Slimmy quits. What it finished stays done, and nothing is left halfway.
 desk-quit = Quit
 desk-notice-continuing = Slimmy finishes the job in the background, then quits. Open it again to follow it.
+
+## Disk rings
+
+desk-disk-effect-title = Disk { $disk }
+desk-disk-effect-usage = Used: { $before } → { $after }
+desk-disk-effect-estimated = ≈ { $size } of { $total } to give back (estimate)
+desk-disk-effect-measured = { $size } of { $total } given back (measured)
+desk-disk-effect-share = of the disk
+desk-disk-effect-label = { $disk }: { $share } of the disk, in use from { $before } to { $after }

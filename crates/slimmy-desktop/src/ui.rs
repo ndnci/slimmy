@@ -753,3 +753,124 @@ pub fn scroll_area(id: impl Into<ElementId>, scroller: &Scroller, content: impl 
         .child(div().id(id).size_full().overflow_y_scroll().track_scroll(&scroller.handle).child(content))
         .child(bar)
 }
+
+/// A disk as a ring, clockwise from the top: the space that stays in use, the space given
+/// back (in the data colour), then the free space. `after` and `before` are fractions of
+/// the disk in use.
+fn disk_ring(after: f32, before: f32, t: &Theme) -> impl IntoElement {
+    let (kept, freed, free) = (t.thumb, t.data, t.track);
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let center = bounds.center();
+            let outer = f32::from(bounds.size.width.min(bounds.size.height)) / 2.;
+            let inner = outer * 0.78;
+            let at = |radius: f32, turn: f32| {
+                let angle = std::f32::consts::TAU * turn - std::f32::consts::FRAC_PI_2;
+                point(center.x + px(radius * angle.cos()), center.y + px(radius * angle.sin()))
+            };
+            let mut paint = |from: f32, to: f32, color: Hsla| {
+                if to <= from {
+                    return;
+                }
+                let steps = ((to - from) * 160.).ceil().max(2.) as usize;
+                let mut path = PathBuilder::fill();
+                path.move_to(at(outer, from));
+                for i in 1..=steps {
+                    path.line_to(at(outer, from + (to - from) * i as f32 / steps as f32));
+                }
+                for i in (0..=steps).rev() {
+                    path.line_to(at(inner, from + (to - from) * i as f32 / steps as f32));
+                }
+                path.close();
+                if let Ok(path) = path.build() {
+                    window.paint_path(path, color);
+                }
+            };
+            // A saving too small to see still shows as a sliver; the figure in the middle
+            // stays exact.
+            let before = before.max(after + 0.006).min(1.);
+            paint(0., after, kept);
+            paint(after, before, freed);
+            paint(before, 1., free);
+        },
+    )
+    .size_full()
+}
+
+/// What some space given back means for one disk: a ring with the disk's share in the
+/// middle, and the use before and after beside it.
+pub fn disk_effect(effect: &crate::state::DiskEffect, cx: &App) -> Stateful<Div> {
+    let t = theme(cx).clone();
+    let i18n = crate::state::i18n(cx);
+    let total = effect.total.max(1) as f64;
+    let given = effect.before.saturating_sub(effect.after);
+    let share = given as f64 / total * 100.;
+    let share = if share > 0. && share < 0.1 { format!("< {}", i18n.percent(0.1)) } else { i18n.percent(share) };
+    let before = i18n.percent(effect.before as f64 / total * 100.);
+    let after = i18n.percent(effect.after as f64 / total * 100.);
+    let disk = effect.mount_point.display().to_string();
+    let label = crate::state::f(
+        cx,
+        "desk-disk-effect-label",
+        &[("disk", disk.as_str().into()), ("share", share.as_str().into()), ("before", before.as_str().into()), ("after", after.as_str().into())],
+    );
+    let amount = crate::state::f(
+        cx,
+        if effect.estimated { "desk-disk-effect-estimated" } else { "desk-disk-effect-measured" },
+        &[("size", i18n.bytes(given).as_str().into()), ("total", i18n.bytes(effect.total).as_str().into())],
+    );
+    div()
+        .id(ElementId::Name(SharedString::from(format!("disk-effect-{disk}"))))
+        .role(Role::Image)
+        .aria_label(label)
+        .flex()
+        .items_center()
+        .gap(rems(1.))
+        .child(
+            div()
+                .relative()
+                .flex_none()
+                .size(rems(5.6))
+                .child(disk_ring(effect.after as f32 / total as f32, effect.before as f32 / total as f32, &t))
+                .child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .justify_center()
+                        .child(div().text_size(rems(size::LEAD)).font_weight(FontWeight::SEMIBOLD).text_color(t.text).child(share))
+                        .child(
+                            div().text_size(rems(size::SMALL * 0.9)).text_color(t.text_muted).child(crate::state::t(cx, "desk-disk-effect-share")),
+                        ),
+                ),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(rems(0.2))
+                .min_w_0()
+                .child(div().text_size(rems(size::BODY)).font_weight(FontWeight::SEMIBOLD).text_color(t.text).truncate().child(crate::state::f(
+                    cx,
+                    "desk-disk-effect-title",
+                    &[("disk", disk.as_str().into())],
+                )))
+                .child(div().text_size(rems(size::BODY)).text_color(t.text_muted).child(crate::state::f(
+                    cx,
+                    "desk-disk-effect-usage",
+                    &[("before", before.as_str().into()), ("after", after.as_str().into())],
+                )))
+                .child(div().text_size(rems(size::SMALL)).text_color(t.text_muted).child(amount)),
+        )
+}
+
+/// The disks some space comes back to, side by side (three at most: the largest).
+pub fn disk_effects(effects: &[crate::state::DiskEffect], cx: &App) -> Option<Div> {
+    if effects.is_empty() {
+        return None;
+    }
+    Some(div().flex().flex_wrap().gap_x(rems(2.)).gap_y(rems(1.)).children(effects.iter().take(3).map(|e| disk_effect(e, cx))))
+}

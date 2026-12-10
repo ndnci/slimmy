@@ -1242,3 +1242,12 @@ desk-quit-busy = ¿Salir de Slimmy mientras trabaja?
 desk-quit-busy-detail = La operación se detiene en su próximo punto seguro y luego Slimmy se cierra. Lo terminado queda hecho, y nada queda a medias.
 desk-quit = Salir
 desk-notice-continuing = Slimmy termina la operación en segundo plano y luego se cierra. Vuelva a abrirlo para seguirla.
+
+## Disk rings
+
+desk-disk-effect-title = Disco { $disk }
+desk-disk-effect-usage = Usado: { $before } → { $after }
+desk-disk-effect-estimated = ≈ { $size } de { $total } por recuperar (estimación)
+desk-disk-effect-measured = { $size } de { $total } recuperados (medido)
+desk-disk-effect-share = del disco
+desk-disk-effect-label = { $disk }: { $share } del disco, uso de { $before } a { $after }

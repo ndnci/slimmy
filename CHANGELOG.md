@@ -7,6 +7,12 @@ contain breaking changes; they are always called out.
 
 ## [Unreleased]
 
+### Added
+
+- **Desktop**: what an optimization gives back is shown for each disk as a ring, with its
+  share of the disk in the middle and the use before and after: estimated on the plan,
+  measured on the results.
+
 ## [0.2.0] - 2026-12-10
 
 ### Added

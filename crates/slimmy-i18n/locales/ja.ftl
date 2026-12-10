@@ -1099,3 +1099,12 @@ desk-quit-busy = 処理中の Slimmy を終了しますか？
 desk-quit-busy-detail = 処理は次の安全な時点で止まり、その後 Slimmy が終了します。終わった分はそのまま残り、途中の状態で放置されることはありません。
 desk-quit = 終了
 desk-notice-continuing = Slimmy はバックグラウンドで処理を終えてから終了します。経過を見るにはもう一度開いてください。
+
+## Disk rings
+
+desk-disk-effect-title = ディスク { $disk }
+desk-disk-effect-usage = 使用中：{ $before } → { $after }
+desk-disk-effect-estimated = { $total } のうち ≈ { $size } を回収予定（推定）
+desk-disk-effect-measured = { $total } のうち { $size } を回収（実測）
+desk-disk-effect-share = ディスクの割合
+desk-disk-effect-label = { $disk }：ディスクの { $share }、使用率 { $before } → { $after }

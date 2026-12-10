@@ -872,7 +872,27 @@ pub fn outcome(view: &View, cx: &App) -> Option<AnyElement> {
         Finished::Cancelled => (t_.neutral, "close", t(cx, "desk-cancelled"), Some(t(cx, "desk-cancelled-detail"))),
         Finished::Failed(e) => (t_.danger, "alert", t(cx, &format!("desk-job-{}-failed", last.kind.key())), Some(error_text(e, cx))),
     };
-    Some(div().id("outcome").role(Role::Status).aria_label(title.clone()).child(ui::notice(tone, glyph, title, body, cx)).into_any_element())
+    // What the space given back means for each disk, measured.
+    let disks = match (&last.finished, view.s.data.as_ref()) {
+        (Finished::Optimize(report), Some(data)) => crate::state::disk_effects(
+            &data.volumes,
+            report.results.iter().filter_map(|r| view.s.applied_paths.get(&r.action).map(|p| (p.as_path(), r.saved()))),
+            true,
+        ),
+        _ => Vec::new(),
+    };
+    Some(
+        div()
+            .id("outcome")
+            .role(Role::Status)
+            .aria_label(title.clone())
+            .flex()
+            .flex_col()
+            .gap(rems(1.))
+            .child(ui::notice(tone, glyph, title, body, cx))
+            .children(ui::disk_effects(&disks, cx))
+            .into_any_element(),
+    )
 }
 
 /// An error in words, with its hint when there is one.

@@ -215,6 +215,13 @@ pub fn acknowledgement(view: &View, cx: &App) -> AnyElement {
 }
 
 /// The total, the acknowledgement for deletions, and the button that carries the plan out.
+/// What the selected actions should give back, disk by disk (estimated).
+pub fn plan_effects(view: &View, cx: &App) -> Option<gpui::Div> {
+    let (plan, data) = (view.s.plan.as_ref()?, view.s.data.as_ref()?);
+    let items = plan.selected().filter_map(|a| crate::state::action_path(&a.kind).map(|p| (p, a.estimated_savings)));
+    ui::disk_effects(&crate::state::disk_effects(&data.volumes, items, false), cx)
+}
+
 pub fn footer(view: &View, cx: &App) -> AnyElement {
     let Some(plan) = view.s.plan.as_ref() else { return div().into_any_element() };
     let i18n = i18n(cx);
@@ -227,6 +234,7 @@ pub fn footer(view: &View, cx: &App) -> AnyElement {
         .flex()
         .flex_col()
         .gap(rems(0.8))
+        .children(plan_effects(view, cx))
         .child(acknowledgement(view, cx))
         .child(mode_choice(view, cx))
         .child(
