@@ -22,7 +22,26 @@ struct Palette {
     secondary: &'static str,
 }
 
+/// The card the storage chart is drawn on.
+struct Card {
+    background: &'static str,
+    border: &'static str,
+    /// The empty part of a bar's lane.
+    track: &'static str,
+    /// Text on a filled bar.
+    on_bar: &'static str,
+    /// Savings: the brand green, as text.
+    positive: &'static str,
+}
+
 impl Theme {
+    fn card(self) -> Card {
+        match self {
+            Theme::Light => Card { background: "#ffffff", border: "#d9e4de", track: "#eef3f0", on_bar: "#ffffff", positive: "#0b7a45" },
+            Theme::Dark => Card { background: "#161b19", border: "#2a3530", track: "#202825", on_bar: "#0b130f", positive: "#3ee49b" },
+        }
+    }
+
     pub fn suffix(self) -> &'static str {
         match self {
             Theme::Light => "light",
@@ -33,7 +52,7 @@ impl Theme {
     fn palette(self) -> Palette {
         match self {
             Theme::Light => {
-                Palette { text: "#191919", muted: "#666666", grid: "#d9d9d9", baseline: "#9aa0a6", primary: "#059669", secondary: "#257de0" }
+                Palette { text: "#191919", muted: "#5f6b66", grid: "#d9e4de", baseline: "#64748b", primary: "#047857", secondary: "#257de0" }
             }
             Theme::Dark => {
                 Palette { text: "#efefef", muted: "#9c9c9c", grid: "#3d3d3d", baseline: "#7d848c", primary: "#10b981", secondary: "#338ced" }
@@ -122,15 +141,18 @@ pub struct StorageRow {
     pub slimmy_bytes: u64,
 }
 
-/// Disk space of real directories before and after, largest first.
+/// Disk space of real directories before and after, largest first: a card with the totals,
+/// the overall saving, and for each directory its original size against its store's.
 pub fn storage(rows: &[StorageRow], config: &str, footer: &str, theme: Theme) -> String {
     let palette = theme.palette();
-    let (left, right) = (24.0, 150.0);
-    let plot = WIDTH - left - right;
-    let row_height = 78.0;
-    let top = 104.0;
-    let footer_lines = wrap(footer, 128);
-    let height = top + rows.len() as f64 * row_height + 14.0 + footer_lines.len() as f64 * 16.0 + 14.0;
+    let card = theme.card();
+    let (left, right) = (28.0, WIDTH - 28.0);
+    let plot = right - left;
+    let row_height = 98.0;
+    let top = 196.0;
+    let footer_lines = wrap(footer, 124);
+    let rows_end = top + rows.len() as f64 * row_height;
+    let height = rows_end + 40.0 + footer_lines.len() as f64 * 16.0 + 22.0;
     let max = rows.iter().map(|r| r.original_bytes).max().unwrap_or(1).max(1) as f64;
     let total_before: u64 = rows.iter().map(|r| r.original_bytes).sum();
     let total_after: u64 = rows.iter().map(|r| r.slimmy_bytes).sum();
@@ -142,45 +164,51 @@ pub fn storage(rows: &[StorageRow], config: &str, footer: &str, theme: Theme) ->
         rows.iter().map(|r| format!("{}: {} before, {} after.", r.label, mib(r.original_bytes), mib(r.slimmy_bytes))).collect::<Vec<_>>().join(" ")
     );
     let mut out = open(height, "Disk space used by real development directories, before and after Slimmy", &description);
-    text(&mut out, left, 32.0, (18, 600), palette.text, "start", "Disk space of real development directories");
-    text(
-        &mut out,
-        left,
-        54.0,
-        (13, 400),
-        palette.muted,
-        "start",
-        &format!("Allocated bytes on disk, all store overhead included. Shorter is better. {config}"),
-    );
-    legend(&mut out, 82.0, &[(palette.baseline, "Original directory"), (palette.primary, "Slimmy store")], &palette);
-    for (index, row) in rows.iter().enumerate() {
-        let y = top + index as f64 * row_height;
-        text(&mut out, left, y + 14.0, (14, 600), palette.text, "start", &row.label);
-        text(&mut out, left + row.label.chars().count() as f64 * 7.9 + 12.0, y + 14.0, (12, 400), palette.muted, "start", &row.detail);
-        let before = row.original_bytes as f64 / max * plot;
-        let after = row.slimmy_bytes as f64 / max * plot;
-        bar(&mut out, left, y + 24.0, before, 18.0, palette.baseline);
-        text(&mut out, left + before.max(1.0) + 8.0, y + 37.5, (13, 400), palette.text, "start", &mib(row.original_bytes));
-        bar(&mut out, left, y + 44.0, after, 18.0, palette.primary);
-        let saved = if row.original_bytes == 0 { 0.0 } else { (1.0 - row.slimmy_bytes as f64 / row.original_bytes as f64) * 100.0 };
-        let change = if saved >= 0.0 { format!("−{saved:.1} %") } else { format!("+{:.1} %", -saved) };
-        text(&mut out, left + after.max(1.0) + 8.0, y + 57.5, (13, 600), palette.text, "start", &format!("{}  ({change})", mib(row.slimmy_bytes)));
-    }
-    let mut y = top + rows.len() as f64 * row_height + 14.0;
     let _ = writeln!(
         out,
-        r#"<line x1="{left}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="{}" stroke-width="1"/>"#,
-        y - 12.0,
-        WIDTH - 24.0,
-        y - 12.0,
-        palette.grid
+        r#"<rect x="0.5" y="0.5" width="{:.1}" height="{:.1}" rx="16" fill="{}" stroke="{}"/>"#,
+        WIDTH - 1.0,
+        height - 1.0,
+        card.background,
+        card.border
     );
+    text(&mut out, left, 36.0, (13, 400), palette.muted, "start", &format!("Real development directories in Slimmy stores · {config}"));
+    text(&mut out, left, 70.0, (13, 400), palette.muted, "start", "Original size");
+    text(&mut out, left, 100.0, (26, 600), palette.text, "start", &mib(total_before));
+    text(&mut out, WIDTH / 2.0, 70.0, (13, 400), palette.muted, "start", "In Slimmy stores");
+    text(&mut out, WIDTH / 2.0, 100.0, (26, 600), card.positive, "start", &mib(total_after));
+    text(&mut out, left, 150.0, (30, 700), card.positive, "start", &format!("{} disk space", change(total_before, total_after)));
+    legend(&mut out, 178.0, &[(palette.baseline, "Original directory"), (palette.primary, "Slimmy store")], &palette);
+    for (index, row) in rows.iter().enumerate() {
+        let y = top + 14.0 + index as f64 * row_height;
+        text(&mut out, left, y + 14.0, (15, 600), palette.text, "start", &row.label);
+        text(&mut out, left + row.label.chars().count() as f64 * 8.6 + 12.0, y + 14.0, (12, 400), palette.muted, "start", &row.detail);
+        text(&mut out, right, y + 14.0, (15, 600), card.positive, "end", &change(row.original_bytes, row.slimmy_bytes));
+        for (offset, bytes, colour) in [(26.0, row.original_bytes, palette.baseline), (56.0, row.slimmy_bytes, palette.primary)] {
+            let _ = writeln!(out, r#"<rect x="{left}" y="{:.1}" width="{plot:.1}" height="24" rx="6" fill="{}"/>"#, y + offset, card.track);
+            let width = (bytes as f64 / max * plot).max(6.0);
+            let _ = writeln!(out, r#"<rect x="{left}" y="{:.1}" width="{width:.1}" height="24" rx="6" fill="{colour}"/>"#, y + offset);
+            // The value sits inside its bar when there is room, after it otherwise.
+            let label = mib(bytes);
+            let inside = width > label.chars().count() as f64 * 7.4 + 20.0;
+            let (x, ink) = if inside { (left + 10.0, card.on_bar) } else { (left + width + 8.0, palette.text) };
+            text(&mut out, x, y + offset + 16.5, (13, 500), ink, "start", &label);
+        }
+    }
+    let mut y = rows_end + 26.0;
+    let _ = writeln!(out, r#"<line x1="{left}" y1="{:.1}" x2="{right:.1}" y2="{:.1}" stroke="{}" stroke-width="1"/>"#, y - 12.0, y - 12.0, palette.grid);
     for line in footer_lines {
-        text(&mut out, left, y + 4.0, (11, 400), palette.muted, "start", &line);
+        text(&mut out, left, y + 6.0, (11, 400), palette.muted, "start", &line);
         y += 16.0;
     }
     out.push_str("</svg>\n");
     out
+}
+
+/// `−67.7 %`, or `+3.0 %` when the store is larger.
+fn change(before: u64, after: u64) -> String {
+    let saved = if before == 0 { 0.0 } else { (1.0 - after as f64 / before as f64) * 100.0 };
+    if saved >= 0.0 { format!("−{saved:.1} %") } else { format!("+{:.1} %", -saved) }
 }
 
 pub struct BuildRow {
