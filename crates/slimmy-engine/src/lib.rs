@@ -12,6 +12,7 @@ pub mod managed;
 mod migrate;
 pub mod plan;
 mod state;
+mod tune;
 
 pub use apply::External;
 pub use fingerprint::{Fingerprint, fingerprint};
@@ -23,6 +24,7 @@ pub use migrate::{
 };
 pub use plan::PlanOptions;
 pub use state::{HistoryEntry, State, Totals};
+pub use tune::Tuning;
 
 use migrate::Context;
 use serde::{Deserialize, Serialize};

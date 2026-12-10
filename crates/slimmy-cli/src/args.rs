@@ -87,6 +87,9 @@ pub enum Command {
     Compact(CompactArgs),
     /// Finish or undo interrupted operations and bring managed directories back
     Repair,
+    /// Tool settings that keep space from being used in the first place
+    #[command(subcommand)]
+    Tune(TuneCommand),
     /// Run the reproducible benchmarks (needs the slimmy-bench tool)
     Benchmark(BenchmarkArgs),
     /// Look for a new version of Slimmy and install it
@@ -144,6 +147,16 @@ pub struct ApplyArgs {
     /// Leave these actions out
     #[arg(long, value_delimiter = ',', value_name = "N")]
     pub except: Vec<u32>,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum TuneCommand {
+    /// The settings offered for the tools on this machine, and their state
+    List,
+    /// Set one in the tool's configuration file, remembering what was there
+    Apply { id: String },
+    /// Put back what was there before Slimmy set it
+    Undo { id: String },
 }
 
 #[derive(Debug, Subcommand)]

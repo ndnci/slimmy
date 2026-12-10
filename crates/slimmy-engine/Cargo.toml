@@ -21,6 +21,7 @@ slimmy-fuse = { version = "0.3.0", path = "../slimmy-fuse" }
 slimmy-platform = { version = "0.3.0", path = "../slimmy-platform" }
 slimmy-scanner = { version = "0.3.0", path = "../slimmy-scanner" }
 slimmy-storage = { version = "0.3.0", path = "../slimmy-storage" }
+toml_edit = "0.25"
 tracing = "0.1.44"
 
 [lints]

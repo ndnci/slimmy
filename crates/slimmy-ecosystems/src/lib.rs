@@ -14,6 +14,7 @@ pub use matcher::{EntryKind, Listing};
 
 use matcher::Condition;
 use rules::{AdapterDef, GlobalDef, RuleFile, TargetDef};
+pub use rules::{TuningDef, TuningFormat, TuningValue};
 use slimmy_core::model::{Ecosystem, TargetKind};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -77,6 +78,7 @@ struct Adapter {
     workspace: Vec<Condition>,
     targets: Vec<TargetRule>,
     globals: Vec<GlobalDef>,
+    tunings: Vec<TuningDef>,
     builtin: bool,
 }
 
@@ -103,6 +105,7 @@ impl Adapter {
             workspace: conditions(&def.workspace),
             targets: def.target.into_iter().map(|def| TargetRule { when: conditions(&def.when), def }).collect(),
             globals: def.global,
+            tunings: def.tuning,
             builtin,
         }
     }
@@ -167,6 +170,20 @@ impl Registry {
 
     fn enabled(&self, rule: &str) -> bool {
         !self.disabled.contains(rule)
+    }
+
+    /// Every tool setting the adapters offer, as `(<adapter>.<id>, ecosystem, definition)`.
+    pub fn tunings(&self) -> Vec<(String, Ecosystem, &TuningDef)> {
+        let mut out: Vec<(String, Ecosystem, &TuningDef)> = Vec::new();
+        for adapter in &self.adapters {
+            for tuning in &adapter.tunings {
+                let id = adapter.rule_id(&tuning.id);
+                if self.enabled(&id) && !out.iter().any(|(known, _, _)| known == &id) {
+                    out.push((id, adapter.ecosystem.clone(), tuning));
+                }
+            }
+        }
+        out
     }
 
     /// The command a global rule (`javascript.pnpm-store`) declares to prune its location with

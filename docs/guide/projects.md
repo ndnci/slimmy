@@ -113,8 +113,8 @@ recognized by its adapter, still idle, still yours and still unprotected. Depend
 marked medium risk: getting them back needs the network and a lock file.
 
 A folder still in use is not offered whole, but the tool caches inside it are, each on its own
-line, from 16 MiB: Cargo's incremental state (`target/debug/incremental`, often the largest
-part of `target/`), `.next/cache`, and `node_modules/.cache`. The tool starts them again by
+line, from 16 MiB: Cargo's incremental state (`target/debug/incremental`),
+`.next/cache` and `node_modules/.cache`. The tool starts them again by
 itself; the next build is a little slower, nothing else changes. A cache inside a folder
 Slimmy serves from a store is not deleted on its own.
 
@@ -123,3 +123,19 @@ the rest: `npm cache verify`, `pnpm store prune`, `uv cache prune` and
 `composer clear-cache --gc`. Each is offered on its own line when the tool is installed and
 the cache holds at least 16 MiB. How much it frees is not estimated in advance; it is measured
 afterwards.
+
+## Settings at the source
+
+Some tools can be told not to use the space at all. Where the last scan found their projects,
+the dashboard offers these settings, each with **Apply** and, once applied, **Undo**
+(`slimmy tune list`, `slimmy tune apply <ID>`, `slimmy tune undo <ID>` in a terminal):
+
+* **Smaller Rust debug builds** (`rust.dev-line-tables-only`): `profile.dev.debug =
+  "line-tables-only"` in Cargo's `config.toml`. Backtraces keep their line numbers; debuggers
+  see fewer variables. It applies to every project, ahead of its own `Cargo.toml`.
+* **One Yarn cache for every project** (`javascript.yarn-global-cache`):
+  `enableGlobalCache: true` in `~/.yarnrc.yml`, so that Yarn 2 and 3 stop copying every
+  package into each project's `.yarn/cache`. Yarn 4 already does this.
+
+npm, pnpm, Bun, uv, pip, Composer, Go and Gradle already share or bound their caches by
+default; what they still duplicate between projects is what deduplication and stores are for.

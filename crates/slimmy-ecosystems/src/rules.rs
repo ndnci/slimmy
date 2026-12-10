@@ -32,6 +32,37 @@ pub struct AdapterDef {
     pub target: Vec<TargetDef>,
     #[serde(default)]
     pub global: Vec<GlobalDef>,
+    #[serde(default)]
+    pub tuning: Vec<TuningDef>,
+}
+
+/// A setting of the ecosystem's tool, in the user's own configuration file, that keeps space
+/// from being used in the first place. Applied only when the user asks, and undone exactly.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TuningDef {
+    pub id: String,
+    /// [Location template](../../docs/reference/rules.md) of the configuration file.
+    pub file: String,
+    /// `toml` (a dotted key, tables created as needed) or `yaml` (a top-level key).
+    pub format: TuningFormat,
+    pub key: String,
+    pub value: TuningValue,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TuningFormat {
+    Toml,
+    Yaml,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(untagged)]
+pub enum TuningValue {
+    Bool(bool),
+    Integer(i64),
+    Text(String),
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -181,6 +212,23 @@ impl AdapterDef {
                 Condition::parse(spec).map_err(|e| format!("{owner}: {e}"))?;
             }
             check_caches(&owner, &target.caches, target.regenerable)?;
+        }
+        for tuning in &self.tuning {
+            let owner = format!("tuning `{}.{}`", self.id, tuning.id);
+            check_id("tuning", &tuning.id)?;
+            if !tuning.file.starts_with(['~', '/', '{', '$']) {
+                return Err(format!("{owner}: `{}` must be absolute, or start with `~`, a `{{directory}}` or a `${{VARIABLE}}`", tuning.file));
+            }
+            let word = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'));
+            let parts: Vec<&str> = tuning.key.split('.').collect();
+            if !parts.iter().all(|p| word(p)) || (tuning.format == TuningFormat::Yaml && parts.len() != 1) {
+                return Err(format!("{owner}: key `{}` must be plain words joined by dots (one word in YAML)", tuning.key));
+            }
+            if let TuningValue::Text(text) = &tuning.value
+                && !text.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+            {
+                return Err(format!("{owner}: value `{text}` must be a plain word"));
+            }
         }
         for global in &self.global {
             let owner = format!("rule `{}.{}`", self.id, global.id);

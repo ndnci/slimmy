@@ -12,7 +12,7 @@ use slimmy_core::model::{ScanMode, ScanReport, Volume};
 use slimmy_core::plan::{ActionKind, ApplyReport, Plan};
 use slimmy_core::{CancelToken, Config, Error, Progress, ProgressSink, Result};
 use slimmy_docker::{CleanupOptions, CleanupPlan, DockerReport};
-use slimmy_engine::{Engine, HistoryEntry, Layout, ManagedStatus, Migration, PlanOptions, Totals};
+use slimmy_engine::{Engine, HistoryEntry, Layout, ManagedStatus, Migration, PlanOptions, Totals, Tuning};
 use slimmy_i18n::{Arg, I18n};
 use slimmy_ipc::{Client, DaemonStatus, Request, Response};
 use std::collections::HashMap;
@@ -99,6 +99,8 @@ pub struct Data {
     /// The end of the daemon's log file, when it writes one (started without a service
     /// manager). Under systemd or launchd, logs go to the system journal instead.
     pub log_tail: Vec<String>,
+    /// Tool settings the rules offer, with their state.
+    pub tunings: Vec<Tuning>,
 }
 
 impl Data {
@@ -182,6 +184,7 @@ pub fn load() -> Result<Data> {
         service: service_state(),
         rule_warnings: engine.rule_warnings.len(),
         log_tail: log_tail(&engine.layout.log_dir().join("daemon.log"), 60),
+        tunings: engine.tunings(),
         layout: engine.layout.clone(),
     })
 }
@@ -933,6 +936,18 @@ impl AppState {
             });
         })
         .detach();
+    }
+
+    /// Set a tool setting (`rust.dev-line-tables-only`) in its configuration file.
+    pub fn apply_tuning(&mut self, id: String, cx: &mut Context<Self>) {
+        let message = crate::state::t(cx, "desk-tune-applied");
+        self.quick(cx, move |engine| engine.apply_tuning(&id).map(|_| message));
+    }
+
+    /// Put back what the setting held before Slimmy set it.
+    pub fn undo_tuning(&mut self, id: String, cx: &mut Context<Self>) {
+        let message = crate::state::t(cx, "desk-tune-undone");
+        self.quick(cx, move |engine| engine.undo_tuning(&id).map(|_| message));
     }
 
     pub fn pause_automation(&mut self, minutes: Option<u64>, cx: &mut Context<Self>) {

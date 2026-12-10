@@ -33,6 +33,11 @@ contain breaking changes; they are always called out.
 
 ### Added
 
+- **Settings at the source**: tool settings that keep space from being used are offered on
+  the dashboard, with **Apply** and **Undo**, and by `slimmy tune list|apply|undo`: smaller
+  Rust debug builds (`profile.dev.debug = "line-tables-only"`) and one Yarn cache for every
+  project (`enableGlobalCache: true`). Each changes one key of the tool's own file and records
+  what was there; rules declare them with `[[adapter.tuning]]`.
 - **Cleanup**: shared caches are offered for pruning by their own tool, which drops only what
   nothing uses any more: `npm cache verify`, `pnpm store prune`, `uv cache prune`,
   `composer clear-cache --gc`. Rules declare the command with the new `prune` key; it is read

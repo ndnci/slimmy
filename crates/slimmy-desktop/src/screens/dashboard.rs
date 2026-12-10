@@ -5,7 +5,7 @@ use super::{cell, grid, header, review};
 use crate::app::View;
 use crate::state::{JobKind, Screen, f, i18n, t};
 use crate::ui::{self, button, size, theme};
-use gpui::{AnyElement, App, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, rems};
+use gpui::{AnyElement, App, Div, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, rems};
 use slimmy_core::model::ScanMode;
 use std::collections::BTreeMap;
 
@@ -154,6 +154,7 @@ pub fn render(view: &View, cx: &App) -> AnyElement {
         })
         .child(stats)
         .when_some(review_card, |el, c| el.child(c))
+        .when_some(tunings(view, cx), |el, c| el.child(c))
         .child(grid().child(cell(24., cx).child(chart(view, cx))).child(cell(18., cx).child(ecosystems(view, cx))))
         .child(grid().child(cell(18., cx).child(health(view, cx))).child(cell(24., cx).child(recent(view, cx))))
         .into_any_element()
@@ -288,4 +289,58 @@ fn recent(view: &View, cx: &App) -> impl IntoElement {
         );
     }
     list
+}
+
+/// Tool settings that keep space from being used, for the ecosystems the last scan found:
+/// each with the button that sets it, and once set, the one that puts things back.
+fn tunings(view: &View, cx: &App) -> Option<Div> {
+    let data = view.data()?;
+    let scan = data.last_scan.as_deref()?;
+    let found: std::collections::HashSet<&str> =
+        scan.projects.iter().flat_map(|p| p.ecosystems.iter().map(|e| e.id())).chain(scan.global_caches.iter().map(|c| c.ecosystem.id())).collect();
+    let shown: Vec<&slimmy_engine::Tuning> = data.tunings.iter().filter(|t| t.state != "already" && found.contains(t.ecosystem.as_str())).collect();
+    if shown.is_empty() {
+        return None;
+    }
+    let t_ = theme(cx).clone();
+    let mut card = ui::card(cx).child(ui::heading(t(cx, "desk-tune-title"), 2, cx)).child(ui::muted(t(cx, "desk-tune-detail"), cx));
+    for tuning in shown {
+        let key = format!("tuning-{}", tuning.id.replace('.', "-"));
+        let id = tuning.id.clone();
+        let applied = tuning.state == "applied";
+        let action: AnyElement = if applied {
+            button(SharedString::from(format!("untune-{id}")), t(cx, "desk-tune-undo"))
+                .icon("undo")
+                .on_click(view.act(move |s, cx| s.undo_tuning(id.clone(), cx)))
+                .into_any_element()
+        } else {
+            button(SharedString::from(format!("tune-{id}")), t(cx, "desk-tune-apply"))
+                .primary()
+                .icon("check")
+                .on_click(view.act(move |s, cx| s.apply_tuning(id.clone(), cx)))
+                .into_any_element()
+        };
+        let place = format!("{}: {} = {}", view.show_path(&tuning.file), tuning.key, tuning.value);
+        card = card.child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(rems(1.))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .gap(rems(0.2))
+                        .child(div().text_color(t_.text).child(t(cx, &key)))
+                        .child(ui::small(t(cx, &format!("{key}-detail")), cx))
+                        .child(ui::small(place, cx))
+                        .when(applied, |el| el.child(ui::small(t(cx, "desk-tune-is-applied"), cx))),
+                )
+                .child(div().flex_none().child(action)),
+        );
+    }
+    Some(card)
 }

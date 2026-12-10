@@ -78,6 +78,25 @@ stable.
 | `caches` | `[]` | As for targets. |
 | `prune` | `[]` | The tool's own command that removes from this location only what nothing uses any more, as a program name and its arguments, run without a shell in the home folder (`["pnpm", "store", "prune"]`). Offered on request when the program is on `PATH`, never automatically; what it frees is measured. |
 
+## `[[adapter.tuning]]`
+
+A setting of the ecosystem's tool that keeps space from being used in the first place. It is
+offered (desktop dashboard, `slimmy tune`), never applied on its own. Applying it records what
+the key held and changes that key only; undoing puts the record back, unless the key was
+changed since, in which case it is the user's and is left alone.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `id` | required | Identifier within the adapter. |
+| `file` | required | [Location template](#location-templates) of the tool's configuration file. |
+| `format` | required | `toml` (a dotted key, tables created as needed and removed again if left empty) or `yaml` (a top-level key). |
+| `key` | required | Plain words joined by dots (`profile.dev.debug`); one word in YAML. |
+| `value` | required | A boolean, a whole number or a plain word. |
+
+The built-in settings are `rust.dev-line-tables-only` (`profile.dev.debug = "line-tables-only"`
+in Cargo's `config.toml`) and `javascript.yarn-global-cache` (`enableGlobalCache: true` in
+`~/.yarnrc.yml`).
+
 ## Conditions
 
 A condition is `file` or `file:text`:

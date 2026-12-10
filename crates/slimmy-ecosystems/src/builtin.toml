@@ -25,6 +25,15 @@ requires = ["CACHEDIR.TAG", ".rustc_info.json"]
 # Incremental compilation state: often the largest part, and Cargo starts it again on its own.
 caches = ["*/incremental", "*/*/incremental"]
 
+# Debug builds keep line numbers for backtraces and drop the rest of the debug information,
+# often most of `target/debug`. Debuggers still step through lines but see fewer variables.
+[[adapter.tuning]]
+id = "dev-line-tables-only"
+file = "${CARGO_HOME:-~/.cargo}/config.toml"
+format = "toml"
+key = "profile.dev.debug"
+value = "line-tables-only"
+
 [[adapter.global]]
 id = "cargo-registry"
 paths = ["${CARGO_HOME:-~/.cargo}/registry"]
@@ -129,6 +138,15 @@ id = "astro"
 path = ".astro"
 kind = "project-cache"
 when = ["astro.config.mjs", "astro.config.ts", "astro.config.js", "astro.config.cjs"]
+
+# Yarn 2 and 3 copy every package archive into each project's `.yarn/cache` unless told to
+# share one cache; Yarn 4 shares it by default. A project's own `.yarnrc.yml` still wins.
+[[adapter.tuning]]
+id = "yarn-global-cache"
+file = "~/.yarnrc.yml"
+format = "yaml"
+key = "enableGlobalCache"
+value = true
 
 [[adapter.global]]
 id = "npm-cache"

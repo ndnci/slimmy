@@ -787,3 +787,36 @@ fn a_cache_is_pruned_by_the_command_its_rule_declares_and_what_it_freed_is_measu
     assert!(applied.freed_cleanup >= 24 << 20, "measured: {}", applied.freed_cleanup);
     assert!(cache.join("used.bin").exists() && !cache.join("unused.bin").exists());
 }
+
+#[test]
+fn a_tool_setting_is_applied_to_one_key_and_undone_exactly() {
+    let root = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let home = root.path().join("home");
+    fs::create_dir_all(&home).unwrap();
+    let engine =
+        Engine::with(Layout::under(&root.path().join("slimmy")), Config::default(), Registry::builtin(), Env::new(&home, Os::Linux)).unwrap();
+    let id = "javascript.yarn-global-cache";
+    let rc = home.join(".yarnrc.yml");
+    // Never anything outside the throwaway home.
+    let offered = engine.tunings().into_iter().find(|t| t.id == id).expect("offered");
+    assert_eq!(offered.file, rc);
+    assert_eq!(offered.state, "available");
+
+    let mine = "# mine\nnodeLinker: node-modules\nenableGlobalCache: false\n";
+    fs::write(&rc, mine).unwrap();
+    assert_eq!(engine.apply_tuning(id).unwrap().state, "applied");
+    assert_eq!(fs::read_to_string(&rc).unwrap(), "# mine\nnodeLinker: node-modules\nenableGlobalCache: true\n");
+    assert_eq!(engine.undo_tuning(id).unwrap().state, "available");
+    assert_eq!(fs::read_to_string(&rc).unwrap(), mine);
+
+    // Changed by the user after Slimmy set it: theirs, left alone by an undo.
+    engine.apply_tuning(id).unwrap();
+    fs::write(&rc, "enableGlobalCache: false # decided otherwise\n").unwrap();
+    engine.undo_tuning(id).unwrap();
+    assert_eq!(fs::read_to_string(&rc).unwrap(), "enableGlobalCache: false # decided otherwise\n");
+    assert!(matches!(engine.undo_tuning(id), Err(Error::Refused(_))), "nothing left to undo");
+
+    // Already the user's own choice: shown as such, nothing recorded.
+    fs::write(&rc, "enableGlobalCache: true\n").unwrap();
+    assert_eq!(engine.tunings().into_iter().find(|t| t.id == id).unwrap().state, "already");
+}

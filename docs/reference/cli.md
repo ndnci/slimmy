@@ -49,6 +49,9 @@ A command asks for confirmation only in a terminal; with `--json`, without a ter
 | `verify [PATH] [--all]` | Read every block of managed folders back and check it. Exit code 7 on damage. |
 | `compact [PATH] [--all]` | Give back the space of blocks no file uses any more. |
 | `repair` | Finish or undo interrupted operations, and serve every managed folder again. |
+| `tune list` | Tool settings that keep space from being used, for the tools on this machine, with their state: `available`, `applied` (by Slimmy) or `already` (yours). |
+| `tune apply <ID>` | Set one key in the tool's own configuration file, after recording what it held. |
+| `tune undo <ID>` | Put back what the key held before, unless it was changed since. |
 
 ### Daemon
 

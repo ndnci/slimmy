@@ -166,7 +166,7 @@ fn checksum(root: &Path) -> (usize, u64) {
 fn every_message_the_code_names_exists_in_the_catalogue() {
     let catalogue = slimmy_i18n::catalogue(slimmy_i18n::source("en").unwrap()).unwrap();
     // Kebab-case literals that are not messages: flags, program names, identifier prefixes.
-    let not_messages = ["plan-only", "slimmy-bench", "docker-kind", "docker-outcome"];
+    let not_messages = ["plan-only", "slimmy-bench", "docker-kind", "docker-outcome", "tune-state"];
     let mut missing = Vec::new();
     let sources = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut stack = vec![sources];
