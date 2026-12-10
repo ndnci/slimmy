@@ -820,3 +820,32 @@ fn a_tool_setting_is_applied_to_one_key_and_undone_exactly() {
     fs::write(&rc, "enableGlobalCache: true\n").unwrap();
     assert_eq!(engine.tunings().into_iter().find(|t| t.id == id).unwrap().state, "already");
 }
+
+#[test]
+fn a_request_waits_for_the_mount_check_but_not_for_another_job() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path().join("home");
+    fs::create_dir_all(&home).unwrap();
+    let engine =
+        Engine::with(Layout::under(&root.path().join("slimmy")), Config::default(), Registry::builtin(), Env::new(&home, Os::Linux)).unwrap();
+
+    // The mount check can outlast the ordinary patience while it starts a helper.
+    let check = engine.try_job_lock(slimmy_engine::MOUNT_CHECK).unwrap();
+    let releaser = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(4));
+        drop(check);
+    });
+    let started = std::time::Instant::now();
+    let lock = engine.job_lock("a request").expect("the request waits for the mount check");
+    assert!(started.elapsed() >= Duration::from_secs(3));
+    releaser.join().unwrap();
+
+    // Another job is reported busy after a short wait.
+    let started = std::time::Instant::now();
+    match engine.job_lock("a second request") {
+        Err(Error::Busy(message)) => assert!(message.contains("a request"), "{message}"),
+        other => panic!("{other:?}"),
+    }
+    assert!(started.elapsed() < Duration::from_secs(10));
+    drop(lock);
+}

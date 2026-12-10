@@ -231,7 +231,7 @@ impl Shared {
         let engine = self.engine();
         // Never while a job runs, here or in another process: a restoration or a repair takes
         // its directory offline on purpose, and must not see it mounted again under its feet.
-        let Some(_lock) = engine.try_job_lock("checking mounts") else { return };
+        let Some(_lock) = engine.try_job_lock(slimmy_engine::MOUNT_CHECK) else { return };
         for (path, result) in engine.mount_all() {
             match result {
                 Ok(MountState::Mounted) => {

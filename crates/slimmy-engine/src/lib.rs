@@ -17,7 +17,7 @@ mod tune;
 pub use apply::External;
 pub use fingerprint::{Fingerprint, fingerprint};
 pub use layout::Layout;
-pub use lock::JobLock;
+pub use lock::{JobLock, MOUNT_CHECK};
 pub use managed::{Managed, Origin};
 pub use migrate::{
     AdoptOptions, Migration, MigrationReport, Recovered, choose as choose_migration, copy_needs, in_place_needs, reserve as migration_reserve,
@@ -100,12 +100,20 @@ impl Engine {
 
     /// Take the machine-wide job lock. Every operation that changes managed data must hold it.
     pub fn job_lock(&self, what: &str) -> Result<JobLock> {
-        // Brief holders exist (the daemon checking its mounts): give them a moment before
-        // reporting that something else is running.
-        let deadline = Instant::now() + std::time::Duration::from_secs(3);
+        // Brief holders exist: give them a moment before reporting that something else is
+        // running. The daemon checking its mounts may be starting a helper, which can take up to
+        // `mount::start`'s 30 seconds for each directory: wait for it to finish rather than refuse
+        // a person's request because of background upkeep.
+        let start = Instant::now();
         loop {
             match JobLock::acquire(&self.layout.data_dir.join("jobs.lock"), what) {
-                Err(Error::Busy(_)) if Instant::now() < deadline => std::thread::sleep(std::time::Duration::from_millis(50)),
+                Err(Error::Busy(holder)) => {
+                    let patience = if holder.contains(MOUNT_CHECK) { 120 } else { 3 };
+                    if start.elapsed() >= std::time::Duration::from_secs(patience) {
+                        return Err(Error::Busy(holder));
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
                 other => return other,
             }
         }

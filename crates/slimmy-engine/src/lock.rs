@@ -7,6 +7,10 @@ use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
+/// What the daemon's mount supervision writes in the lock. It is short work, bounded by the time
+/// a mount helper takes to start, so others wait for it instead of reporting a busy machine.
+pub const MOUNT_CHECK: &str = "checking mounts";
+
 /// Held for the duration of a job; released when dropped, or by the kernel if the process dies.
 #[derive(Debug)]
 pub struct JobLock {

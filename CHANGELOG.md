@@ -26,6 +26,8 @@ contain breaking changes; they are always called out.
   dropped, store and sealed placeholder, for a folder its tools rebuild; it used to be served
   half complete.
 - Store sizes reported for managed folders count the store only.
+- A request made while the daemon was restarting a mount helper was refused as "another
+  operation is running"; it now waits for that check to end.
 - **Desktop**: without a tray icon, the application quit when the first-run guide ended: its
   window was closed before the application's had opened. The result of a run that deleted
   nothing no longer reads "freed 0 B", and a switch with a long description stays inside
