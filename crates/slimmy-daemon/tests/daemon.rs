@@ -93,6 +93,8 @@ impl World {
         config.performance.pause_above_load_percent = 1_000_000;
         config.performance.pause_on_battery = false;
         config.performance.min_available_memory_mib = 0;
+        // Nor may its free space: a nearly full disk would add a pressure notice to the ones counted.
+        config.automation.disk_pressure_percent = 0;
         config.notifications.enabled = true;
         config
     }
