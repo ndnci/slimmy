@@ -284,7 +284,15 @@ fn a_scan_changes_nothing_and_reports_what_could_be_saved() {
     let before = checksum(&project);
     let report = world.json(&["scan"]);
     assert_eq!(report["projects"].as_array().unwrap().len(), 1);
-    assert!(report["estimate"]["compression"].as_u64().unwrap() > 8 << 20, "{}", report["estimate"]);
+    // Transparent compression needs the FUSE backend; elsewhere the estimate says there is
+    // nothing to compress, and the rebuildable folders are still reported.
+    let compressible = fuse_available();
+    if compressible {
+        assert!(report["estimate"]["compression"].as_u64().unwrap() > 8 << 20, "{}", report["estimate"]);
+    } else {
+        assert_eq!(report["estimate"]["compression"], 0, "{}", report["estimate"]);
+        assert!(report["estimate"]["cleanup"].as_u64().unwrap() > 8 << 20, "{}", report["estimate"]);
+    }
     assert_eq!(checksum(&project), before);
 
     let human = world.ok(&["scan"]);
@@ -295,7 +303,9 @@ fn a_scan_changes_nothing_and_reports_what_could_be_saved() {
     assert!(status.contains("Last scan"), "{status}");
 
     let plan = world.json(&["optimize", "--dry-run"]);
-    assert_eq!(plan["actions"][0]["kind"]["type"], "adopt-into-store");
+    if compressible {
+        assert_eq!(plan["actions"][0]["kind"]["type"], "adopt-into-store");
+    }
     assert_eq!(checksum(&project), before);
     assert!(world.json(&["status"])["managed"].as_array().unwrap().is_empty());
 }
