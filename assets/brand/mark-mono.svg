@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>Slimmy</title>
+  <!-- One colour with transparency: menu bars and system trays recolour it. -->
+  <g fill="#000000" stroke="#000000" stroke-linejoin="round" stroke-width="2.5">
+    <path d="M6 16 L32 6 L58 16 L58 21 L32 31 L6 21 Z"/>
+    <path d="M6 28 L32 18 L58 28 L32 38 Z" fill-opacity="0.4" stroke-opacity="0.4"/>
+    <path d="M6 40 L32 30 L58 40 L58 48 L32 58 L6 48 Z"/>
+  </g>
+  <path d="M32 31 V45 M25.5 38.5 L32 45 L38.5 38.5" fill="none" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
