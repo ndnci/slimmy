@@ -8,13 +8,13 @@ Real directories imported into a Slimmy store under each configuration, each in 
 
 | | |
 |---|---|
-| Slimmy | 0.2.0 (commit `d719cb377522`) |
+| Slimmy | 0.3.0 (commit `8f9be467577b`) |
 | Date | 2026-12-10 |
 | OS | Ubuntu 24.04.5 LTS |
-| Kernel | 7.0.0-1020-azure |
-| CPU | INTEL(R) XEON(R) PLATINUM 8573C (4 threads, x86_64) |
-| RAM | 15.6 GiB |
-| Disk | Virtual Disk (rotational) |
+| Kernel | 7.0.0-1018-aws |
+| CPU | Intel(R) Xeon(R) 6975P-C (4 threads, x86_64) |
+| RAM | 15.3 GiB |
+| Disk | ssd |
 | Filesystem | ext4 (`rw,relatime`) |
 | FUSE | fusermount3 version: 3.14.0 |
 | Repetitions | 3 |
@@ -33,7 +33,7 @@ Real directories imported into a Slimmy store under each configuration, each in 
 | python3 | Python 3.12.3 |
 | rustc | rustc 1.100.1 (20ddd0171 2026-11-25) |
 | zstd (library) | 1.6.0 |
-| Load average at the end (1, 5, 15 min) | 1.06, 2.73, 3.81 on 4 threads |
+| Load average at the end (1, 5, 15 min) | 1.06, 3.43, 3.63 on 4 threads |
 | Cache conditions | Page cache warm: the sources and package caches were read before the first measurement, and caches cannot be dropped without privileges. Where a step says "cold cache", the pages of the files under test were evicted with posix_fadvise(DONTNEED) and a new FUSE helper (empty block cache) served them. |
 
 ### Summary (Slimmy defaults: zstd 3, 128 KiB blocks)
@@ -59,7 +59,7 @@ Block data only (no index or log), for zstd 3 with 128 KiB blocks. Deduplication
 | Rust (two worktrees' target/) | 406 MiB | 106 MiB | 251 MiB | 65.3 MiB |
 | JavaScript (node_modules) | 500 MiB | 158 MiB | 497 MiB | 157 MiB |
 | Python (.venv with NumPy and pandas) | 149 MiB | 48.5 MiB | 148 MiB | 48.2 MiB |
-| C/C++ (zstd sources and objects) | 14.1 MiB | 6.6 MiB | 13.0 MiB | 6.1 MiB |
+| C/C++ (zstd sources and objects) | 14.1 MiB | 6.6 MiB | 12.9 MiB | 6.1 MiB |
 
 ### Rust (target/ of ripgrep)
 
@@ -69,14 +69,14 @@ Rust CLI — ripgrep 14.1.1 — `target` after the build benchmark
 
 | Codec | Block | On disk | Metadata | Ratio | Saved | Write MiB/s | Read MiB/s | Random read µs p50 / p95 / p99 | CPU write / read | Peak RSS | Write amp. |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| none (dedup only) | 128 KiB | 417 MiB | 1.5 MiB | 1.00 | 0.2 % | 177 (166–180) | 1937 (1619–1974) | 3 / 54 / 62 | 440 ms / 215 ms | 109 MiB | 1.00× |
-| lz4 | 128 KiB | 167 MiB | 1.3 MiB | 2.49 | 60.1 % | 201 (199–203) | 1108 (1106–1110) | 3 / 108 / 122 | 1.27 s / 376 ms | 109 MiB | 1.00× |
-| zstd 1 | 128 KiB | 117 MiB | 1.3 MiB | 3.56 | 72.1 % | 224 (222–232) | 772 (770–773) | 3 / 159 / 203 | 1.33 s / 539 ms | 110 MiB | 1.01× |
-| zstd 3 | 128 KiB | 111 MiB | 1.3 MiB | 3.73 | 73.3 % | 198 (197–200) | 753 (748–763) | 3 / 157 / 210 | 1.58 s / 553 ms | 111 MiB | 1.01× |
-| zstd 6 | 128 KiB | 104 MiB | 1.8 MiB | 3.99 | 75.1 % | 84 (83–84) | 746 (744–746) | 3 / 160 / 223 | 4.53 s / 558 ms | 111 MiB | 1.01× |
-| zstd 9 | 128 KiB | 103 MiB | 2.0 MiB | 4.06 | 75.5 % | 55 (55–55) | 782 (781–783) | 3 / 153 / 212 | 7.21 s / 532 ms | 111 MiB | 1.01× |
-| zstd 3 | 64 KiB | 115 MiB | 2.0 MiB | 3.62 | 72.5 % | 199 (198–199) | 715 (694–717) | 3 / 96 / 120 | 1.63 s / 582 ms | 111 MiB | 1.01× |
-| zstd 3 | 256 KiB | 108 MiB | 0.9 MiB | 3.86 | 74.3 % | 194 (193–194) | 726 (716–729) | 3 / 293 / 416 | 1.71 s / 573 ms | 112 MiB | 1.00× |
+| none (dedup only) | 128 KiB | 417 MiB | 1.1 MiB | 1.00 | 0.2 % | 245 (244–607) | 2228 (2203–2237) | 2 / 48 / 52 | 465 ms / 187 ms | 109 MiB | 1.00× |
+| lz4 | 128 KiB | 167 MiB | 1.4 MiB | 2.49 | 60.1 % | 399 (389–401) | 1331 (1327–1341) | 2 / 89 / 103 | 1.04 s / 313 ms | 110 MiB | 1.00× |
+| zstd 1 | 128 KiB | 117 MiB | 1.3 MiB | 3.56 | 72.1 % | 381 (381–382) | 969 (969–970) | 2 / 126 / 159 | 1.09 s / 430 ms | 110 MiB | 1.01× |
+| zstd 3 | 128 KiB | 111 MiB | 1.3 MiB | 3.73 | 73.3 % | 322 (320–323) | 954 (953–955) | 2 / 125 / 167 | 1.29 s / 436 ms | 111 MiB | 1.01× |
+| zstd 6 | 128 KiB | 104 MiB | 1.6 MiB | 3.99 | 75.1 % | 115 (115–115) | 942 (932–942) | 2 / 128 / 176 | 3.61 s / 442 ms | 111 MiB | 1.01× |
+| zstd 9 | 128 KiB | 103 MiB | 1.9 MiB | 4.06 | 75.5 % | 70 (70–71) | 969 (967–970) | 2 / 121 / 169 | 5.90 s / 429 ms | 111 MiB | 1.01× |
+| zstd 3 | 64 KiB | 115 MiB | 2.0 MiB | 3.62 | 72.5 % | 310 (310–310) | 895 (893–897) | 2 / 75 / 99 | 1.34 s / 465 ms | 111 MiB | 1.01× |
+| zstd 3 | 256 KiB | 108 MiB | 0.9 MiB | 3.86 | 74.3 % | 295 (293–295) | 918 (916–921) | 2 / 230 / 333 | 1.41 s / 453 ms | 111 MiB | 1.00× |
 
 ### Rust (two worktrees' target/)
 
@@ -86,14 +86,14 @@ Rust — two Git worktrees of ripgrep built at the same time — `targets` after
 
 | Codec | Block | On disk | Metadata | Ratio | Saved | Write MiB/s | Read MiB/s | Random read µs p50 / p95 / p99 | CPU write / read | Peak RSS | Write amp. |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| none (dedup only) | 128 KiB | 252 MiB | 1.3 MiB | 1.61 | 38.4 % | 287 (264–288) | 1921 (1686–1973) | 3 / 54 / 57 | 388 ms / 211 ms | 109 MiB | 1.00× |
-| lz4 | 128 KiB | 99.2 MiB | 1.4 MiB | 4.09 | 75.8 % | 320 (318–323) | 1104 (1097–1107) | 3 / 107 / 121 | 862 ms / 368 ms | 110 MiB | 1.01× |
-| zstd 1 | 128 KiB | 69.2 MiB | 1.4 MiB | 5.87 | 83.1 % | 339 (329–343) | 770 (741–771) | 3 / 160 / 205 | 899 ms / 527 ms | 110 MiB | 1.01× |
-| zstd 3 | 128 KiB | 66.4 MiB | 1.4 MiB | 6.11 | 83.8 % | 310 (309–311) | 762 (759–763) | 3 / 164 / 210 | 1.04 s / 533 ms | 111 MiB | 1.01× |
-| zstd 6 | 128 KiB | 62.2 MiB | 1.4 MiB | 6.53 | 84.8 % | 135 (135–135) | 762 (759–763) | 3 / 165 / 220 | 2.76 s / 532 ms | 111 MiB | 1.01× |
-| zstd 9 | 128 KiB | 61.2 MiB | 1.7 MiB | 6.63 | 85.0 % | 88 (87–88) | 787 (783–790) | 3 / 160 / 214 | 4.38 s / 516 ms | 111 MiB | 1.02× |
-| zstd 3 | 64 KiB | 67.7 MiB | 2.0 MiB | 6.00 | 83.5 % | 302 (302–303) | 725 (706–726) | 3 / 97 / 122 | 1.07 s / 560 ms | 111 MiB | 1.02× |
-| zstd 3 | 256 KiB | 64.7 MiB | 1.1 MiB | 6.27 | 84.2 % | 294 (293–295) | 741 (740–746) | 3 / 294 / 417 | 1.11 s / 548 ms | 112 MiB | 1.01× |
+| none (dedup only) | 128 KiB | 252 MiB | 1.4 MiB | 1.61 | 38.4 % | 1095 (462–1096) | 2229 (2211–2278) | 2 / 48 / 55 | 359 ms / 182 ms | 109 MiB | 1.00× |
+| lz4 | 128 KiB | 99.2 MiB | 1.4 MiB | 4.09 | 75.8 % | 572 (570–574) | 1315 (1307–1316) | 2 / 89 / 105 | 703 ms / 309 ms | 109 MiB | 1.01× |
+| zstd 1 | 128 KiB | 69.2 MiB | 1.4 MiB | 5.87 | 83.1 % | 542 (541–544) | 969 (966–970) | 2 / 128 / 161 | 743 ms / 419 ms | 110 MiB | 1.01× |
+| zstd 3 | 128 KiB | 66.4 MiB | 1.4 MiB | 6.11 | 83.8 % | 475 (473–476) | 957 (937–968) | 2 / 130 / 167 | 850 ms / 424 ms | 111 MiB | 1.01× |
+| zstd 6 | 128 KiB | 62.2 MiB | 1.5 MiB | 6.53 | 84.8 % | 183 (182–183) | 958 (952–964) | 2 / 131 / 174 | 2.22 s / 424 ms | 111 MiB | 1.01× |
+| zstd 9 | 128 KiB | 61.2 MiB | 1.6 MiB | 6.63 | 85.0 % | 113 (113–113) | 987 (986–990) | 2 / 127 / 171 | 3.59 s / 411 ms | 111 MiB | 1.01× |
+| zstd 3 | 64 KiB | 67.7 MiB | 2.0 MiB | 6.00 | 83.5 % | 458 (456–463) | 908 (907–908) | 2 / 78 / 98 | 881 ms / 447 ms | 111 MiB | 1.02× |
+| zstd 3 | 256 KiB | 64.7 MiB | 1.1 MiB | 6.27 | 84.2 % | 433 (433–438) | 926 (926–927) | 2 / 231 / 333 | 930 ms / 438 ms | 111 MiB | 1.01× |
 
 ### JavaScript (node_modules)
 
@@ -103,14 +103,14 @@ JavaScript — React 19, Next.js, Vite, TypeScript (npm) — `node_modules` afte
 
 | Codec | Block | On disk | Metadata | Ratio | Saved | Write MiB/s | Read MiB/s | Random read µs p50 / p95 / p99 | CPU write / read | Peak RSS | Write amp. |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| none (dedup only) | 128 KiB | 506 MiB | 14.4 MiB | 0.99 | 5.0 % | 150 (145–154) | 1621 (1608–1642) | 7 / 21 / 62 | 867 ms / 309 ms | 129 MiB | 1.02× |
-| lz4 | 128 KiB | 233 MiB | 14.5 MiB | 2.15 | 56.3 % | 163 (162–169) | 991 (950–994) | 7 / 34 / 111 | 1.92 s / 505 ms | 128 MiB | 1.04× |
-| zstd 1 | 128 KiB | 173 MiB | 14.4 MiB | 2.89 | 67.5 % | 179 (178–179) | 677 (676–677) | 9 / 48 / 153 | 2.08 s / 739 ms | 132 MiB | 1.05× |
-| zstd 3 | 128 KiB | 165 MiB | 14.4 MiB | 3.03 | 69.0 % | 159 (157–159) | 664 (661–665) | 9 / 49 / 150 | 2.47 s / 754 ms | 131 MiB | 1.05× |
-| zstd 6 | 128 KiB | 156 MiB | 15.6 MiB | 3.22 | 70.8 % | 71 (71–71) | 662 (661–664) | 9 / 49 / 150 | 6.39 s / 755 ms | 130 MiB | 1.06× |
-| zstd 9 | 128 KiB | 154 MiB | 16.2 MiB | 3.26 | 71.2 % | 47 (47–47) | 675 (672–676) | 9 / 49 / 145 | 10.1 s / 741 ms | 130 MiB | 1.07× |
-| zstd 3 | 64 KiB | 170 MiB | 15.7 MiB | 2.95 | 68.2 % | 153 (152–155) | 626 (623–632) | 9 / 48 / 89 | 2.55 s / 799 ms | 126 MiB | 1.06× |
-| zstd 3 | 256 KiB | 160 MiB | 13.7 MiB | 3.13 | 70.0 % | 149 (148–149) | 646 (646–648) | 10 / 49 / 275 | 2.68 s / 774 ms | 138 MiB | 1.05× |
+| none (dedup only) | 128 KiB | 506 MiB | 13.8 MiB | 0.99 | 5.0 % | 249 (248–402) | 1879 (1864–1884) | 5 / 19 / 57 | 813 ms / 266 ms | 129 MiB | 1.02× |
+| lz4 | 128 KiB | 233 MiB | 13.8 MiB | 2.15 | 56.3 % | 315 (313–319) | 1190 (1188–1194) | 6 / 29 / 92 | 1.57 s / 421 ms | 129 MiB | 1.03× |
+| zstd 1 | 128 KiB | 173 MiB | 13.8 MiB | 2.89 | 67.5 % | 291 (291–293) | 843 (842–853) | 7 / 37 / 115 | 1.71 s / 593 ms | 131 MiB | 1.05× |
+| zstd 3 | 128 KiB | 165 MiB | 14.1 MiB | 3.03 | 69.0 % | 247 (247–248) | 832 (831–838) | 7 / 38 / 115 | 2.01 s / 601 ms | 132 MiB | 1.05× |
+| zstd 6 | 128 KiB | 156 MiB | 15.0 MiB | 3.22 | 70.8 % | 98 (98–99) | 829 (829–832) | 8 / 38 / 112 | 5.08 s / 603 ms | 130 MiB | 1.06× |
+| zstd 9 | 128 KiB | 154 MiB | 15.9 MiB | 3.26 | 71.2 % | 62 (61–62) | 850 (848–854) | 8 / 37 / 109 | 8.12 s / 589 ms | 130 MiB | 1.07× |
+| zstd 3 | 64 KiB | 170 MiB | 15.4 MiB | 2.95 | 68.2 % | 243 (242–244) | 796 (790–797) | 7 / 37 / 68 | 2.05 s / 628 ms | 125 MiB | 1.06× |
+| zstd 3 | 256 KiB | 160 MiB | 13.7 MiB | 3.13 | 70.0 % | 231 (230–231) | 822 (822–824) | 7 / 37 / 209 | 2.16 s / 608 ms | 138 MiB | 1.05× |
 
 ### Python (.venv with NumPy and pandas)
 
@@ -120,14 +120,14 @@ Python — virtualenv with NumPy and pandas — `.venv` after the build benchmar
 
 | Codec | Block | On disk | Metadata | Ratio | Saved | Write MiB/s | Read MiB/s | Random read µs p50 / p95 / p99 | CPU write / read | Peak RSS | Write amp. |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| none (dedup only) | 128 KiB | 153 MiB | 7.1 MiB | 0.97 | 8.2 % | 145 (142–147) | 1313 (1304–1331) | 7 / 31 / 64 | 396 ms / 113 ms | 108 MiB | 1.02× |
-| lz4 | 128 KiB | 72.2 MiB | 7.1 MiB | 2.06 | 56.7 % | 145 (145–145) | 834 (834–843) | 9 / 58 / 111 | 733 ms / 179 ms | 109 MiB | 1.05× |
-| zstd 1 | 128 KiB | 55.7 MiB | 7.1 MiB | 2.67 | 66.6 % | 144 (144–146) | 574 (571–575) | 12 / 79 / 168 | 794 ms / 259 ms | 109 MiB | 1.06× |
-| zstd 3 | 128 KiB | 53.1 MiB | 7.1 MiB | 2.81 | 68.2 % | 129 (129–129) | 563 (562–570) | 12 / 80 / 170 | 934 ms / 265 ms | 110 MiB | 1.07× |
-| zstd 6 | 128 KiB | 49.9 MiB | 7.1 MiB | 2.99 | 70.1 % | 62 (62–62) | 568 (566–569) | 12 / 79 / 170 | 2.18 s / 262 ms | 111 MiB | 1.07× |
-| zstd 9 | 128 KiB | 49.4 MiB | 7.0 MiB | 3.02 | 70.4 % | 41 (41–41) | 582 (573–582) | 12 / 78 / 162 | 3.44 s / 256 ms | 110 MiB | 1.07× |
-| zstd 3 | 64 KiB | 54.4 MiB | 7.3 MiB | 2.74 | 67.4 % | 127 (126–127) | 549 (537–549) | 12 / 75 / 102 | 942 ms / 272 ms | 108 MiB | 1.07× |
-| zstd 3 | 256 KiB | 51.8 MiB | 6.9 MiB | 2.88 | 69.0 % | 125 (125–126) | 560 (559–563) | 12 / 79 / 266 | 967 ms / 266 ms | 113 MiB | 1.07× |
+| none (dedup only) | 128 KiB | 153 MiB | 7.1 MiB | 0.97 | 8.2 % | 444 (443–450) | 1597 (1593–1599) | 6 / 27 / 58 | 324 ms / 93 ms | 110 MiB | 1.02× |
+| lz4 | 128 KiB | 72.2 MiB | 7.1 MiB | 2.06 | 56.7 % | 257 (257–258) | 1042 (1027–1044) | 7 / 46 / 92 | 574 ms / 143 ms | 109 MiB | 1.05× |
+| zstd 1 | 128 KiB | 55.8 MiB | 7.1 MiB | 2.67 | 66.6 % | 234 (233–235) | 730 (727–732) | 10 / 61 / 133 | 632 ms / 204 ms | 109 MiB | 1.06× |
+| zstd 3 | 128 KiB | 53.1 MiB | 7.1 MiB | 2.81 | 68.2 % | 201 (199–201) | 711 (710–716) | 10 / 61 / 133 | 737 ms / 209 ms | 109 MiB | 1.07× |
+| zstd 6 | 128 KiB | 49.9 MiB | 7.1 MiB | 2.99 | 70.1 % | 87 (86–87) | 724 (722–728) | 9 / 63 / 132 | 1.71 s / 206 ms | 110 MiB | 1.07× |
+| zstd 9 | 128 KiB | 49.4 MiB | 7.0 MiB | 3.02 | 70.4 % | 55 (55–55) | 734 (732–740) | 9 / 60 / 128 | 2.72 s / 203 ms | 110 MiB | 1.07× |
+| zstd 3 | 64 KiB | 54.4 MiB | 7.3 MiB | 2.74 | 67.4 % | 197 (197–198) | 694 (690–695) | 10 / 59 / 80 | 753 ms / 215 ms | 108 MiB | 1.07× |
+| zstd 3 | 256 KiB | 51.8 MiB | 6.9 MiB | 2.88 | 69.0 % | 192 (192–192) | 709 (704–710) | 10 / 63 / 202 | 773 ms / 210 ms | 113 MiB | 1.07× |
 
 ### C/C++ (zstd sources and objects)
 
@@ -137,14 +137,14 @@ C — Zstandard 1.5.7 library (make, gcc) — `.` after the build benchmark
 
 | Codec | Block | On disk | Metadata | Ratio | Saved | Write MiB/s | Read MiB/s | Random read µs p50 / p95 / p99 | CPU write / read | Peak RSS | Write amp. |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| none (dedup only) | 128 KiB | 13.6 MiB | 0.7 MiB | 1.04 | 16.4 % | 143 (133–149) | 1344 (1332–1345) | 3 / 10 / 39 | 47 ms / 11 ms | 25 MiB | 1.02× |
-| lz4 | 128 KiB | 8.0 MiB | 0.6 MiB | 1.77 | 50.9 % | 146 (145–148) | 961 (961–963) | 3 / 14 / 62 | 68 ms / 15 ms | 25 MiB | 1.03× |
-| zstd 1 | 128 KiB | 6.8 MiB | 0.6 MiB | 2.07 | 58.0 % | 133 (132–137) | 705 (703–708) | 3 / 20 / 92 | 77 ms / 20 ms | 26 MiB | 1.04× |
-| zstd 3 | 128 KiB | 6.7 MiB | 0.6 MiB | 2.12 | 58.9 % | 134 (132–140) | 696 (692–698) | 3 / 20 / 94 | 85 ms / 20 ms | 26 MiB | 1.04× |
-| zstd 6 | 128 KiB | 6.5 MiB | 0.6 MiB | 2.18 | 60.0 % | 73 (73–74) | 702 (701–703) | 3 / 20 / 88 | 168 ms / 20 ms | 27 MiB | 1.04× |
-| zstd 9 | 128 KiB | 6.5 MiB | 0.6 MiB | 2.19 | 60.2 % | 52 (51–52) | 710 (680–720) | 3 / 19 / 91 | 250 ms / 20 ms | 27 MiB | 1.04× |
-| zstd 3 | 64 KiB | 6.8 MiB | 0.7 MiB | 2.08 | 58.2 % | 127 (127–127) | 676 (637–676) | 3 / 22 / 77 | 86 ms / 21 ms | 26 MiB | 1.04× |
-| zstd 3 | 256 KiB | 6.6 MiB | 0.6 MiB | 2.16 | 59.6 % | 126 (125–126) | 697 (696–697) | 3 / 19 / 88 | 87 ms / 20 ms | 27 MiB | 1.04× |
+| none (dedup only) | 128 KiB | 13.6 MiB | 0.7 MiB | 1.04 | 16.4 % | 355 (353–365) | 1706 (1666–1706) | 2 / 8 / 31 | 37 ms / 8 ms | 25 MiB | 1.02× |
+| lz4 | 128 KiB | 8.0 MiB | 0.6 MiB | 1.77 | 50.9 % | 254 (253–254) | 1209 (1204–1220) | 2 / 11 / 50 | 54 ms / 12 ms | 25 MiB | 1.03× |
+| zstd 1 | 128 KiB | 6.8 MiB | 0.6 MiB | 2.07 | 57.9 % | 229 (229–229) | 899 (897–905) | 2 / 15 / 71 | 60 ms / 16 ms | 26 MiB | 1.04× |
+| zstd 3 | 128 KiB | 6.7 MiB | 0.6 MiB | 2.12 | 58.9 % | 203 (203–204) | 896 (893–899) | 2 / 15 / 71 | 67 ms / 16 ms | 26 MiB | 1.04× |
+| zstd 6 | 128 KiB | 6.5 MiB | 0.6 MiB | 2.18 | 60.0 % | 105 (105–106) | 897 (894–898) | 2 / 15 / 70 | 132 ms / 16 ms | 26 MiB | 1.04× |
+| zstd 9 | 128 KiB | 6.5 MiB | 0.6 MiB | 2.19 | 60.2 % | 71 (71–71) | 899 (896–914) | 2 / 15 / 68 | 198 ms / 16 ms | 27 MiB | 1.04× |
+| zstd 3 | 64 KiB | 6.8 MiB | 0.7 MiB | 2.09 | 58.3 % | 202 (202–203) | 864 (864–866) | 2 / 17 / 60 | 68 ms / 16 ms | 26 MiB | 1.04× |
+| zstd 3 | 256 KiB | 6.6 MiB | 0.6 MiB | 2.16 | 59.6 % | 199 (198–203) | 891 (887–900) | 2 / 15 / 70 | 68 ms / 16 ms | 27 MiB | 1.04× |
 
 ## Builds
 
@@ -152,13 +152,13 @@ The same project, toolchain and commands; only what serves the managed directory
 
 | | |
 |---|---|
-| Slimmy | 0.2.0 (commit `d719cb377522`) |
+| Slimmy | 0.3.0 (commit `8f9be467577b`) |
 | Date | 2026-12-10 |
 | OS | Ubuntu 24.04.5 LTS |
-| Kernel | 7.0.0-1020-azure |
-| CPU | INTEL(R) XEON(R) PLATINUM 8573C (4 threads, x86_64) |
-| RAM | 15.6 GiB |
-| Disk | Virtual Disk (rotational) |
+| Kernel | 7.0.0-1018-aws |
+| CPU | Intel(R) Xeon(R) 6975P-C (4 threads, x86_64) |
+| RAM | 15.3 GiB |
+| Disk | ssd |
 | Filesystem | ext4 (`rw,relatime`) |
 | FUSE | fusermount3 version: 3.14.0 |
 | Repetitions | 3 |
@@ -177,7 +177,7 @@ The same project, toolchain and commands; only what serves the managed directory
 | python3 | Python 3.12.3 |
 | rustc | rustc 1.100.1 (20ddd0171 2026-11-25) |
 | zstd (library) | 1.6.0 |
-| Load average at the end (1, 5, 15 min) | 3.35, 6.16, 5.01 on 4 threads |
+| Load average at the end (1, 5, 15 min) | 3.74, 6.25, 4.38 on 4 threads |
 | Cache conditions | Page cache warm: the sources and package caches were read before the first measurement, and caches cannot be dropped without privileges. Where a step says "cold cache", the pages of the files under test were evicted with posix_fadvise(DONTNEED) and a new FUSE helper (empty block cache) served them. |
 
 ### Rust CLI — ripgrep 14.1.1
@@ -186,12 +186,12 @@ Managed directory: `target`. Wall-clock time, median (min–max); in brackets, r
 
 | Step | Original filesystem | Slimmy FUSE, no compression | Slimmy FUSE, zstd 3 |
 |---|---:|---:|---:|
-| cold build | 8.88 s (8.80 s–8.98 s) | 9.37 s (9.16 s–11.1 s) [1.06×] | 9.32 s (9.27 s–9.68 s) [1.05×] |
-| no-op build | 36 ms (35 ms–39 ms) | 63 ms (62 ms–72 ms) [1.77×] | 67 ms (62 ms–75 ms) [1.87×] |
-| incremental build | 1.83 s (1.78 s–1.83 s) | 1.93 s (1.92 s–1.99 s) [1.06×] | 1.92 s (1.91 s–1.93 s) [1.05×] |
-| unit tests | 5.18 s (5.12 s–5.19 s) | 5.55 s (5.48 s–6.73 s) [1.07×] | 5.50 s (5.43 s–6.27 s) [1.06×] |
-| launch ×100 | 114 ms (113 ms–115 ms) | 128 ms (126 ms–129 ms) [1.12×] | 130 ms (125 ms–131 ms) [1.14×] |
-| Directory on disk afterwards | 418 MiB for 416 MiB logical | 608 MiB for 416 MiB logical | 165 MiB for 416 MiB logical |
+| cold build | 6.83 s (6.74 s–6.89 s) | 7.18 s (6.92 s–8.51 s) [1.05×] | 7.14 s (6.99 s–7.35 s) [1.05×] |
+| no-op build | 28 ms (28 ms–28 ms) | 46 ms (41 ms–47 ms) [1.62×] | 43 ms (41 ms–50 ms) [1.54×] |
+| incremental build | 1.40 s (1.38 s–1.40 s) | 1.48 s (1.48 s–1.50 s) [1.06×] | 1.46 s (1.46 s–1.49 s) [1.05×] |
+| unit tests | 3.97 s (3.93 s–4.01 s) | 4.16 s (4.12 s–4.34 s) [1.05×] | 4.17 s (4.14 s–4.53 s) [1.05×] |
+| launch ×100 | 95 ms (95 ms–96 ms) | 103 ms (103 ms–104 ms) [1.09×] | 102 ms (102 ms–103 ms) [1.08×] |
+| Directory on disk afterwards | 418 MiB for 416 MiB logical | 606 MiB for 416 MiB logical | 163 MiB for 416 MiB logical |
 
 ### Rust — two Git worktrees of ripgrep built at the same time
 
@@ -199,9 +199,9 @@ Managed directory: `targets`. Wall-clock time, median (min–max); in brackets, 
 
 | Step | Original filesystem | Slimmy FUSE, no compression | Slimmy FUSE, zstd 3 |
 |---|---:|---:|---:|
-| cold build ×2 in parallel | 16.4 s (16.3 s–16.4 s) | 17.1 s (16.9 s–18.3 s) [1.04×] | 17.1 s (16.9 s–17.8 s) [1.05×] |
-| no-op build ×2 in parallel | 1.83 s (1.81 s–1.83 s) | 2.02 s (2.00 s–2.04 s) [1.11×] | 2.04 s (2.02 s–2.05 s) [1.12×] |
-| Directory on disk afterwards | 409 MiB for 406 MiB logical | 436 MiB for 406 MiB logical | 120 MiB for 406 MiB logical |
+| cold build ×2 in parallel | 12.3 s (12.2 s–12.3 s) | 12.4 s (12.4 s–12.8 s) [1.02×] | 12.9 s (12.8 s–13.1 s) [1.05×] |
+| no-op build ×2 in parallel | 1.39 s (1.39 s–1.42 s) | 1.49 s (1.48 s–1.50 s) [1.07×] | 1.55 s (1.55 s–1.57 s) [1.12×] |
+| Directory on disk afterwards | 409 MiB for 406 MiB logical | 433 MiB for 406 MiB logical | 117 MiB for 406 MiB logical |
 
 ### JavaScript — React 19, Next.js, Vite, TypeScript (npm)
 
@@ -209,10 +209,10 @@ Managed directory: `node_modules`. Wall-clock time, median (min–max); in brack
 
 | Step | Original filesystem | Slimmy FUSE, no compression | Slimmy FUSE, zstd 3 |
 |---|---:|---:|---:|
-| npm ci | 5.95 s (5.86 s–5.99 s) | 7.97 s (7.90 s–11.5 s) [1.34×] | 8.13 s (7.86 s–10.6 s) [1.37×] |
-| tsc type check | 1.71 s (1.70 s–1.74 s) | 1.74 s (1.72 s–1.80 s) [1.02×] | 1.74 s (1.71 s–1.93 s) [1.02×] |
-| vite build | 933 ms (918 ms–936 ms) | 953 ms (945 ms–995 ms) [1.02×] | 932 ms (928 ms–940 ms) [1.00×] |
-| Directory on disk afterwards | 533 MiB for 500 MiB logical | 542 MiB for 500 MiB logical | 198 MiB for 500 MiB logical |
+| npm ci | 4.10 s (4.09 s–4.11 s) | 5.44 s (5.38 s–7.20 s) [1.33×] | 5.53 s (5.46 s–6.68 s) [1.35×] |
+| tsc type check | 1.33 s (1.31 s–1.35 s) | 1.33 s (1.32 s–1.37 s) [1.01×] | 1.35 s (1.35 s–1.51 s) [1.01×] |
+| vite build | 725 ms (710 ms–731 ms) | 730 ms (690 ms–1.01 s) [1.01×] | 737 ms (727 ms–758 ms) [1.02×] |
+| Directory on disk afterwards | 533 MiB for 500 MiB logical | 543 MiB for 500 MiB logical | 198 MiB for 500 MiB logical |
 
 ### JavaScript — pnpm monorepo (3 packages)
 
@@ -224,9 +224,9 @@ Managed directory: `.venv`. Wall-clock time, median (min–max); in brackets, re
 
 | Step | Original filesystem | Slimmy FUSE, no compression | Slimmy FUSE, zstd 3 |
 |---|---:|---:|---:|
-| create venv and install | 8.88 s (8.86 s–8.94 s) | 11.9 s (11.7 s–13.7 s) [1.34×] | 12.1 s (12.0 s–12.5 s) [1.36×] |
-| import ×10 | 3.17 s (3.14 s–3.20 s) | 3.70 s (3.69 s–3.70 s) [1.17×] | 3.64 s (3.63 s–3.71 s) [1.15×] |
-| compute | 350 ms (348 ms–353 ms) | 408 ms (389 ms–409 ms) [1.17×] | 407 ms (399 ms–409 ms) [1.16×] |
+| create venv and install | 6.74 s (6.71 s–6.75 s) | 8.87 s (8.86 s–9.13 s) [1.32×] | 8.85 s (8.55 s–9.30 s) [1.31×] |
+| import ×10 | 2.38 s (2.37 s–2.38 s) | 2.84 s (2.83 s–2.87 s) [1.19×] | 2.85 s (2.79 s–2.87 s) [1.20×] |
+| compute | 267 ms (264 ms–268 ms) | 301 ms (299 ms–324 ms) [1.13×] | 314 ms (309 ms–322 ms) [1.18×] |
 | Directory on disk afterwards | 167 MiB for 149 MiB logical | 263 MiB for 149 MiB logical | 113 MiB for 149 MiB logical |
 
 ### C — Zstandard 1.5.7 library (make, gcc)
@@ -235,10 +235,10 @@ Managed directory: `build-out`. Wall-clock time, median (min–max); in brackets
 
 | Step | Original filesystem | Slimmy FUSE, no compression | Slimmy FUSE, zstd 3 |
 |---|---:|---:|---:|
-| cold build | 12.1 s (12.1 s–12.2 s) | 12.1 s (12.1 s–12.1 s) [1.00×] | 12.1 s (12.1 s–12.2 s) [1.00×] |
-| no-op build | 104 ms (104 ms–105 ms) | 110 ms (108 ms–111 ms) [1.05×] | 110 ms (109 ms–110 ms) [1.05×] |
-| incremental build | 2.20 s (2.19 s–2.21 s) | 2.21 s (2.20 s–2.22 s) [1.00×] | 2.21 s (2.21 s–2.22 s) [1.00×] |
-| Directory on disk afterwards | 2.6 MiB for 2.5 MiB logical | 3.4 MiB for 2.5 MiB logical | 1.9 MiB for 2.5 MiB logical |
+| cold build | 8.95 s (8.95 s–8.98 s) | 8.98 s (8.91 s–9.01 s) [1.00×] | 8.98 s (8.98 s–9.00 s) [1.00×] |
+| no-op build | 79 ms (79 ms–80 ms) | 82 ms (81 ms–84 ms) [1.04×] | 84 ms (82 ms–86 ms) [1.06×] |
+| incremental build | 1.69 s (1.69 s–1.70 s) | 1.70 s (1.69 s–1.70 s) [1.01×] | 1.72 s (1.71 s–1.73 s) [1.01×] |
+| Directory on disk afterwards | 2.6 MiB for 2.5 MiB logical | 3.2 MiB for 2.5 MiB logical | 1.7 MiB for 2.5 MiB logical |
 
 ### PHP — Symfony 7.3 components (Composer)
 
@@ -250,8 +250,8 @@ Managed directory: `gocache`. Wall-clock time, median (min–max); in brackets, 
 
 | Step | Original filesystem | Slimmy FUSE, no compression | Slimmy FUSE, zstd 3 |
 |---|---:|---:|---:|
-| cold build | 59.5 s (59.3 s–59.8 s) | 61.9 s (61.1 s–63.5 s) [1.04×] | 60.8 s (60.6 s–62.2 s) [1.02×] |
-| no-op build | 187 ms (187 ms–193 ms) | 275 ms (275 ms–276 ms) [1.47×] | 265 ms (260 ms–270 ms) [1.42×] |
+| cold build | 43.3 s (43.0 s–43.5 s) | 44.7 s (44.5 s–48.1 s) [1.03×] | 44.1 s (43.3 s–45.6 s) [1.02×] |
+| no-op build | 143 ms (142 ms–145 ms) | 183 ms (176 ms–189 ms) [1.28×] | 181 ms (175 ms–185 ms) [1.26×] |
 | Directory on disk afterwards | 724 MiB for 707 MiB logical | 741 MiB for 707 MiB logical | 201 MiB for 707 MiB logical |
 
 ### Java — Gradle build of a library project
@@ -260,10 +260,10 @@ Managed directory: `build`. Wall-clock time, median (min–max); in brackets, re
 
 | Step | Original filesystem | Slimmy FUSE, no compression | Slimmy FUSE, zstd 3 |
 |---|---:|---:|---:|
-| cold build | 5.31 s (5.11 s–5.38 s) | 5.73 s (5.05 s–13.3 s) [1.08×] | 5.44 s (5.18 s–5.55 s) [1.02×] |
-| no-op build | 4.70 s (4.54 s–4.91 s) | 4.83 s (4.56 s–5.05 s) [1.03×] | 4.70 s (4.68 s–4.97 s) [1.00×] |
-| tests | 6.08 s (6.03 s–6.12 s) | 6.40 s (6.13 s–8.23 s) [1.05×] | 6.33 s (6.17 s–6.36 s) [1.04×] |
-| Directory on disk afterwards | 0.2 MiB for 0.0 MiB logical | 0.5 MiB for 0.0 MiB logical | 0.4 MiB for 0.0 MiB logical |
+| cold build | 4.24 s (3.97 s–4.36 s) | 4.25 s (4.20 s–10.1 s) [1.00×] | 4.20 s (4.03 s–4.24 s) [0.99×] |
+| no-op build | 4.00 s (3.63 s–4.01 s) | 3.73 s (3.55 s–4.06 s) [0.93×] | 4.03 s (3.63 s–4.04 s) [1.01×] |
+| tests | 4.95 s (4.87 s–5.13 s) | 5.05 s (4.70 s–6.33 s) [1.02×] | 4.93 s (4.88 s–5.17 s) [1.00×] |
+| Directory on disk afterwards | 0.2 MiB for 0.0 MiB logical | 0.4 MiB for 0.0 MiB logical | 0.4 MiB for 0.0 MiB logical |
 
 
 ## Filesystem operations
@@ -272,13 +272,13 @@ Primitive operations on a directory served by each backend, 3 round(s). Rates ar
 
 | | |
 |---|---|
-| Slimmy | 0.2.0 (commit `d719cb377522`) |
+| Slimmy | 0.3.0 (commit `8f9be467577b`) |
 | Date | 2026-12-10 |
 | OS | Ubuntu 24.04.5 LTS |
-| Kernel | 7.0.0-1020-azure |
-| CPU | INTEL(R) XEON(R) PLATINUM 8573C (4 threads, x86_64) |
-| RAM | 15.6 GiB |
-| Disk | Virtual Disk (rotational) |
+| Kernel | 7.0.0-1018-aws |
+| CPU | Intel(R) Xeon(R) 6975P-C (4 threads, x86_64) |
+| RAM | 15.3 GiB |
+| Disk | ssd |
 | Filesystem | ext4 (`rw,relatime`) |
 | FUSE | fusermount3 version: 3.14.0 |
 | Repetitions | 3 |
@@ -297,23 +297,23 @@ Primitive operations on a directory served by each backend, 3 round(s). Rates ar
 | python3 | Python 3.12.3 |
 | rustc | rustc 1.100.1 (20ddd0171 2026-11-25) |
 | zstd (library) | 1.6.0 |
-| Load average at the end (1, 5, 15 min) | 1.27, 2.52, 3.67 on 4 threads |
+| Load average at the end (1, 5, 15 min) | 0.97, 3.18, 3.54 on 4 threads |
 | Cache conditions | Page cache warm: the sources and package caches were read before the first measurement, and caches cannot be dropped without privileges. Where a step says "cold cache", the pages of the files under test were evicted with posix_fadvise(DONTNEED) and a new FUSE helper (empty block cache) served them. |
 
 | Operation | Unit | Original filesystem | Slimmy FUSE, no compression | Slimmy FUSE, zstd 3 |
 |---|---|---:|---:|---:|
-| Create 5 000 small files | files/s | 77670 (76569–77769) | 4413 (4365–4489) | 4037 (4007–4351) |
-| Stat 5 000 files | files/s | 788302 (758572–794578) | 34910 (34087–36082) | 36376 (35205–37606) |
-| Read 5 000 small files, cold | files/s | 239758 (229304–243749) | 7525 (7508–8184) | 7747 (7461–8278) |
-| Read 5 000 small files, 8 threads, cold | files/s | 546061 (538665–584055) | 20382 (19796–20486) | 17618 (17495–17782) |
-| Delete 5 000 files | files/s | 120665 (118296–122908) | 9941 (9415–10079) | 10543 (9415–11093) |
-| Sequential write, 256 MiB + fsync | MiB/s | 176 (175–183) | 155 (152–167) | 153 (151–154) |
-| Sequential read, cold | MiB/s | 239 (239–239) | 1269 (1245–1293) | 694 (687–704) |
-| Sequential read, warm | MiB/s | 9539 (9401–9609) | 7161 (6983–7302) | 6828 (6567–6906) |
-| Random 4 KiB read, cold | µs p50 / p95 / p99 | 174 / 224 / 293 | 82 / 135 / 156 | 180 / 221 / 321 |
-| Random 4 KiB read, warm | µs p50 / p95 / p99 | 1 / 2 / 2 | 1 / 2 / 2 | 1 / 2 / 2 |
-| mmap random page touch, cold | µs p50 / p95 / p99 | 166 / 203 / 274 | 80 / 141 / 230 | 177 / 217 / 240 |
-| Launch an executable | µs p50 / p95 / p99 | 354 / 464 / 634 | 404 / 529 / 676 | 409 / 504 / 712 |
+| Create 5 000 small files | files/s | 103393 (102118–104182) | 11681 (9607–13001) | 7009 (6499–9099) |
+| Stat 5 000 files | files/s | 920898 (905310–925614) | 152257 (142238–162172) | 140204 (137101–160697) |
+| Read 5 000 small files, cold | files/s | 294120 (291182–304360) | 12722 (11298–18844) | 18504 (9410–19310) |
+| Read 5 000 small files, 8 threads, cold | files/s | 728372 (636406–760747) | 41987 (41987–42216) | 33924 (33342–34006) |
+| Delete 5 000 files | files/s | 164971 (159862–166288) | 20691 (15535–21035) | 18082 (16079–18458) |
+| Sequential write, 256 MiB + fsync | MiB/s | 1153 (1086–1899) | 648 (608–653) | 229 (227–230) |
+| Sequential read, cold | MiB/s | 1583 (1560–1590) | 1349 (1332–1366) | 843 (744–852) |
+| Sequential read, warm | MiB/s | 10286 (10272–10330) | 7344 (6833–7592) | 6646 (6620–7125) |
+| Random 4 KiB read, cold | µs p50 / p95 / p99 | 101 / 108 / 145 | 82 / 120 / 158 | 122 / 212 / 331 |
+| Random 4 KiB read, warm | µs p50 / p95 / p99 | 1 / 2 / 2 | 1 / 2 / 2 | 1 / 1 / 2 |
+| mmap random page touch, cold | µs p50 / p95 / p99 | 97 / 102 / 120 | 80 / 112 / 143 | 118 / 239 / 333 |
+| Launch an executable | µs p50 / p95 / p99 | 298 / 374 / 511 | 330 / 393 / 525 | 330 / 399 / 584 |
 
 ## Not measured
 

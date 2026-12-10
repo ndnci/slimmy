@@ -1,0 +1,13 @@
+operation,unit,original,fuse-none,fuse-zstd-3
+Create 5 000 small files,files/s; median (min–max) or percentiles,103393 (102118–104182),11681 (9607–13001),7009 (6499–9099)
+Stat 5 000 files,files/s; median (min–max) or percentiles,920898 (905310–925614),152257 (142238–162172),140204 (137101–160697)
+"Read 5 000 small files, cold",files/s; median (min–max) or percentiles,294120 (291182–304360),12722 (11298–18844),18504 (9410–19310)
+"Read 5 000 small files, 8 threads, cold",files/s; median (min–max) or percentiles,728372 (636406–760747),41987 (41987–42216),33924 (33342–34006)
+Delete 5 000 files,files/s; median (min–max) or percentiles,164971 (159862–166288),20691 (15535–21035),18082 (16079–18458)
+"Sequential write, 256 MiB + fsync",MiB/s; median (min–max) or percentiles,1153 (1086–1899),648 (608–653),229 (227–230)
+"Sequential read, cold",MiB/s; median (min–max) or percentiles,1583 (1560–1590),1349 (1332–1366),843 (744–852)
+"Sequential read, warm",MiB/s; median (min–max) or percentiles,10286 (10272–10330),7344 (6833–7592),6646 (6620–7125)
+"Random 4 KiB read, cold",µs p50 / p95 / p99; median (min–max) or percentiles,101 / 108 / 145,82 / 120 / 158,122 / 212 / 331
+"Random 4 KiB read, warm",µs p50 / p95 / p99; median (min–max) or percentiles,1 / 2 / 2,1 / 2 / 2,1 / 1 / 2
+"mmap random page touch, cold",µs p50 / p95 / p99; median (min–max) or percentiles,97 / 102 / 120,80 / 112 / 143,118 / 239 / 333
+Launch an executable,µs p50 / p95 / p99; median (min–max) or percentiles,298 / 374 / 511,330 / 393 / 525,330 / 399 / 584
