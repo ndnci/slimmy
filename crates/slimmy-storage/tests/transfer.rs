@@ -357,6 +357,12 @@ fn a_directory_of_another_user_that_cannot_be_emptied_is_refused() {
     if md.uid() != 0 {
         return;
     }
+    // Some hosts (CI runner images among them) open /usr/share to their user: nothing to test there.
+    let c = std::ffi::CString::new("/usr/share").unwrap();
+    // SAFETY: the path is NUL-terminated.
+    if unsafe { libc::access(c.as_ptr(), libc::W_OK) } == 0 {
+        return;
+    }
     // Read only: check_movable never writes.
     match check_movable(usr) {
         Err(slimmy_core::Error::PermissionDenied(message)) => {
