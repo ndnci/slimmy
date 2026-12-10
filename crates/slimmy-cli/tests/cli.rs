@@ -359,6 +359,26 @@ fn plan_then_apply_carries_out_only_what_is_chosen() {
 }
 
 #[test]
+fn yes_never_answers_for_a_deletion() {
+    let world = World::new();
+    // Small enough that no compression is proposed, so FUSE is not needed.
+    let project = world.project("old", 2);
+    world.ok(&["config", "set", "scan.hot_window_secs", "0"]);
+    world.ok(&["config", "set", "scan.cold_after_secs", "1"]);
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    let home = world.home();
+    let home = home.to_str().unwrap();
+    world.ok(&["scan", home]);
+    let plan = world.json(&["plan", "--cleanup"]);
+    let offered = plan["actions"].as_array().unwrap().iter().any(|a| a["kind"]["type"] == "clean-directory");
+    assert!(offered, "the cold dependencies are offered for deletion: {plan}");
+    let output = world.slimmy(&["optimize", "--cleanup", "--yes", home]);
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    assert!(text(&output.stderr).contains("slimmy plan --cleanup"), "the way to delete is explained: {}", text(&output.stderr));
+    assert!(project.join("node_modules").is_dir(), "--yes alone deleted nothing");
+}
+
+#[test]
 fn doctor_reports_each_check() {
     let world = World::new();
     let output = world.slimmy(&["--json", "doctor"]);

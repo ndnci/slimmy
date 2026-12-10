@@ -182,6 +182,7 @@ apply-failures = { $count ->
    *[other] Fallaron { $count } acciones. No se perdió nada; «slimmy history» tiene los detalles.
 }
 cleanup-explanation = Borrar es lo único que Slimmy no puede deshacer. Solo tus herramientas pueden reconstruir estos directorios (instalando o compilando de nuevo).
+cleanup-not-asked = No hay nadie para elegir los borrados, así que no se ha seleccionado ninguno. Para hacerlos, ejecuta «slimmy plan --cleanup» y luego «slimmy apply --only» con sus números.
 cleanup-confirm = { $count ->
     [one] ¿Borrar también { $count } directorio regenerable ({ $size })?
    *[other] ¿Borrar también { $count } directorios regenerables ({ $size })?

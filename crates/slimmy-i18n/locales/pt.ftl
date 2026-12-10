@@ -182,6 +182,7 @@ apply-failures = { $count ->
    *[other] { $count } ações falharam. Nada foi perdido; “slimmy history” traz os detalhes.
 }
 cleanup-explanation = Apagar é a única coisa que o Slimmy não consegue desfazer. Só as suas ferramentas podem reconstruir estes diretórios (instalando ou compilando de novo).
+cleanup-not-asked = Não há ninguém para escolher as eliminações, por isso nenhuma foi selecionada. Para as fazer, execute “slimmy plan --cleanup” e depois “slimmy apply --only” com os seus números.
 cleanup-confirm = { $count ->
     [one] Apagar também { $count } diretório regenerável ({ $size })?
    *[other] Apagar também { $count } diretórios regeneráveis ({ $size })?

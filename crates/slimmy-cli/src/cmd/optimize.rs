@@ -159,6 +159,7 @@ fn execute(ctx: &Ctx, engine: &Engine, plan: &Plan, report: Option<&ScanReport>)
 }
 
 /// Ask, separately and explicitly, whether the deletions offered by the plan are wanted.
+/// `--yes` does not answer this question: with nobody to ask, nothing is deleted.
 fn offer_cleanup(ctx: &Ctx, plan: &mut Plan) -> Result<()> {
     let offered: Vec<u32> =
         plan.actions.iter().filter(|a| !a.selected && matches!(a.kind, ActionKind::CleanDirectory { .. })).map(|a| a.id).collect();
@@ -166,8 +167,12 @@ fn offer_cleanup(ctx: &Ctx, plan: &mut Plan) -> Result<()> {
         return Ok(());
     }
     let size: u64 = plan.actions.iter().filter(|a| offered.contains(&a.id)).map(|a| a.estimated_savings).sum();
+    if !ctx.interactive {
+        ctx.note(ctx.t("cleanup-not-asked"));
+        return Ok(());
+    }
     ctx.note(ctx.t("cleanup-explanation"));
-    if ctx.confirm(&ctx.f("cleanup-confirm", &[("count", offered.len().into()), ("size", (&ctx.bytes(size)).into())]))? {
+    if ctx.ask_person(&ctx.f("cleanup-confirm", &[("count", offered.len().into()), ("size", (&ctx.bytes(size)).into())])) {
         for action in plan.actions.iter_mut().filter(|a| offered.contains(&a.id)) {
             action.selected = true;
         }

@@ -143,6 +143,7 @@ apply-saved = { $time } で { $size } を節約しました。
 apply-measured-note = サイズは各操作の前後にディスク上で計測しています。
 apply-failures = { $count } 件の操作が失敗しました。データは失われていません。詳細は「slimmy history」で確認できます。
 cleanup-explanation = Slimmy が元に戻せない操作は削除だけです。これらのディレクトリを作り直せるのは、お使いのツール（再インストールや再ビルド）だけです。
+cleanup-not-asked = 削除を選ぶ人がいないため、削除は選択されていません。削除するには「slimmy plan --cleanup」を実行し、番号を指定して「slimmy apply --only」を実行してください。
 cleanup-confirm = 再生成可能なディレクトリ { $count } 個（{ $size }）も削除しますか？
 outcome-done = 完了
 outcome-skipped = スキップ

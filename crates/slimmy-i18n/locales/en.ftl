@@ -186,6 +186,7 @@ apply-failures = { $count ->
    *[other] { $count } actions failed. Nothing was lost; “slimmy history” has the details.
 }
 cleanup-explanation = Deleting is the one thing Slimmy cannot undo. Only your tools can rebuild these directories (by installing or building again).
+cleanup-not-asked = Nobody is here to choose deletions, so none were selected. To delete some, run “slimmy plan --cleanup”, then “slimmy apply --only” with their numbers.
 cleanup-confirm = { $count ->
     [one] Also delete { $count } regenerable directory ({ $size })?
    *[other] Also delete { $count } regenerable directories ({ $size })?

@@ -143,6 +143,7 @@ apply-saved = 用时 { $time }，节省 { $size }。
 apply-measured-note = 大小均在每项操作前后于磁盘上实测。
 apply-failures = { $count } 项操作失败。没有丢失任何数据；详情见“slimmy history”。
 cleanup-explanation = 删除是 Slimmy 唯一无法撤销的操作。只有你的工具（重新安装或重新构建）才能重建这些目录。
+cleanup-not-asked = 没有人在场选择删除项，因此未选中任何删除。如需删除，请先运行“slimmy plan --cleanup”，再用编号运行“slimmy apply --only”。
 cleanup-confirm = 同时删除 { $count } 个可重新生成的目录（{ $size }）？
 outcome-done = 完成
 outcome-skipped = 已跳过

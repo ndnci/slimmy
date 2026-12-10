@@ -182,6 +182,7 @@ apply-failures = { $count ->
    *[other] { $count } actions ont échoué. Rien n'a été perdu ; « slimmy history » donne les détails.
 }
 cleanup-explanation = Supprimer est la seule chose que Slimmy ne peut pas annuler. Seuls vos outils peuvent reconstruire ces dossiers (en réinstallant ou en recompilant).
+cleanup-not-asked = Personne n'est là pour choisir les suppressions : aucune n'a été sélectionnée. Pour en faire, lancez « slimmy plan --cleanup », puis « slimmy apply --only » avec leurs numéros.
 cleanup-confirm = { $count ->
     [one] Supprimer aussi { $count } dossier régénérable ({ $size }) ?
    *[other] Supprimer aussi { $count } dossiers régénérables ({ $size }) ?

@@ -146,9 +146,29 @@ impl Ctx {
         if std::io::stdin().read_line(&mut answer).is_err() {
             return Ok(false);
         }
+        Ok(self.is_yes(&answer))
+    }
+
+    /// Ask a yes/no question that `--yes` does not answer: only a person can. Without anyone
+    /// to ask, the answer is no.
+    pub fn ask_person(&self, question: &str) -> bool {
+        if !self.interactive {
+            return false;
+        }
+        let mut err = std::io::stderr();
+        let _ = write!(err, "{question} {} ", self.t("confirm-choices"));
+        let _ = err.flush();
+        let mut answer = String::new();
+        if std::io::stdin().read_line(&mut answer).is_err() {
+            return false;
+        }
+        self.is_yes(&answer)
+    }
+
+    fn is_yes(&self, answer: &str) -> bool {
         let answer = answer.trim().to_lowercase();
         let yes = self.t("confirm-yes").to_lowercase();
-        Ok(!answer.is_empty() && (answer == "y" || answer == "yes" || answer == yes || yes.starts_with(&answer)))
+        !answer.is_empty() && (answer == "y" || answer == "yes" || answer == yes || yes.starts_with(&answer))
     }
 
     /// Columns aligned on their widest cell. `right` lists the columns holding numbers.

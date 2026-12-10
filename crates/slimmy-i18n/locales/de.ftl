@@ -182,6 +182,7 @@ apply-failures = { $count ->
    *[other] { $count } Aktionen sind fehlgeschlagen. Es ging nichts verloren; „slimmy history“ zeigt die Details.
 }
 cleanup-explanation = Löschen ist das Einzige, was Slimmy nicht rückgängig machen kann. Nur Ihre Werkzeuge können diese Verzeichnisse neu erzeugen (durch erneutes Installieren oder Bauen).
+cleanup-not-asked = Niemand ist da, um Löschungen auszuwählen, daher wurde keine ausgewählt. Um welche durchzuführen, führen Sie „slimmy plan --cleanup“ und dann „slimmy apply --only“ mit ihren Nummern aus.
 cleanup-confirm = { $count ->
     [one] Auch { $count } wiederherstellbares Verzeichnis löschen ({ $size })?
    *[other] Auch { $count } wiederherstellbare Verzeichnisse löschen ({ $size })?

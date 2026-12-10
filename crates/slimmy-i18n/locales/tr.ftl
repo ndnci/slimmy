@@ -143,6 +143,7 @@ apply-saved = { $time } içinde { $size } kazanıldı.
 apply-measured-note = Boyutlar her işlemden önce ve sonra diskte ölçülür.
 apply-failures = { $count } işlem başarısız oldu. Hiçbir şey kaybolmadı; ayrıntılar “slimmy history” içinde.
 cleanup-explanation = Silmek, Slimmy'nin geri alamadığı tek şeydir. Bu dizinleri yalnızca kendi araçlarınız yeniden oluşturabilir (yeniden kurarak ya da derleyerek).
+cleanup-not-asked = Silmeleri seçecek kimse olmadığından hiçbiri seçilmedi. Silmek için “slimmy plan --cleanup”, ardından numaralarıyla “slimmy apply --only” çalıştırın.
 cleanup-confirm = Yeniden üretilebilir { $count } dizin de silinsin mi ({ $size })?
 outcome-done = tamamlandı
 outcome-skipped = atlandı

@@ -182,6 +182,7 @@ apply-failures = { $count ->
    *[other] { $count } azioni non sono riuscite. Non è andato perso nulla; «slimmy history» riporta i dettagli.
 }
 cleanup-explanation = Eliminare è l'unica cosa che Slimmy non può annullare. Solo i tuoi strumenti possono ricostruire queste cartelle (reinstallando o ricompilando).
+cleanup-not-asked = Nessuno è presente per scegliere le eliminazioni, quindi non ne è stata selezionata nessuna. Per farle, esegui «slimmy plan --cleanup», poi «slimmy apply --only» con i loro numeri.
 cleanup-confirm = { $count ->
     [one] Eliminare anche { $count } cartella rigenerabile ({ $size })?
    *[other] Eliminare anche { $count } cartelle rigenerabili ({ $size })?
