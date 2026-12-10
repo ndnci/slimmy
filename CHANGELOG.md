@@ -1,0 +1,45 @@
+# Changelog
+
+All notable changes to Slimmy are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until 1.0.0, minor versions may
+contain breaking changes; they are always called out.
+
+## [Unreleased]
+
+First development version. Nothing has been released yet.
+
+### Added
+
+- **Scanner**: finds volumes and their capabilities, projects of 15 ecosystems, their
+  dependencies, build artifacts and caches, and the user's global caches. Strictly read-only,
+  follows no symbolic link, counts each inode once, can be paused and cancelled.
+- **Declarative ecosystem rules** in TOML, the same format for built-in and user rules.
+- **Compressed store** (`slimstore` format 1): content-addressed, compressed blocks in
+  append-only segments, a checksummed metadata log as the source of truth, and a rebuildable
+  SQLite index. Zstandard and LZ4.
+- **FUSE backend** (Linux) serving a store as an ordinary directory from its own process.
+- **Native compression** detection for Btrfs, ZFS and NTFS (experimental or reported only).
+- **Deduplication** through the kernel's extent sharing; never hard links.
+- **Engine**: adopt, restore, plan, apply, verify, repair, with crash-safe migrations and a
+  history of measured results.
+- **Daemon** (`slimmyd`): automatic cycles in approved folders only, resource-aware, never
+  deletes; local protocol over a Unix socket restricted to the user.
+- **Docker**: analysis through the Engine API and the CLI, selective cleanup that never
+  touches volumes and checks every resource again before removing it, BuildKit cache
+  management, Coolify protection.
+- **CLI** (`slimmy`) with JSON output, stable exit codes, shell completions and manual pages.
+- **Rescue tool** (`slimmy-rescue`) that extracts files from a store with no daemon, no
+  database and no FUSE.
+- **Desktop application** built with GPUI: dashboard, projects, Docker, storage, activity and
+  settings, a guided first run, light and dark themes, keyboard navigation, accessibility
+  labels, system notifications and a Linux tray icon.
+- **Ten languages**: English, French, German, Spanish, Italian, Portuguese, Turkish, Russian,
+  Chinese (Simplified) and Japanese.
+- **Benchmark runner** (`slimmy-bench`) recording the conditions of every measurement.
+
+### Security
+
+- SQLite is bundled at version 3.54 (rusqlite 0.41) to avoid RUSTSEC-2026-0459.
+
+[Unreleased]: https://github.com/ndnci/slimmy/commits/main

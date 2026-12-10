@@ -1,0 +1,39 @@
+Slimmy
+Copyright (c) 2026 Slimmy contributors
+
+Slimmy is dual-licensed under the MIT License (LICENSE-MIT) and the Apache
+License, Version 2.0 (LICENSE-APACHE), at your option.
+
+Binary distributions include third-party components. The most significant are
+listed below; the complete list, with every licence text, is generated for each
+release by `cargo about` and shipped as THIRD-PARTY-LICENSES.html next to the
+binaries. The policy that decides which licences are accepted is in deny.toml,
+and the reasoning in docs/adr/0009-licensing.md.
+
+* GPUI (the desktop application's interface toolkit), from the Zed project
+  https://github.com/zed-industries/gpui
+  Copyright Zed Industries, Inc. Licensed under the Apache License, Version 2.0.
+
+* SQLite (bundled through rusqlite / libsqlite3-sys)
+  https://sqlite.org/ — in the public domain.
+
+* Zstandard (through the zstd crate)
+  https://github.com/facebook/zstd — Copyright Meta Platforms, Inc. and
+  affiliates. Licensed under the BSD 3-Clause License.
+
+* LZ4 (through lz4_flex, a pure Rust implementation)
+  https://github.com/PSeitz/lz4_flex — Licensed under the MIT License.
+
+* BLAKE3 (through the blake3 crate)
+  https://github.com/BLAKE3-team/BLAKE3 — Licensed under CC0-1.0,
+  Apache-2.0, or Apache-2.0 with the LLVM exception.
+
+* ksni (Linux tray icon over StatusNotifierItem)
+  https://github.com/iovxw/ksni — released into the public domain (Unlicense).
+
+* resvg (icon rendering)
+  https://github.com/linebender/resvg — Licensed under Apache-2.0 or MIT.
+
+The application's wordmark is set in Lato, by Łukasz Dziedzic, licensed under
+the SIL Open Font License 1.1. Only the outlines of the six letters of the
+wordmark are included, in assets/brand/logo-*.svg; no font file is distributed.

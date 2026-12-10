@@ -1,0 +1,23 @@
+name: Feature request
+description: Suggest an improvement or a new ecosystem, backend or integration.
+labels: ["enhancement", "triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you propose
+  - type: textarea
+    id: ecosystem
+    attributes:
+      label: For a new ecosystem
+      description: |
+        The manifest that identifies a project, the directories to manage, and a marker file that
+        proves each one belongs to the tool. A rule file (docs/reference/rules) works as a draft.
+      render: toml
