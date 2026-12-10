@@ -56,6 +56,9 @@ that the engine, the daemon and the CLI build on machines without a graphical st
   otherwise.
 * **Numbers are measured, never invented.** A benchmark that cannot run here is recorded as
   skipped with the reason; an estimate is always labelled as one.
+* **No emoji** in the documentation or the interfaces. Documentation pages use Tabler icons
+  through `<Icon name="…" />` and support statuses through `<Status kind="…">`
+  (`docs/.vitepress/theme`).
 
 ## Commits and pull requests
 

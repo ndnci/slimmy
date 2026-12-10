@@ -21,3 +21,117 @@
 .VPHero .image-src {
   max-width: 220px;
 }
+
+.sl-icon {
+  display: inline-block;
+  vertical-align: -0.2em;
+}
+
+/* Callouts: a Tabler icon before the title, in the callout's colour. */
+.vp-doc .custom-block .custom-block-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vp-doc .custom-block .custom-block-title::before {
+  content: '';
+  flex: none;
+  width: 18px;
+  height: 18px;
+  background-color: currentColor;
+  -webkit-mask: var(--sl-icon) center / contain no-repeat;
+  mask: var(--sl-icon) center / contain no-repeat;
+}
+
+/* Support statuses in tables: an icon, then the details in the normal text colour. */
+.sl-status {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.sl-status svg {
+  flex: none;
+  margin-top: 0.15em;
+}
+.sl-status-ok svg {
+  color: var(--vp-c-green-1);
+}
+.sl-status-experimental svg {
+  color: var(--vp-c-purple-1);
+}
+.sl-status-unverified svg {
+  color: var(--vp-c-yellow-1);
+}
+.sl-status-info svg {
+  color: var(--vp-c-indigo-1);
+}
+.sl-status-no svg {
+  color: var(--vp-c-text-3);
+}
+
+/* Home feature cards, with Tabler icons. */
+.sl-features {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+  max-width: 1152px;
+  margin: 0 auto;
+  padding: 0 24px 64px;
+}
+@media (min-width: 640px) {
+  .sl-features {
+    padding: 0 48px 64px;
+  }
+}
+@media (min-width: 960px) {
+  .sl-features {
+    padding: 0 64px 64px;
+  }
+}
+.sl-feature {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 24px;
+  border: 1px solid var(--vp-c-bg-soft);
+  border-radius: 12px;
+  background: var(--vp-c-bg-soft);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+}
+a.sl-feature:hover {
+  border-color: var(--vp-c-brand-1);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(11, 122, 69, 0.08);
+}
+.sl-feature-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: var(--vp-c-brand-soft);
+  color: var(--vp-c-brand-1);
+}
+.sl-feature h3 {
+  margin: 4px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.sl-feature p {
+  margin: 0;
+  flex: 1;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--vp-c-text-2);
+}
+.sl-feature-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--vp-c-brand-1);
+}

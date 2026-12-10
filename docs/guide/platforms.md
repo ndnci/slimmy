@@ -8,19 +8,19 @@ real workloads: it is off unless you turn on `compression.experimental_backends`
 
 | Feature | Linux | macOS | Windows |
 |---|---|---|---|
-| Scan and savings estimates | ✅ Tested | ⚠️ Implemented, not yet verified | ⚠️ Implemented, not yet verified |
-| Transparent compression (Slimmy store over FUSE) | ✅ Validated end to end | ❌ Not available | ❌ Not available |
-| Native compression, Btrfs | 🧪 Experimental | — | — |
-| Native compression, NTFS | — | — | 🧪 Experimental |
-| ZFS compression | ℹ️ Reported, never changed | ℹ️ Reported | — |
-| Deduplication inside a store | ✅ Validated | ❌ | ❌ |
-| Deduplication across files (extent sharing) | 🧪 Experimental (Btrfs, XFS) | ❌ | ❌ |
-| Deleting rebuildable content (on request) | ✅ Tested | ⚠️ Not yet verified | ⚠️ Not yet verified |
-| Daemon and automatic optimization | ✅ systemd user unit | ⚠️ launchd agent, not yet verified | ❌ Its local protocol (named pipes) is not implemented |
-| Docker analysis and cleanup | ✅ Local Unix socket | ⚠️ Local socket, not yet verified | ❌ Named-pipe transport not implemented |
-| Desktop application | ✅ X11 and Wayland | ⚠️ Builds in CI, not yet verified | ⚠️ Builds in CI, not yet verified |
-| Tray icon | ✅ StatusNotifierItem (KDE, GNOME with the AppIndicator extension, others) | ❌ Not yet | ❌ Not yet |
-| Rescue tool (`slimmy-rescue`) | ✅ Tested | ⚠️ Not yet verified | ⚠️ Not yet verified |
+| Scan and savings estimates | <Status kind="ok">Tested</Status> | <Status kind="unverified">Implemented, not yet verified</Status> | <Status kind="unverified">Implemented, not yet verified</Status> |
+| Transparent compression (Slimmy store over FUSE) | <Status kind="ok">Validated end to end</Status> | <Status kind="no">Not available</Status> | <Status kind="no">Not available</Status> |
+| Native compression, Btrfs | <Status kind="experimental">Experimental</Status> | — | — |
+| Native compression, NTFS | — | — | <Status kind="experimental">Experimental</Status> |
+| ZFS compression | <Status kind="info">Reported, never changed</Status> | <Status kind="info">Reported</Status> | — |
+| Deduplication inside a store | <Status kind="ok">Validated</Status> | <Status kind="no" /> | <Status kind="no" /> |
+| Deduplication across files (extent sharing) | <Status kind="experimental">Experimental (Btrfs, XFS)</Status> | <Status kind="no" /> | <Status kind="no" /> |
+| Deleting rebuildable content (on request) | <Status kind="ok">Tested</Status> | <Status kind="unverified">Not yet verified</Status> | <Status kind="unverified">Not yet verified</Status> |
+| Daemon and automatic optimization | <Status kind="ok">systemd user unit</Status> | <Status kind="unverified">launchd agent, not yet verified</Status> | <Status kind="no">Its local protocol (named pipes) is not implemented</Status> |
+| Docker analysis and cleanup | <Status kind="ok">Local Unix socket</Status> | <Status kind="unverified">Local socket, not yet verified</Status> | <Status kind="no">Named-pipe transport not implemented</Status> |
+| Desktop application | <Status kind="ok">X11 and Wayland</Status> | <Status kind="unverified">Builds in CI, not yet verified</Status> | <Status kind="unverified">Builds in CI, not yet verified</Status> |
+| Tray icon | <Status kind="ok">StatusNotifierItem (KDE, GNOME with the AppIndicator extension, others)</Status> | <Status kind="no">Not yet</Status> | <Status kind="no">Not yet</Status> |
+| Rescue tool (`slimmy-rescue`) | <Status kind="ok">Tested</Status> | <Status kind="unverified">Not yet verified</Status> | <Status kind="unverified">Not yet verified</Status> |
 
 On macOS and Windows the CLI and the desktop work without the daemon: scans, plans and
 cleanups run directly in the program you use.

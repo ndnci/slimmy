@@ -45,6 +45,8 @@ passes.
   documented exit codes (`crates/slimmy-cli/src/lib.rs`). Never change an existing code.
 * Conventional Commits (`feat(engine): …`, `fix(fuse): …`), small and self-contained.
 * `unsafe` only for operating-system calls, each block preceded by a `// SAFETY:` comment.
+* No emoji in the documentation or the interfaces: the docs use Tabler icons through
+  `<Icon name="…" />` and `<Status kind="…">` (`docs/.vitepress/theme`).
 * Formatting: `rustfmt.toml` (width 150). Lints: `clippy -D warnings`.
 
 ## Commands

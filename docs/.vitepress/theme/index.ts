@@ -1,4 +1,17 @@
 import DefaultTheme from 'vitepress/theme'
+import type { Theme } from 'vitepress'
+import { h } from 'vue'
+import Icon from './components/Icon.vue'
+import Status from './components/Status.vue'
+import HomeFeatures from './components/HomeFeatures.vue'
 import './custom.css'
+import './callout-icons.css'
 
-export default DefaultTheme
+export default {
+  extends: DefaultTheme,
+  Layout: () => h(DefaultTheme.Layout, null, { 'home-features-after': () => h(HomeFeatures) }),
+  enhanceApp({ app }) {
+    app.component('Icon', Icon)
+    app.component('Status', Status)
+  },
+} satisfies Theme

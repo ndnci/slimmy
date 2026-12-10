@@ -11,11 +11,11 @@ do and only offers what was detected. Each backend has one of three statuses:
 
 | Backend | Where | Status | What it does |
 |---|---|---|---|
-| `slimstore-fuse` | Linux, local writable volume, FUSE available, no native compression | ✅ Validated | Moves a folder into a compressed Slimmy store served at the same path ([details](./compression.md)) |
-| `btrfs-compression` | Btrfs, writable | 🧪 Experimental | Sets the folder's `btrfs.compression` property to zstd and recompresses existing files in place |
-| `ntfs-compression` | NTFS on Windows, writable | 🧪 Experimental | Turns on NTFS compression for the folder and its files |
-| `reflink-dedup` | Filesystems with reflinks and atomic extent sharing (Btrfs, XFS) | 🧪 Experimental | Shares the storage of identical files ([details](./deduplication.md)) |
-| `zfs-compression` | ZFS | ℹ️ Unavailable | Compression is a dataset-wide setting; Slimmy reports it and advises, but never changes it |
+| `slimstore-fuse` | Linux, local writable volume, FUSE available, no native compression | <Status kind="ok">Validated</Status> | Moves a folder into a compressed Slimmy store served at the same path ([details](./compression.md)) |
+| `btrfs-compression` | Btrfs, writable | <Status kind="experimental">Experimental</Status> | Sets the folder's `btrfs.compression` property to zstd and recompresses existing files in place |
+| `ntfs-compression` | NTFS on Windows, writable | <Status kind="experimental">Experimental</Status> | Turns on NTFS compression for the folder and its files |
+| `reflink-dedup` | Filesystems with reflinks and atomic extent sharing (Btrfs, XFS) | <Status kind="experimental">Experimental</Status> | Shares the storage of identical files ([details](./deduplication.md)) |
+| `zfs-compression` | ZFS | <Status kind="info">Unavailable</Status> | Compression is a dataset-wide setting; Slimmy reports it and advises, but never changes it |
 
 See what each of your volumes supports with:
 
