@@ -14,6 +14,9 @@ mkdir -p "$2"
 out=$(cd "$2" && pwd)
 [ "${CI:-}" = "true" ] || { echo "error: this script is meant for a disposable CI machine" >&2; exit 1; }
 
+# The toolchains stay where the runner installed them, under the real home.
+export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+export PATH="$CARGO_HOME/bin:$PATH"
 export HOME="$RUNNER_TEMP/demo-home"
 export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state"
 export XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$HOME/run" SLIMMY_LANG=en LANG=C.UTF-8
@@ -50,31 +53,41 @@ projects() {
 }
 
 say "Demo projects"
+# Each project in a subshell: a failing step stops the script (set -e does not look inside &&).
 cd "$HOME/code"
-# Rust: a small web service, built.
-cargo new --quiet orders-api && cd orders-api
-cat >>Cargo.toml <<'EOF'
+( # Rust: a small web service, built.
+    cargo new --quiet orders-api
+    cd orders-api
+    cat >>Cargo.toml <<'EOF'
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 regex = "1"
 clap = { version = "4", features = ["derive"] }
 EOF
-cargo build --quiet && cd ..
-# JavaScript: a Vite and React front end, installed.
-mkdir storefront && cd storefront
-cat >package.json <<'EOF'
+    cargo build --quiet
+)
+( # JavaScript: a Vite and React front end, installed.
+    mkdir storefront
+    cd storefront
+    cat >package.json <<'EOF'
 { "name": "storefront", "private": true, "type": "module",
   "dependencies": { "react": "^19.0.0", "react-dom": "^19.0.0", "zod": "^3.24.0", "date-fns": "^4.1.0" },
   "devDependencies": { "vite": "^6.0.0", "typescript": "^5.7.0", "@vitejs/plugin-react": "^4.3.0", "eslint": "^9.0.0" } }
 EOF
-npm install --silent --no-audit --no-fund && cd ..
-# Python: a data notebook with its virtual environment.
-mkdir forecasting && cd forecasting
-printf 'numpy\npandas\n' >requirements.txt
-python3 -m venv .venv && .venv/bin/pip install --quiet -r requirements.txt && cd ..
-# PHP: a Composer project.
-mkdir billing && cd billing
-composer require --quiet symfony/console symfony/http-client monolog/monolog && cd ..
+    npm install --silent --no-audit --no-fund
+)
+( # Python: a data notebook with its virtual environment.
+    mkdir forecasting
+    cd forecasting
+    printf 'numpy\npandas\n' >requirements.txt
+    python3 -m venv .venv
+    .venv/bin/pip install --quiet -r requirements.txt
+)
+( # PHP: a Composer project.
+    mkdir billing
+    cd billing
+    composer require --quiet symfony/console symfony/http-client monolog/monolog
+)
 cd "$HOME"
 
 say "Docker resources on this runner"
