@@ -3,8 +3,8 @@
 # benchmarks for it.
 #
 # Pushing the tag is the maintainer's decision to release: nothing is published before the
-# version check and every build have passed. 0.x versions and versions with a suffix
-# (1.0.0-rc.1) are marked as pre-releases.
+# version check and every build have passed. Versions with a suffix (1.0.0-rc.1) are marked
+# as pre-releases; every other version is a regular release.
 name: Release
 
 on:
@@ -37,7 +37,7 @@ jobs:
           cargo=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
           [ "$version" = "$cargo" ] || { echo "tag $GITHUB_REF_NAME but Cargo.toml says $cargo" >&2; exit 1; }
           grep -q "^## \[$version\]" CHANGELOG.md || { echo "CHANGELOG.md has no section for $version" >&2; exit 1; }
-          case "$version" in 0.* | *-*) prerelease=true ;; *) prerelease=false ;; esac
+          case "$version" in *-*) prerelease=true ;; *) prerelease=false ;; esac
           echo "version=$version" >>"$GITHUB_OUTPUT"
           echo "prerelease=$prerelease" >>"$GITHUB_OUTPUT"
 

@@ -23,8 +23,8 @@ No image has been published yet. Until the first release, build it yourself:
 | `latest` | The latest stable release (never a pre-release) |
 | `edge` | The latest build of the main branch |
 
-Versions 0.x and versions with a suffix (`1.0.0-rc.1`) are pre-releases: they get only their
-exact `X.Y.Z` tag, never `X.Y`, `X` or `latest`. Until 1.0, pin a version or use `edge`.
+Versions with a suffix (`1.0.0-rc.1`) are pre-releases: they get only their exact tag, never
+`X.Y`, `X` or `latest`. Every other version also gets `X.Y`, `X` and `latest`.
 
 Images are built for `linux/amd64` and `linux/arm64`, come with build provenance attestations
 and an SBOM. Check an image with

@@ -33,7 +33,7 @@ jobs:
         name: Is this a stable release?
         run: |
           case "$GITHUB_REF" in
-            refs/tags/v0.* | refs/tags/v*-*) echo "stable=false" >>"$GITHUB_OUTPUT" ;;
+            refs/tags/v*-*) echo "stable=false" >>"$GITHUB_OUTPUT" ;;
             refs/tags/v*) echo "stable=true" >>"$GITHUB_OUTPUT" ;;
             *) echo "stable=false" >>"$GITHUB_OUTPUT" ;;
           esac

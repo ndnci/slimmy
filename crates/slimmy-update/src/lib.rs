@@ -62,9 +62,9 @@ fn parse(version: &str) -> Option<Version> {
     Version::parse(version.trim_start_matches('v')).ok()
 }
 
-/// A pre-release by the project's convention: 0.x, or a version with a suffix (`1.0.0-rc.1`).
+/// A pre-release by the project's convention: a version with a suffix (`1.0.0-rc.1`).
 pub fn is_prerelease(version: &str) -> bool {
-    parse(version).is_none_or(|v| v.major == 0 || !v.pre.is_empty())
+    parse(version).is_none_or(|v| !v.pre.is_empty())
 }
 
 /// Whether `channel` (`auto`, `stable`, `pre-release`) offers pre-releases to `current`.
@@ -86,7 +86,7 @@ pub fn evaluate(json: &[u8], current: &str, channel: &str, now: i64) -> Result<C
         .filter(|r| !r.draft)
         .filter_map(|r| parse(&r.tag_name).map(|v| (v, r)))
         .map(|(v, r)| {
-            let pre = r.prerelease || v.major == 0 || !v.pre.is_empty();
+            let pre = r.prerelease || !v.pre.is_empty();
             (v, r, pre)
         })
         .filter(|(_, _, pre)| prereleases || !pre)
@@ -420,13 +420,16 @@ mod tests {
     }
 
     #[test]
-    fn zero_versions_are_pre_releases_and_auto_follows_them() {
-        let json = releases(&[("v0.1.0", true, false), ("v0.2.0", true, false)]);
-        assert!(is_prerelease("0.1.0") && is_prerelease("1.0.0-beta.2") && !is_prerelease("1.0.0"));
-        let check = evaluate(&json, "0.1.0", "auto", 0).unwrap();
-        assert_eq!(check.latest.unwrap().version, "0.2.0");
+    fn zero_versions_are_regular_releases_unless_github_flags_them() {
+        assert!(!is_prerelease("0.3.0") && is_prerelease("1.0.0-beta.2") && !is_prerelease("1.0.0"));
+        // 0.1 and 0.2 were published flagged as pre-releases; 0.3 on is not.
+        let json = releases(&[("v0.1.0", true, false), ("v0.2.0", true, false), ("v0.3.0", false, false)]);
+        let check = evaluate(&json, "0.2.0", "auto", 0).unwrap();
+        assert_eq!(check.latest.unwrap().version, "0.3.0");
         assert!(check.update_available);
-        assert!(evaluate(&json, "0.1.0", "stable", 0).unwrap().latest.is_none());
+        assert_eq!(evaluate(&json, "0.1.0", "stable", 0).unwrap().latest.unwrap().version, "0.3.0");
+        let flagged = releases(&[("v0.1.0", true, false), ("v0.2.0", true, false)]);
+        assert!(evaluate(&flagged, "0.1.0", "stable", 0).unwrap().latest.is_none());
         assert!(evaluate(b"{\"message\":\"rate limited\"}", "0.1.0", "auto", 0).is_err());
     }
 

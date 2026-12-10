@@ -74,7 +74,7 @@ closes the old one. Nothing is installed without your click.
 
 | `updates.channel` | Versions offered |
 |---|---|
-| `auto` (default) | Stable versions; pre-releases too while the installed version is itself a pre-release (every `0.x` version, or one with a suffix such as `1.2.0-rc.1`). |
+| `auto` (default) | Stable versions; pre-releases too while the installed version is itself a pre-release (one with a suffix such as `1.2.0-rc.1`). |
 | `stable` | Stable versions only. |
 | `pre-release` | Every published version, pre-releases included. |
 

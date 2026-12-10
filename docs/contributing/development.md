@@ -193,7 +193,8 @@ Releases are cut by a maintainer, never automatically:
    agree, builds every package on its own platform, and publishes the release with
    `SHA256SUMS`, an SBOM and build provenance attestations. The release notes are the
    changelog section, followed by whether each macOS and Windows package was signed.
-   Versions 0.x and versions with a suffix are marked as pre-releases. Nothing is published
+   Versions with a suffix (`1.0.0-rc.1`) are marked as pre-releases; every other one is a
+   regular release. Nothing is published
    unless the version check and every build passed.
 4. The release then starts `.github/workflows/benchmarks.yml`, which publishes its results
    to the `benchmark-results` branch and the documentation.

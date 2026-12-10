@@ -7,14 +7,14 @@ contain breaking changes; they are always called out.
 
 ## [Unreleased]
 
-### Added
-
-- **Cleanup**: shared caches are offered for pruning by their own tool, which drops only what
-  nothing uses any more: `npm cache verify`, `pnpm store prune`, `uv cache prune`,
-  `composer clear-cache --gc`. Rules declare the command with the new `prune` key; it is read
-  from the rules when it runs, never from a plan, and what it freed is measured.
-
 ## [0.3.0] - 2026-12-10
+
+### Changed
+
+- **Releases**: 0.x versions are regular releases from this one on, shown as GitHub's latest
+  release and tagged `latest` for the container image; only versions with a suffix
+  (`1.0.0-rc.1`) are pre-releases. Minor versions may still contain breaking changes until
+  1.0.0, and are called out when they do.
 
 ### Fixed
 
@@ -33,6 +33,10 @@ contain breaking changes; they are always called out.
 
 ### Added
 
+- **Cleanup**: shared caches are offered for pruning by their own tool, which drops only what
+  nothing uses any more: `npm cache verify`, `pnpm store prune`, `uv cache prune`,
+  `composer clear-cache --gc`. Rules declare the command with the new `prune` key; it is read
+  from the rules when it runs, never from a plan, and what it freed is measured.
 - **Cleanup**: in a folder still in use, the tool caches inside are offered for deletion on
   their own, never selected: Cargo's `*/incremental`, `.next/cache`, `node_modules/.cache`.
   Rules declare them with the new `caches` key; the scanner measures each one.

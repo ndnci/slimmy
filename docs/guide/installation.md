@@ -27,9 +27,9 @@ sha256sum --check --ignore-missing SHA256SUMS
 gh attestation verify slimmy-headless-0.3.0-x86_64-unknown-linux-gnu.tar.gz --repo ndnci/slimmy
 ```
 
-::: warning Pre-release
-Slimmy 0.x releases are pre-releases. Linux is the reference platform; the macOS and Windows
-packages pass the test suite on CI runners but have not been validated on a real machine yet.
+::: warning Platforms
+Linux is the reference platform. The macOS and Windows packages pass the test suite on CI
+runners but have not been validated on a real machine yet.
 :::
 
 ## After installation
