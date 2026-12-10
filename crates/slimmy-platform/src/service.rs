@@ -124,10 +124,23 @@ fn check(ok: Option<bool>, what: &str) -> Result<()> {
     }
 }
 
+/// Whether `daemon` lives inside a running AppImage. An AppImage is served from a temporary
+/// mount (`APPDIR`) that disappears when it exits, so a service pointing into it would fail
+/// at the next login.
+fn inside_appimage(daemon: &Path, appdir: Option<&std::ffi::OsStr>) -> bool {
+    appdir.is_some_and(|dir| !dir.is_empty() && daemon.starts_with(dir))
+}
+
 /// Register the daemon to start with the user's session and start it now.
 pub fn install(daemon: &Path) -> Result<()> {
     if !daemon.is_file() {
         return Err(Error::NotFound(format!("daemon executable {}", daemon.display())));
+    }
+    if inside_appimage(daemon, std::env::var_os("APPDIR").as_deref()) {
+        return Err(Error::Unsupported(
+            "the daemon runs from an AppImage, which disappears when it closes; install a package or the archive to start it with your session"
+                .into(),
+        ));
     }
     if cfg!(windows) {
         let command = format!("\"{}\" run", daemon.display());
@@ -195,5 +208,14 @@ mod tests {
     fn plist_escapes_paths() {
         let plist = launchd_plist(Path::new("/Apps/A&B/slimmyd"));
         assert!(plist.contains("<string>/Apps/A&amp;B/slimmyd</string>"));
+    }
+
+    #[test]
+    fn a_daemon_inside_a_running_appimage_is_not_registered() {
+        let appdir = std::ffi::OsStr::new("/tmp/.mount_SlimmyAb12");
+        assert!(inside_appimage(Path::new("/tmp/.mount_SlimmyAb12/usr/bin/slimmyd"), Some(appdir)));
+        assert!(!inside_appimage(Path::new("/usr/bin/slimmyd"), Some(appdir)));
+        assert!(!inside_appimage(Path::new("/usr/bin/slimmyd"), None));
+        assert!(!inside_appimage(Path::new("/usr/bin/slimmyd"), Some(std::ffi::OsStr::new(""))));
     }
 }
