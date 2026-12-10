@@ -179,6 +179,7 @@ action-compress-native = Сжать средствами файловой сис
 action-adopt-into-store = Сжать
 action-dedup-files = Объединить одинаковые файлы
 action-clean-directory = Удалить
+action-prune-cache = Почистить его инструментом
 action-docker-remove = Удалить ресурсы Docker
 action-docker-build-cache-prune = Очистить кэш сборки Docker
 action-restore = Восстановить
@@ -205,6 +206,8 @@ reason-unsupported = не поддерживается на этой файло�
 reason-compressible-content = сжимаемое содержимое
 reason-unused-regenerable = восстановимо и не используется
 reason-rebuildable-cache = кэш инструмента, создаётся заново сам
+reason-tool-prune = только то, что больше не используется, самим инструментом
+estimate-after-run = измеряется после
 reason-duplicate-content = одинаковые файлы
 
 kind-dependencies = зависимости

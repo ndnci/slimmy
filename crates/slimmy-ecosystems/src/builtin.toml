@@ -134,6 +134,7 @@ when = ["astro.config.mjs", "astro.config.ts", "astro.config.js", "astro.config.
 id = "npm-cache"
 paths = ["${npm_config_cache}/_cacache", "~/.npm/_cacache", "{localappdata}/npm-cache/_cacache"]
 markers = ["index-v5", "content-v2"]
+prune = ["npm", "cache", "verify"]  # garbage-collects what the index no longer needs
 
 [[adapter.global]]
 id = "yarn-cache"
@@ -153,6 +154,7 @@ paths = [
     "~/.pnpm-store",
 ]
 markers = ["v*/files", "v*/index"]
+prune = ["pnpm", "store", "prune"]  # removes packages no project links to
 
 [[adapter.global]]
 id = "pnpm-cache"
@@ -192,6 +194,7 @@ requires = ["autoload.php", "composer/installed.json"]
 id = "composer-cache"
 paths = ["${COMPOSER_CACHE_DIR}", "${COMPOSER_HOME}/cache", "{cache}/composer", "{localappdata}/Composer"]
 markers = ["files", "repo", "vcs"]
+prune = ["composer", "clear-cache", "--gc"]  # garbage collection only, not a full clear
 
 # ───────────────────────────── Python ─────────────────────────────
 [[adapter]]
@@ -265,6 +268,7 @@ id = "uv-cache"
 link_source = true
 paths = ["${UV_CACHE_DIR}", "{cache}/uv", "{localappdata}/uv/cache"]
 markers = ["CACHEDIR.TAG", "archive-v*", "wheels-v*"]
+prune = ["uv", "cache", "prune"]  # removes unused entries
 
 [[adapter.global]]
 id = "poetry-cache"

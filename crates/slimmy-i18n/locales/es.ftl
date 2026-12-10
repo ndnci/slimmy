@@ -196,6 +196,7 @@ action-compress-native = Comprimir con el sistema de archivos
 action-adopt-into-store = Comprimir
 action-dedup-files = Compartir archivos idénticos
 action-clean-directory = Borrar
+action-prune-cache = Podar con su herramienta
 action-docker-remove = Quitar recursos de Docker
 action-docker-build-cache-prune = Purgar la caché de compilación de Docker
 action-restore = Restaurar
@@ -222,6 +223,8 @@ reason-unsupported = no compatible con este sistema de archivos
 reason-compressible-content = contenido comprimible
 reason-unused-regenerable = regenerable y sin usar
 reason-rebuildable-cache = caché de la herramienta, se reconstruye sola
+reason-tool-prune = solo lo que ya no se usa, por la propia herramienta
+estimate-after-run = se mide después
 reason-duplicate-content = archivos idénticos
 
 kind-dependencies = dependencias

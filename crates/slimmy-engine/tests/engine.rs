@@ -754,3 +754,36 @@ fn a_tool_cache_inside_a_target_is_measured_offered_and_removed_alone() {
     assert!(!debug.exists() && !cross.exists());
     assert!(target.join("debug/deps/f0.bin").exists() && target.join("CACHEDIR.TAG").exists() && lookalike.join("f0.bin").exists());
 }
+
+#[test]
+fn a_cache_is_pruned_by_the_command_its_rule_declares_and_what_it_freed_is_measured() {
+    let root = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let home = root.path().join("home");
+    let cache = home.join("toolcache");
+    fs::create_dir_all(&cache).unwrap();
+    fs::write(cache.join("MARK"), b"").unwrap();
+    let mut seed = 3u64;
+    fs::write(cache.join("used.bin"), source_text(&mut seed, 8 << 20)).unwrap();
+    fs::write(cache.join("unused.bin"), source_text(&mut seed, 24 << 20)).unwrap();
+    // The "tool" runs in the home directory, without a shell, as the rule spells it.
+    let mut registry = Registry::builtin();
+    registry
+        .add_rules("[[adapter]]\nid='demo'\n[[adapter.global]]\nid='cache'\npaths=['~/toolcache']\nmarkers=['MARK']\nprune=['rm', '-f', 'toolcache/unused.bin']\n")
+        .unwrap();
+    let engine = Engine::with(Layout::under(&root.path().join("slimmy")), Config::default(), registry, Env::new(&home, Os::Linux)).unwrap();
+    let cancel = CancelToken::new();
+
+    let report = engine.scan(ScanMode::Quick, vec![home.clone()], &NoProgress, &cancel).unwrap();
+    let found = report.targets().find(|t| t.path == cache).expect("the cache is found");
+    assert!(found.prunable, "`rm` is on PATH");
+    assert!(engine.plan(&report, &PlanOptions::default()).actions.iter().all(|a| a.kind.id() != "prune-cache"), "only on request");
+    let mut plan = engine.plan(&report, &PlanOptions { include_cleanup: true, ..Default::default() });
+    let prune = plan.actions.iter_mut().find(|a| a.kind.id() == "prune-cache").expect("offered");
+    assert!(!prune.selected && prune.estimated_savings == 0, "never selected, no made-up estimate");
+    plan.actions.iter_mut().for_each(|a| a.selected = a.kind.id() == "prune-cache");
+
+    let applied = engine.apply(&plan, Some(&report), None, &NoProgress, &cancel);
+    assert_eq!(applied.failed(), 0, "{:?}", applied.results);
+    assert!(applied.freed_cleanup >= 24 << 20, "measured: {}", applied.freed_cleanup);
+    assert!(cache.join("used.bin").exists() && !cache.join("unused.bin").exists());
+}

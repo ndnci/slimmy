@@ -74,6 +74,11 @@ pub struct GlobalDef {
     pub regenerable: bool,
     #[serde(default)]
     pub link_source: bool,
+    /// The tool's own command that removes from this location only what nothing uses any
+    /// more (`["pnpm", "store", "prune"]`): a program name and its arguments, run without a
+    /// shell. Offered on request, never automatically.
+    #[serde(default)]
+    pub prune: Vec<String>,
     /// Directories inside this one that only hold a tool's own cache (`*/incremental`): the
     /// tool rebuilds them without help, so each can be offered for removal on its own while
     /// the rest stays. Relative paths; a component may be `*`.
@@ -100,6 +105,19 @@ fn check_pattern(owner: &str, pattern: &str) -> Result<(), String> {
         || pattern.contains('\\')
         || pattern.split('/').any(|c| c.is_empty() || c == "." || c == "..");
     if bad { Err(format!("{owner}: `{pattern}` must be a relative path without `.` or `..`")) } else { Ok(()) }
+}
+
+fn check_prune(owner: &str, command: &[String]) -> Result<(), String> {
+    let Some(program) = command.first() else { return Ok(()) };
+    // A bare program name, found on the user's `PATH`: never a path, never a shell line.
+    let plain = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
+    if !plain(program) || program.starts_with('.') {
+        return Err(format!("{owner}: `prune` must start with a program name, not `{program}`"));
+    }
+    if command[1..].iter().any(|arg| arg.is_empty() || arg.contains(['\0', '\n'])) {
+        return Err(format!("{owner}: `prune` arguments must be plain words"));
+    }
+    Ok(())
 }
 
 fn check_caches(owner: &str, caches: &[String], regenerable: bool) -> Result<(), String> {
@@ -182,6 +200,7 @@ impl AdapterDef {
                 check_pattern(&owner, pattern)?;
             }
             check_caches(&owner, &global.caches, global.regenerable)?;
+            check_prune(&owner, &global.prune)?;
         }
         Ok(())
     }
@@ -255,6 +274,12 @@ mod tests {
             assert!(RuleFile::parse(&rule(bad, true)).is_err(), "{bad}");
         }
         assert!(rejected(&rule("'cache'", false)).contains("rebuild"));
+
+        let prune = |command: &str| format!("[[adapter]]\nid='x'\n[[adapter.global]]\nid='c'\npaths=['~/c']\nmarkers=['m']\nprune=[{command}]\n");
+        assert!(RuleFile::parse(&prune("'pnpm', 'store', 'prune'")).is_ok());
+        for bad in ["'/usr/bin/rm', '-rf'", "'./tool'", "'sh -c'", "'a\\\\b'", "''"] {
+            assert!(RuleFile::parse(&prune(bad)).is_err(), "{bad}");
+        }
 
         let patterns = vec!["*/incremental".to_string(), ".cache".to_string()];
         assert!(crate::is_cache(&patterns, Path::new("debug/incremental")));

@@ -76,6 +76,7 @@ stable.
 | `regenerable` | `true` | As for targets. Use `false` for toolchains and anything not rebuilt automatically. |
 | `link_source` | `false` | Other places link into this one (the pnpm store): never moved, never deleted. |
 | `caches` | `[]` | As for targets. |
+| `prune` | `[]` | The tool's own command that removes from this location only what nothing uses any more, as a program name and its arguments, run without a shell in the home folder (`["pnpm", "store", "prune"]`). Offered on request when the program is on `PATH`, never automatically; what it frees is measured. |
 
 ## Conditions
 
@@ -109,7 +110,8 @@ Rules that could match on a name alone, or reach outside what they describe, are
 * a `*` target needs `requires`; a recursive target needs `requires` and a literal name;
 * a global location needs `markers`;
 * `global-cache` and `toolchain` are for global locations only;
-* `caches` end with a literal name, at most three levels down, in a regenerable rule.
+* `caches` end with a literal name, at most three levels down, in a regenerable rule;
+* `prune` starts with a bare program name: no path, no shell line.
 
 Whatever the rules say, Slimmy never touches a Git repository, a mount point, another user's
 files, or a protected folder ([details](../guide/projects.md#protecting-and-excluding)).

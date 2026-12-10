@@ -7,6 +7,13 @@ contain breaking changes; they are always called out.
 
 ## [Unreleased]
 
+### Added
+
+- **Cleanup**: shared caches are offered for pruning by their own tool, which drops only what
+  nothing uses any more: `npm cache verify`, `pnpm store prune`, `uv cache prune`,
+  `composer clear-cache --gc`. Rules declare the command with the new `prune` key; it is read
+  from the rules when it runs, never from a plan, and what it freed is measured.
+
 ## [0.3.0] - 2026-12-10
 
 ### Fixed

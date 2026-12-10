@@ -154,6 +154,7 @@ action-compress-native = ファイルシステムで圧縮
 action-adopt-into-store = 圧縮
 action-dedup-files = 同一ファイルを共有
 action-clean-directory = 削除
+action-prune-cache = ツール自身で整理
 action-docker-remove = Docker リソースを削除
 action-docker-build-cache-prune = Docker ビルドキャッシュを整理
 action-restore = 復元
@@ -180,6 +181,8 @@ reason-unsupported = このファイルシステムでは非対応
 reason-compressible-content = 圧縮可能な内容
 reason-unused-regenerable = 再生成可能かつ未使用
 reason-rebuildable-cache = ツールのキャッシュ（自動で再作成）
+reason-tool-prune = 使われなくなったものだけを、ツール自身が削除
+estimate-after-run = 実行後に測定
 reason-duplicate-content = 同一ファイル
 
 kind-dependencies = 依存関係

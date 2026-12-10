@@ -123,6 +123,20 @@ pub fn build(report: &ScanReport, config: &Config, options: &PlanOptions) -> Pla
                 );
             }
         }
+        // A cache whose own tool can drop what nothing uses any more: often the better first
+        // step, since what is still used stays. How much it frees is only known afterwards.
+        if options.include_cleanup && !options.automatic && target.prunable && !target.active && target.size.physical >= MIN_WORTHWHILE_SAVINGS {
+            push(
+                &mut plan,
+                ActionKind::PruneCache { path: path.to_path_buf() },
+                "tool-prune",
+                Some(target),
+                0,
+                Risk::Low,
+                Reversibility::Irreversible,
+                false,
+            );
+        }
 
         // Transparent compression.
         let compress_allowed = !options.automatic || config.automation.compress;
@@ -249,6 +263,7 @@ mod tests {
             managed: false,
             link_source: false,
             caches: Vec::new(),
+            prunable: false,
         }
     }
 

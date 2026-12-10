@@ -154,6 +154,7 @@ action-compress-native = Dosya sistemiyle sıkıştır
 action-adopt-into-store = Sıkıştır
 action-dedup-files = Aynı dosyaları paylaştır
 action-clean-directory = Sil
+action-prune-cache = Kendi aracıyla buda
 action-docker-remove = Docker kaynaklarını kaldır
 action-docker-build-cache-prune = Docker derleme önbelleğini temizle
 action-restore = Geri yükle
@@ -180,6 +181,8 @@ reason-unsupported = bu dosya sisteminde desteklenmiyor
 reason-compressible-content = sıkıştırılabilir içerik
 reason-unused-regenerable = yeniden üretilebilir ve kullanılmıyor
 reason-rebuildable-cache = araç önbelleği, kendiliğinden yeniden oluşur
+reason-tool-prune = yalnızca artık kullanılmayanlar, aracın kendisi tarafından
+estimate-after-run = sonradan ölçülür
 reason-duplicate-content = aynı dosyalar
 
 kind-dependencies = bağımlılıklar

@@ -117,3 +117,9 @@ line, from 16 MiB: Cargo's incremental state (`target/debug/incremental`, often 
 part of `target/`), `.next/cache`, and `node_modules/.cache`. The tool starts them again by
 itself; the next build is a little slower, nothing else changes. A cache inside a folder
 Slimmy serves from a store is not deleted on its own.
+
+Shared caches can also be pruned by their own tool, which keeps what is still used and drops
+the rest: `npm cache verify`, `pnpm store prune`, `uv cache prune` and
+`composer clear-cache --gc`. Each is offered on its own line when the tool is installed and
+the cache holds at least 16 MiB. How much it frees is not estimated in advance; it is measured
+afterwards.

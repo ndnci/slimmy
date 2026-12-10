@@ -306,7 +306,10 @@ impl Default for Allowed {
 /// storage, whose disk is not known here).
 pub fn action_path(kind: &ActionKind) -> Option<&Path> {
     match kind {
-        ActionKind::CompressNative { path, .. } | ActionKind::AdoptIntoStore { path } | ActionKind::CleanDirectory { path } => Some(path),
+        ActionKind::CompressNative { path, .. }
+        | ActionKind::AdoptIntoStore { path }
+        | ActionKind::CleanDirectory { path }
+        | ActionKind::PruneCache { path } => Some(path),
         ActionKind::DedupFiles { paths, .. } => paths.first().map(PathBuf::as_path),
         ActionKind::DockerRemove { .. } | ActionKind::DockerBuildCachePrune { .. } => None,
     }
@@ -353,7 +356,7 @@ pub fn category(kind: &ActionKind) -> &'static str {
     match kind {
         ActionKind::CompressNative { .. } | ActionKind::AdoptIntoStore { .. } => "compression",
         ActionKind::DedupFiles { .. } => "dedup",
-        ActionKind::CleanDirectory { .. } => "cleanup",
+        ActionKind::CleanDirectory { .. } | ActionKind::PruneCache { .. } => "cleanup",
         ActionKind::DockerRemove { .. } | ActionKind::DockerBuildCachePrune { .. } => "docker",
     }
 }
@@ -642,7 +645,7 @@ impl AppState {
                 continue;
             }
             action.selected = on;
-            if matches!(action.kind, ActionKind::CleanDirectory { .. }) {
+            if matches!(action.kind, ActionKind::CleanDirectory { .. } | ActionKind::PruneCache { .. }) {
                 self.cleanup_acknowledged = false;
             }
         }
@@ -711,7 +714,9 @@ impl AppState {
     }
 
     pub fn needs_acknowledgement(&self) -> bool {
-        self.plan.as_ref().is_some_and(|p| p.actions.iter().any(|a| a.selected && matches!(a.kind, ActionKind::CleanDirectory { .. })))
+        self.plan.as_ref().is_some_and(|p| {
+            p.actions.iter().any(|a| a.selected && matches!(a.kind, ActionKind::CleanDirectory { .. } | ActionKind::PruneCache { .. }))
+        })
     }
 
     pub fn scan(&mut self, mode: ScanMode, roots: Vec<PathBuf>, cx: &mut Context<Self>) {

@@ -169,6 +169,16 @@ impl Registry {
         !self.disabled.contains(rule)
     }
 
+    /// The command a global rule (`javascript.pnpm-store`) declares to prune its location with
+    /// the tool itself, if any.
+    pub fn prune(&self, rule: &str) -> Option<&[String]> {
+        self.adapters
+            .iter()
+            .find_map(|adapter| adapter.globals.iter().find(|g| adapter.rule_id(&g.id) == rule))
+            .map(|global| global.prune.as_slice())
+            .filter(|command| !command.is_empty())
+    }
+
     /// The tool caches a rule (`rust.target`) declares inside what it matches; empty when none.
     pub fn caches(&self, rule: &str) -> &[String] {
         for adapter in &self.adapters {

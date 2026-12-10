@@ -154,6 +154,7 @@ action-compress-native = 使用文件系统压缩
 action-adopt-into-store = 压缩
 action-dedup-files = 共享相同文件
 action-clean-directory = 删除
+action-prune-cache = 用其工具清理
 action-docker-remove = 移除 Docker 资源
 action-docker-build-cache-prune = 清理 Docker 构建缓存
 action-restore = 还原
@@ -180,6 +181,8 @@ reason-unsupported = 此文件系统不支持
 reason-compressible-content = 可压缩内容
 reason-unused-regenerable = 可重新生成且未使用
 reason-rebuildable-cache = 工具缓存，会自动重建
+reason-tool-prune = 仅清除不再使用的内容，由工具自身完成
+estimate-after-run = 执行后测量
 reason-duplicate-content = 相同文件
 
 kind-dependencies = 依赖

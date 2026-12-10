@@ -209,6 +209,9 @@ pub struct Target {
     /// rebuilds by itself (`target/debug/incremental`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub caches: Vec<CachePart>,
+    /// The tool that owns this cache is installed and can prune it itself.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub prunable: bool,
 }
 
 /// A cache directory inside a target, measured on its own.

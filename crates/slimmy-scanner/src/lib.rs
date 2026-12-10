@@ -295,6 +295,7 @@ pub fn scan(options: &ScanOptions, registry: &Registry, env: &Env, sink: &dyn Pr
         // Irreversible cleanup frees exactly what the tree owns alone, and only makes sense
         // for something the project's tools can produce again.
         target_estimate.cleanup = if task.candidate.regenerable { task.measured.size.exclusive() } else { 0 };
+        let prunable = registry.prune(&task.candidate.rule).and_then(|command| command.first()).is_some_and(|program| on_path(program));
         let target = Target {
             path: task.candidate.path,
             ecosystem: task.candidate.ecosystem,
@@ -310,6 +311,7 @@ pub fn scan(options: &ScanOptions, registry: &Registry, env: &Env, sink: &dyn Pr
             managed: task.managed,
             link_source: task.candidate.link_source,
             caches: task.measured.caches,
+            prunable,
         };
         match task.project {
             Some(index) => projects[index].targets.push(target),
@@ -406,4 +408,12 @@ fn find_duplicates(
     groups.sort_by(|a, b| b.reclaimable.cmp(&a.reclaimable).then(b.size.cmp(&a.size)).then(a.hash.cmp(&b.hash)));
     groups.truncate(options.max_duplicate_groups);
     Ok((groups, total))
+}
+
+/// Is `program` an executable file in one of the `PATH` directories?
+fn on_path(program: &str) -> bool {
+    let Some(path) = std::env::var_os("PATH") else { return false };
+    let names: Vec<String> =
+        if cfg!(windows) { ["exe", "cmd", "bat"].iter().map(|ext| format!("{program}.{ext}")).collect() } else { vec![program.to_string()] };
+    std::env::split_paths(&path).any(|dir| names.iter().any(|name| dir.join(name).is_file()))
 }

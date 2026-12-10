@@ -60,6 +60,10 @@ pub enum ActionKind {
     DedupFiles { hash: String, paths: Vec<PathBuf> },
     /// Delete a regenerable cache or build directory.
     CleanDirectory { path: PathBuf },
+    /// Have a cache's own tool remove what nothing uses any more (`pnpm store prune`). The
+    /// command comes from the adapter rule that recognizes `path` when it runs, never from
+    /// the plan.
+    PruneCache { path: PathBuf },
     /// Remove Docker objects, each one named.
     DockerRemove { context: String, resources: Vec<DockerRef> },
     /// Ask BuildKit to prune a builder's cache down to a budget.
@@ -73,6 +77,7 @@ impl ActionKind {
             ActionKind::AdoptIntoStore { .. } => "adopt-into-store",
             ActionKind::DedupFiles { .. } => "dedup-files",
             ActionKind::CleanDirectory { .. } => "clean-directory",
+            ActionKind::PruneCache { .. } => "prune-cache",
             ActionKind::DockerRemove { .. } => "docker-remove",
             ActionKind::DockerBuildCachePrune { .. } => "docker-build-cache-prune",
         }

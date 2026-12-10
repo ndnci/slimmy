@@ -31,7 +31,10 @@ enum Done {
 
 fn subject(kind: &ActionKind) -> std::path::PathBuf {
     match kind {
-        ActionKind::CompressNative { path, .. } | ActionKind::AdoptIntoStore { path } | ActionKind::CleanDirectory { path } => path.clone(),
+        ActionKind::CompressNative { path, .. }
+        | ActionKind::AdoptIntoStore { path }
+        | ActionKind::CleanDirectory { path }
+        | ActionKind::PruneCache { path } => path.clone(),
         ActionKind::DedupFiles { paths, .. } => paths.first().cloned().unwrap_or_default(),
         ActionKind::DockerRemove { context, .. } | ActionKind::DockerBuildCachePrune { context, .. } => format!("docker:{context}").into(),
     }
@@ -118,6 +121,7 @@ impl Engine {
             ActionKind::CompressNative { path, algorithm } => self.compress_native(path, algorithm, cancel),
             ActionKind::DedupFiles { hash, paths } => self.dedup(hash, paths, cancel),
             ActionKind::CleanDirectory { path } => self.clean(path, cancel).map(|freed| Done::Measured(freed, 0)),
+            ActionKind::PruneCache { path } => self.prune(path, cancel),
             ActionKind::DockerRemove { .. } | ActionKind::DockerBuildCachePrune { .. } => match external.and_then(|e| e.execute(action, cancel)) {
                 Some(result) => result.map(|(before, after)| Done::Measured(before, after)),
                 None => Ok(Done::Skipped("no-executor")),
@@ -288,5 +292,53 @@ impl Engine {
             safefs::fsync_dir(parent)?;
         }
         Ok(before.physical.saturating_sub(before.linked_outside))
+    }
+
+    /// Have the tool that owns the cache at `path` remove what nothing uses any more, with
+    /// the command its adapter rule declares, and measure what that gave back.
+    fn prune(&self, path: &Path, cancel: &CancelToken) -> Result<Done> {
+        // Plans can be old and are plain files: the command comes from the rules, now.
+        let Some(candidate) = self.recognize(path) else { return Ok(Done::Skipped("changed")) };
+        let Some(command) = self.registry.prune(&candidate.rule) else { return Ok(Done::Skipped("changed")) };
+        if self.config.is_protected(path) {
+            return Err(Error::Refused(format!("{}: protected by the configuration", path.display())));
+        }
+        let before = fingerprint(path, cancel)?.physical;
+        let line = command.join(" ");
+        let mut child = std::process::Command::new(&command[0])
+            .args(&command[1..])
+            .current_dir(&self.env.home)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .map_err(|e| Error::io(line.clone(), e))?;
+        let stderr = child.stderr.take();
+        let reader = std::thread::spawn(move || {
+            let mut text = String::new();
+            if let Some(mut stderr) = stderr {
+                let _ = std::io::Read::read_to_string(&mut stderr, &mut text);
+            }
+            text
+        });
+        let status = loop {
+            if cancel.is_cancelled() {
+                // The tools named in the rules stop safely when interrupted.
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(Error::Cancelled);
+            }
+            match child.try_wait().map_err(|e| Error::io(line.clone(), e))? {
+                Some(status) => break status,
+                None => std::thread::sleep(std::time::Duration::from_millis(200)),
+            }
+        };
+        let errors = reader.join().unwrap_or_default();
+        if !status.success() {
+            let last = errors.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_string();
+            return Err(Error::io(line, std::io::Error::other(format!("{status}: {last}"))));
+        }
+        let after = fingerprint(path, cancel).map(|f| f.physical).unwrap_or(0);
+        Ok(Done::Measured(before, after.min(before)))
     }
 }

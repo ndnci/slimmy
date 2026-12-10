@@ -15,7 +15,10 @@ pub const CATEGORIES: [&str; 4] = ["compression", "dedup", "cleanup", "docker"];
 /// The path or subject an action is about, for people.
 pub fn subject(view: &View, action: &Action) -> String {
     match &action.kind {
-        ActionKind::CompressNative { path, .. } | ActionKind::AdoptIntoStore { path } | ActionKind::CleanDirectory { path } => view.show_path(path),
+        ActionKind::CompressNative { path, .. }
+        | ActionKind::AdoptIntoStore { path }
+        | ActionKind::CleanDirectory { path }
+        | ActionKind::PruneCache { path } => view.show_path(path),
         ActionKind::DedupFiles { paths, .. } => {
             let first = paths.first().map(|p| view.show_path(p)).unwrap_or_default();
             if paths.len() > 1 { format!("{first} (+{})", paths.len() - 1) } else { first }
@@ -158,7 +161,11 @@ pub fn plan(view: &View, technical: bool, cx: &App) -> AnyElement {
                 action.selected,
                 label,
                 Some(details.join(" · ").into()),
-                Some(format!("≈ {}", i18n.bytes(action.estimated_savings)).into()),
+                Some(if matches!(action.kind, ActionKind::PruneCache { .. }) {
+                    t(cx, "estimate-after-run")
+                } else {
+                    format!("≈ {}", i18n.bytes(action.estimated_savings)).into()
+                }),
                 click,
                 cx,
             )
@@ -191,7 +198,8 @@ pub fn acknowledgement(view: &View, cx: &App) -> AnyElement {
     }
     let i18n = i18n(cx);
     let t_ = theme(cx).clone();
-    let deletions: Vec<&Action> = plan.selected().filter(|a| matches!(a.kind, ActionKind::CleanDirectory { .. })).collect();
+    let deletions: Vec<&Action> =
+        plan.selected().filter(|a| matches!(a.kind, ActionKind::CleanDirectory { .. } | ActionKind::PruneCache { .. })).collect();
     let size: u64 = deletions.iter().map(|a| a.estimated_savings).sum();
     let ack = view.act(|s, cx| {
         s.cleanup_acknowledged = !s.cleanup_acknowledged;

@@ -18,7 +18,10 @@ fn plan_file(engine: &Engine) -> PathBuf {
 
 fn target(ctx: &Ctx, engine: &Engine, action: &Action) -> String {
     match &action.kind {
-        ActionKind::CompressNative { path, .. } | ActionKind::AdoptIntoStore { path } | ActionKind::CleanDirectory { path } => show(engine, path),
+        ActionKind::CompressNative { path, .. }
+        | ActionKind::AdoptIntoStore { path }
+        | ActionKind::CleanDirectory { path }
+        | ActionKind::PruneCache { path } => show(engine, path),
         ActionKind::DedupFiles { paths, .. } => {
             let first = paths.first().map(|p| show(engine, p)).unwrap_or_default();
             format!("{} — {first}", ctx.f("count-files", &[("count", paths.len().into())]))
@@ -52,7 +55,7 @@ pub fn render_plan(ctx: &Ctx, engine: &Engine, plan: &Plan) {
                     if a.selected { "✓".into() } else { "·".into() },
                     i.id("action", a.kind.id()),
                     target(ctx, engine, a),
-                    ctx.bytes(a.estimated_savings),
+                    if matches!(a.kind, ActionKind::PruneCache { .. }) { ctx.t("estimate-after-run") } else { ctx.bytes(a.estimated_savings) },
                     i.id("risk", a.risk.id()),
                     i.id("reversibility", a.reversibility.id()),
                 ]
@@ -161,8 +164,12 @@ fn execute(ctx: &Ctx, engine: &Engine, plan: &Plan, report: Option<&ScanReport>)
 /// Ask, separately and explicitly, whether the deletions offered by the plan are wanted.
 /// `--yes` does not answer this question: with nobody to ask, nothing is deleted.
 fn offer_cleanup(ctx: &Ctx, plan: &mut Plan) -> Result<()> {
-    let offered: Vec<u32> =
-        plan.actions.iter().filter(|a| !a.selected && matches!(a.kind, ActionKind::CleanDirectory { .. })).map(|a| a.id).collect();
+    let offered: Vec<u32> = plan
+        .actions
+        .iter()
+        .filter(|a| !a.selected && matches!(a.kind, ActionKind::CleanDirectory { .. } | ActionKind::PruneCache { .. }))
+        .map(|a| a.id)
+        .collect();
     if offered.is_empty() {
         return Ok(());
     }
