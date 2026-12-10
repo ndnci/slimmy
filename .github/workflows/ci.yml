@@ -4,6 +4,11 @@ name: CI
 on:
   push:
     branches: [main]
+    # Text and the documentation site cannot break the code; docs.yml builds the site. Pull
+    # requests still run everything.
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
   pull_request:
   workflow_dispatch:
 
@@ -12,7 +17,8 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # A newer push covers the older one: its run is stopped rather than finished for nothing.
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
