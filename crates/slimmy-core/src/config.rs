@@ -126,6 +126,12 @@ pub struct Compression {
     /// Allow backends that are implemented but not yet validated on this platform (the
     /// filesystem's own compression on Btrfs and NTFS). Off by default.
     pub experimental_backends: bool,
+    /// How a directory moves into its store. `copy`: the whole directory is copied and
+    /// verified, then switched; it stays usable meanwhile but needs free space for the copy.
+    /// `in-place`: files move one batch at a time, each verified before its original is
+    /// deleted; it needs little free space, and the directory is unavailable meanwhile.
+    /// `auto`: `copy` when the volume has room for it, `in-place` otherwise.
+    pub migration: String,
 }
 
 impl Default for Compression {
@@ -139,6 +145,7 @@ impl Default for Compression {
             min_gain_percent: 5,
             cache_mib: 64,
             experimental_backends: false,
+            migration: "auto".into(),
         }
     }
 }
@@ -332,6 +339,9 @@ impl Config {
             if !(1..=19).contains(&level) {
                 return Err(Error::Config(format!("compression.{name} must be between 1 and 19")));
             }
+        }
+        if !["auto", "copy", "in-place"].contains(&c.migration.as_str()) {
+            return Err(Error::Config(format!("compression.migration must be auto, copy or in-place, not {:?}", c.migration)));
         }
         if !["auto", "light", "dark"].contains(&self.appearance.theme.as_str()) {
             return Err(Error::Config("appearance.theme must be auto, light or dark".into()));

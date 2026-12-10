@@ -56,7 +56,7 @@ impl Engine {
             let (outcome, before, after) = if cancel.is_cancelled() {
                 (Outcome::Cancelled, 0, 0)
             } else {
-                match self.run(action, report, external, sink, cancel) {
+                match self.run(action, plan.migration.as_deref(), report, external, sink, cancel) {
                     Ok(Done::Measured(before, after)) => (Outcome::Done, before, after),
                     Ok(Done::Skipped(reason)) => (Outcome::Skipped { reason: reason.to_string() }, 0, 0),
                     Err(Error::Cancelled) => (Outcome::Cancelled, 0, 0),
@@ -88,6 +88,7 @@ impl Engine {
     fn run(
         &self,
         action: &Action,
+        migration: Option<&str>,
         report: Option<&ScanReport>,
         external: Option<&dyn External>,
         sink: &dyn ProgressSink,
@@ -100,12 +101,16 @@ impl Engine {
                 if candidate.link_source {
                     return Ok(Done::Skipped("link-source"));
                 }
-                let tier = report.and_then(|r| r.targets().find(|t| &t.path == path)).map_or(Tier::Warm, |t| t.tier);
+                let target = report.and_then(|r| r.targets().find(|t| &t.path == path));
+                let tier = target.map_or(Tier::Warm, |t| t.tier);
                 let options = AdoptOptions {
                     rule: Some(candidate.rule),
                     ecosystem: Some(candidate.ecosystem.id().to_string()),
                     level: Some(plan::compression_level(tier, &self.config)),
                     assume_idle: false,
+                    migration: migration.and_then(migrate::Migration::parse),
+                    // The store is what the scan expects to remain of the directory.
+                    expected_store: target.map(|t| t.size.logical.saturating_sub(action.estimated_savings)),
                 };
                 let report = self.adopt(path, &options, sink, cancel)?;
                 Ok(Done::Measured(report.physical_before, report.physical_after))

@@ -82,6 +82,7 @@ Automatic work never deletes: there is no setting for it.
 | `min_gain_percent` | `5` | Blocks that shrink less than this are stored raw. |
 | `cache_mib` | `64` | Memory for decompressed blocks, per mounted store. |
 | `experimental_backends` | `false` | Allow backends not yet validated: Btrfs and NTFS compression, extent sharing. |
+| `migration` | `"auto"` | How a directory moves into its store: `copy` (copied whole and verified, then switched: the directory stays usable meanwhile, but the copy needs free space), `in-place` (moved one batch of files at a time, each verified before its original is deleted: little free space needed, the directory is unavailable while it moves) or `auto` (`copy` when the volume has room to spare, otherwise `in-place`). See [How optimization works](../guide/compression.md#how-a-folder-becomes-a-store). |
 
 ## `[dedup]`
 

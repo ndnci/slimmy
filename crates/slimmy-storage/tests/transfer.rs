@@ -3,7 +3,7 @@
 //! Importing a real directory tree into a store and exporting it back, byte for byte.
 
 use slimmy_storage::format::ROOT_INO;
-use slimmy_storage::transfer::{compare_tree, export_tree, import_tree};
+use slimmy_storage::transfer::{Batch, check_drainable, compare_tree, drain_tree, export_tree, import_tree};
 use slimmy_storage::{Store, StoreOptions};
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::Path;
@@ -169,4 +169,138 @@ fn a_cancelled_import_stops_and_reports_it() {
     });
     assert!(matches!(result, Err(slimmy_core::Error::Cancelled)));
     assert!(source.join("f19").exists(), "the source is never touched");
+}
+
+/// A copy of `src` with everything a store keeps (modes, times, hard links), as the reference
+/// a drained store is compared with once the original files are gone.
+fn reference(src: &Path, dst: &Path) {
+    let status = std::process::Command::new("cp").arg("-a").arg(src).arg(dst).status().unwrap();
+    assert!(status.success(), "cp -a");
+}
+
+fn files_left(root: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap().flatten() {
+            let ft = entry.file_type().unwrap();
+            if ft.is_dir() {
+                stack.push(entry.path());
+            } else if ft.is_file() {
+                out.push(entry.path().display().to_string());
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn a_drained_tree_ends_up_whole_in_the_store_and_gone_from_disk() {
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("src");
+    build_tree(&src);
+    let original = tmp.path().join("original");
+    reference(&src, &original);
+    check_drainable(&src).unwrap();
+
+    let mut store = Store::create(&tmp.path().join("store"), opts()).unwrap();
+    let mut checks = 0;
+    // Tiny batches: every file goes through several copy, sync, compare, delete rounds.
+    let report = drain_tree(
+        &mut store,
+        &src,
+        &tmp.path().join("times.json"),
+        Batch { bytes: 64 << 10, files: 3 },
+        &mut |_| {
+            checks += 1;
+            Ok(())
+        },
+        &mut |_, _| Ok(()),
+    )
+    .unwrap();
+    assert!(checks > 2, "free space is checked before every batch");
+    assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+    assert!(files_left(&src).is_empty(), "every file left the directory: {:?}", files_left(&src));
+    assert_eq!(std::fs::metadata(src.join("readonly")).unwrap().permissions().mode() & 0o777, 0o555, "modes are given back");
+    let diffs = compare_tree(&mut store, &original, &mut |_, _| Ok(())).unwrap();
+    assert!(diffs.is_empty(), "the store is the original tree: {diffs:?}");
+    store.close().unwrap();
+
+    // And it comes back out identical.
+    let mut store = Store::open(&tmp.path().join("store"), opts()).unwrap();
+    let back = tmp.path().join("back");
+    export_tree(&mut store, &back, &mut |_, _| Ok(())).unwrap();
+    let diffs = compare_tree(&mut store, &back, &mut |_, _| Ok(())).unwrap();
+    assert!(diffs.is_empty(), "{diffs:?}");
+    make_writable(&src);
+    make_writable(&original);
+    make_writable(&back);
+}
+
+#[test]
+fn an_interrupted_drain_loses_nothing_and_finishes_when_run_again() {
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("src");
+    build_tree(&src);
+    let original = tmp.path().join("original");
+    reference(&src, &original);
+    let dir = tmp.path().join("store");
+    let mut store = Store::create(&dir, opts()).unwrap();
+    let mut seen = 0;
+    let stopped = drain_tree(&mut store, &src, &tmp.path().join("times.json"), Batch { bytes: 1 << 20, files: 2 }, &mut |_| Ok(()), &mut |_, _| {
+        seen += 1;
+        if seen == 9 { Err(slimmy_core::Error::Cancelled) } else { Ok(()) }
+    });
+    assert!(matches!(stopped, Err(slimmy_core::Error::Cancelled)));
+    let moved_already = files_left(&original).len() - files_left(&src).len();
+    assert!(moved_already > 0, "the first batch had already moved");
+    // A crash: the store is dropped without being closed, then opened again.
+    drop(store);
+
+    // Every file is, at this point, either still on disk or in the store.
+    let mut store = Store::open(&dir, opts()).unwrap();
+    for name in ["noise.bin", "run.sh", "secret", "sparse.bin", "src/main.rs"] {
+        let on_disk = src.join(name).exists();
+        let mut ino = ROOT_INO;
+        let mut in_store = true;
+        for part in name.split('/') {
+            match store.lookup(ino, part.as_bytes()) {
+                Ok(attr) => ino = attr.ino,
+                Err(_) => {
+                    in_store = false;
+                    break;
+                }
+            }
+        }
+        assert!(on_disk || in_store, "{name} is somewhere");
+    }
+
+    let report = drain_tree(&mut store, &src, &tmp.path().join("times.json"), Batch::default(), &mut |_| Ok(()), &mut |_, _| Ok(())).unwrap();
+    assert!(files_left(&src).is_empty());
+    let diffs: Vec<String> = compare_tree(&mut store, &original, &mut |_, _| Ok(()))
+        .unwrap()
+        .into_iter()
+        // Allowed, and announced: hard links split by the interruption.
+        .filter(|d| !(d.ends_with("hard-link structure differs") && !report.warnings.is_empty()))
+        .collect();
+    assert!(diffs.is_empty(), "{diffs:?}");
+    make_writable(&src);
+    make_writable(&original);
+}
+
+#[test]
+fn a_tree_that_cannot_be_read_is_refused_before_anything_moves() {
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("src");
+    std::fs::create_dir_all(src.join("closed")).unwrap();
+    std::fs::write(src.join("closed/file"), b"x").unwrap();
+    std::fs::write(src.join("fine"), b"x").unwrap();
+    std::fs::set_permissions(src.join("closed"), std::fs::Permissions::from_mode(0o000)).unwrap();
+    // Root reads everything: nothing to check then.
+    let refused = check_drainable(&src);
+    std::fs::set_permissions(src.join("closed"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    if slimmy_platform::current_uid() != 0 {
+        assert!(matches!(refused, Err(slimmy_core::Error::PermissionDenied(_))), "{refused:?}");
+    }
+    assert!(src.join("fine").exists() && src.join("closed/file").exists(), "nothing was touched");
 }

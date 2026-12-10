@@ -110,6 +110,10 @@ pub struct Plan {
     pub actions: Vec<Action>,
     /// Things deliberately left out, with the reason (`active`, `protected`, `unsupported`...).
     pub skipped: Vec<Skipped>,
+    /// How directories move into their stores for this run (`copy` or `in-place`), when the
+    /// user chose; otherwise `compression.migration` from the configuration decides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub migration: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

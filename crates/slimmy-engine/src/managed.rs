@@ -81,6 +81,10 @@ pub enum Stage {
     Importing,
     /// Adopt: the original is being set aside and the store mounted in its place.
     Switching,
+    /// Adopt, in place: the original was set aside behind a sealed placeholder and its files
+    /// are moving into the store one verified batch at a time. Each file is either still in
+    /// the set-aside original or durably in the store; recovery finishes the move.
+    Draining,
     /// Adopt: the store is serving the path; only the set-aside original remains to remove.
     Committed,
     /// Restore: the store is being written out next to the path. The store is untouched.

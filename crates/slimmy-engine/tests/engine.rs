@@ -12,7 +12,7 @@ use slimmy_core::progress::{CancelToken, NoProgress};
 use slimmy_core::{Error, Result};
 use slimmy_ecosystems::{Env, Os, Registry};
 use slimmy_engine::managed::{self, Journal, Operation, Stage};
-use slimmy_engine::{AdoptOptions, Engine, Layout, PlanOptions, fingerprint};
+use slimmy_engine::{AdoptOptions, Engine, Layout, Migration, PlanOptions, fingerprint};
 use slimmy_fuse::mount::{self, MountState};
 use slimmy_storage::{Store, StoreOptions, transfer};
 use std::fs;
@@ -400,6 +400,74 @@ fn an_interrupted_adoption_is_rolled_back_or_completed() {
     assert!(!leftover.exists());
     assert_eq!(engine.managed()[0].state, "mounted");
     assert_eq!(bench.digest(&modules), before);
+    assert!(engine.recover().is_empty());
+}
+
+#[test]
+fn a_directory_moved_in_place_is_served_whole_and_needs_room_for_one_batch_only() {
+    if !fuse_available() {
+        return;
+    }
+    let bench = Bench::new();
+    let modules = bench.project("app", 6).join("node_modules");
+    let before = fingerprint(&modules, &CancelToken::new()).unwrap();
+    let content = bench.digest(&modules);
+    let options = AdoptOptions { migration: Some(Migration::InPlace), ..AdoptOptions::default() };
+    let report = bench.engine.adopt(&modules, &options, &NoProgress, &CancelToken::new()).unwrap();
+    assert_eq!((report.files, report.logical_bytes, report.physical_before), (before.files, before.logical, before.physical));
+    assert!(report.physical_after < report.physical_before / 2, "{report:?}");
+    assert_eq!(mount::state(&modules), MountState::Mounted);
+    assert_eq!(bench.digest(&modules), content, "same names, metadata, links and bytes");
+    let siblings: Vec<_> = fs::read_dir(modules.parent().unwrap()).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert!(!siblings.iter().any(|name| name.to_string_lossy().contains("slimmy")), "{siblings:?}");
+    assert!(bench.engine.verify(&modules, &CancelToken::new()).unwrap().is_ok());
+    bench.engine.restore(&modules, false, &NoProgress, &CancelToken::new()).unwrap();
+    assert_eq!(bench.digest(&modules), content);
+    assert!(bench.containers().is_empty());
+}
+
+/// Killed halfway through an in-place move: part of the files are only in the store, the
+/// rest only in the set-aside original. Recovery finishes the move; nothing is lost.
+#[test]
+fn an_interrupted_move_in_place_is_completed() {
+    if !fuse_available() {
+        return;
+    }
+    let bench = Bench::new();
+    let engine = &bench.engine;
+    let uid = slimmy_platform::current_uid();
+    let modules = bench.project("app", 2).join("node_modules");
+    let before = bench.digest(&modules);
+    let id = managed::new_id(&modules);
+    let sidecar = modules.with_file_name(format!(".node_modules.slimmy-original-{id}"));
+    let container = managed::create_container(&engine.layout, &engine.volumes(), uid, &modules, &id).unwrap();
+    let mut journal = Journal::new(Operation::Adopt, Stage::Importing, &id, &modules, &sidecar);
+    journal.advance(&container, Stage::Draining).unwrap();
+    fs::rename(&modules, &sidecar).unwrap();
+    mount::create_placeholder(&modules).unwrap();
+    let mut store = Store::create(&container.join(managed::STORE_DIR), StoreOptions::default()).unwrap();
+    let mut entries = 0;
+    let stopped = transfer::drain_tree(
+        &mut store,
+        &sidecar,
+        &container.join("drain-times.json"),
+        transfer::Batch { bytes: 1 << 20, files: 3 },
+        &mut |_| Ok(()),
+        &mut |_, _| {
+            entries += 1;
+            if entries == 10 { Err(Error::Cancelled) } else { Ok(()) }
+        },
+    );
+    assert!(stopped.is_err());
+    drop(store);
+    assert!(fs::read_dir(&modules).is_err(), "meanwhile the path refuses access");
+
+    let recovered = engine.recover();
+    assert_eq!(recovered.len(), 1);
+    assert_eq!(recovered[0].1.as_ref().unwrap().outcome, "completed");
+    assert_eq!(mount::state(&modules), MountState::Mounted);
+    assert_eq!(bench.digest(&modules), before);
+    assert!(!sidecar.exists());
     assert!(engine.recover().is_empty());
 }
 

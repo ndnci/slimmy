@@ -11,10 +11,21 @@
 //!    being copied is put back exactly as it was.
 //! 4. Every step is announced in a journal on disk before it is taken, so an interrupted
 //!    migration is finished or undone at the next start, never left in between.
+//!
+//! Adoption moves a directory in one of two ways ([`Migration`]). `Copy` copies it whole into
+//! the store, compares, then switches: the directory stays usable until the switch, and the
+//! volume needs room for the store. `InPlace` sets the directory aside behind the sealed
+//! placeholder first, then moves its files one batch at a time, each batch made durable and
+//! compared before its originals are deleted: every file is always complete in one of the two
+//! places, the volume needs room for one batch only, and the directory is unavailable until
+//! the store serves it. An interrupted in-place move is finished, not undone (ADR 0013).
 
 use crate::fingerprint::fingerprint;
 use crate::layout::Layout;
 use crate::managed::{self, Journal, Managed, ORIGIN_FILE, Operation, Origin, STORE_DIR, Stage};
+
+/// Where an in-place move keeps the original times of the directories it empties.
+const DRAIN_TIMES: &str = "drain-times.json";
 use slimmy_compression::{Codec, Settings};
 use slimmy_core::config::Config;
 use slimmy_core::error::IoContext;
@@ -45,6 +56,54 @@ pub struct Context<'a> {
     pub home: Option<PathBuf>,
 }
 
+/// How a directory moves into its store.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Migration {
+    /// Copied whole and compared, then switched. Usable meanwhile; needs room for the store.
+    Copy,
+    /// Moved one verified batch at a time. Needs little room; unavailable meanwhile.
+    InPlace,
+}
+
+impl Migration {
+    /// `copy` or `in-place`; anything else (`auto`) is `None`: decided by the free space.
+    pub fn parse(text: &str) -> Option<Migration> {
+        match text {
+            "copy" => Some(Migration::Copy),
+            "in-place" => Some(Migration::InPlace),
+            _ => None,
+        }
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Migration::Copy => "copy",
+            Migration::InPlace => "in-place",
+        }
+    }
+}
+
+/// The free space a copy of a directory needs, for a store of `store_bytes`: the store, the
+/// reserve, and a margin for an estimate that proves optimistic.
+pub fn copy_needs(store_bytes: u64, volume_total: u64) -> u64 {
+    store_bytes + store_bytes / 5 + reserve(volume_total)
+}
+
+/// Whether there is room to copy, and what `auto` picks: `Copy` only with room to spare.
+pub fn choose(store_bytes: u64, volume_total: u64, available: u64) -> (bool, Migration) {
+    let needs = copy_needs(store_bytes, volume_total);
+    let comfortable = needs + volume_total / 20;
+    (available >= needs, if available >= comfortable { Migration::Copy } else { Migration::InPlace })
+}
+
+/// The free space an in-place move needs: room for one batch, and the reserve.
+pub fn in_place_needs(volume_total: u64) -> u64 {
+    reserve(volume_total) + IN_PLACE_BATCH.bytes
+}
+
+/// Free space an in-place move must leave, beyond the reserve, before each batch.
+const IN_PLACE_BATCH: transfer::Batch = transfer::Batch { bytes: 256 << 20, files: 4096 };
+
 #[derive(Debug, Clone, Default)]
 pub struct AdoptOptions {
     pub rule: Option<String>,
@@ -53,6 +112,11 @@ pub struct AdoptOptions {
     pub level: Option<i32>,
     /// The caller vouches that nothing uses the directory, where the platform cannot tell.
     pub assume_idle: bool,
+    /// How to move it; `compression.migration` from the configuration when unset.
+    pub migration: Option<Migration>,
+    /// The expected size of the store, from the scan's estimate; the directory's own size
+    /// (no compression at all) when unknown.
+    pub expected_store: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -289,13 +353,20 @@ impl Context<'_> {
         let before = fingerprint(path, cancel)?;
         let volume = volumes::volume_for(self.volumes, path).ok_or_else(|| Error::Unsupported("unknown volume".into()))?;
         let reserve = reserve(volume.total);
-        // The store cannot need more than the data itself plus bookkeeping; refuse up front
-        // only when even a well-compressed copy clearly would not fit. The reserve is then
-        // enforced continuously while writing.
         let available = safefs::free_space(path.parent().unwrap_or(path))?;
-        let floor = before.logical / 8 + reserve;
-        if available < floor {
-            return Err(Error::NoSpace { needed: floor, available });
+        let expected = options.expected_store.unwrap_or(before.logical).min(before.logical);
+        let (copy_fits, automatic) = choose(expected, volume.total, available);
+        let migration = options.migration.or_else(|| Migration::parse(&self.config.compression.migration)).unwrap_or(automatic);
+        match migration {
+            // Refused up front when the copy would not fit, rather than halfway through. The
+            // reserve is then enforced continuously while writing, for estimates that prove
+            // optimistic.
+            Migration::Copy if !copy_fits => return Err(Error::NoSpace { needed: copy_needs(expected, volume.total), available }),
+            Migration::InPlace if available < reserve + IN_PLACE_BATCH.bytes => {
+                return Err(Error::NoSpace { needed: reserve + IN_PLACE_BATCH.bytes, available });
+            }
+            Migration::InPlace => return self.adopt_in_place(path, options, level, before, reserve, &throttle, &mut progress, started, cancel),
+            Migration::Copy => {}
         }
 
         let id = managed::new_id(path);
@@ -404,6 +475,131 @@ impl Context<'_> {
             duration_ms: started.elapsed().as_millis() as u64,
             warnings,
         })
+    }
+
+    /// Adopt `path` in place: set it aside behind the sealed placeholder, move its files into
+    /// the store one verified batch at a time, then serve the store at the path.
+    #[allow(clippy::too_many_arguments)]
+    fn adopt_in_place(
+        &self,
+        path: &Path,
+        options: &AdoptOptions,
+        level: i32,
+        before: crate::fingerprint::Fingerprint,
+        reserve: u64,
+        throttle: &Throttle<'_>,
+        progress: &mut Progress,
+        started: Instant,
+        cancel: &CancelToken,
+    ) -> Result<MigrationReport> {
+        // Everything that could stop the move halfway is checked while nothing has moved.
+        transfer::check_drainable(path)?;
+        let id = managed::new_id(path);
+        let backup = sidecar(path, "original", &id)?;
+        let container = managed::create_container(self.layout, self.volumes, self.uid, path, &id)?;
+        let mut journal = Journal::new(Operation::Adopt, Stage::Importing, &id, path, &backup);
+        let entries = std::fs::read_dir(path).at(path)?.count();
+        let set_aside = (|| -> Result<()> {
+            journal.advance(&container, Stage::Importing)?;
+            cancel.checkpoint()?;
+            ensure_idle(path, options.assume_idle)?;
+            journal.advance(&container, Stage::Draining)?;
+            std::fs::rename(path, &backup).at(path)?;
+            sync_parent(path)?;
+            mount::create_placeholder(path)?;
+            sync_parent(path)?;
+            Ok(())
+        })();
+        if let Err(error) = set_aside {
+            // Nothing moved yet: the original goes back under its name.
+            journal.stage = Stage::Switching;
+            if let Err(undo) = self.undo_adopt(&journal, &container) {
+                tracing::error!(path = %path.display(), error = %undo, "rollback incomplete; `slimmy repair` will finish it");
+            }
+            return Err(error);
+        }
+        // Written before the move, so that a move finished by recovery keeps its rule.
+        let mut origin =
+            Origin::new(&id, path, BackendId::SlimstoreFuse, options.rule.clone(), options.ecosystem.clone(), &self.config.compression.codec, level);
+        origin.files = before.files;
+        origin.logical_bytes = before.logical;
+        origin.physical_before = before.physical;
+        managed::write_json(&container.join(ORIGIN_FILE), &origin)?;
+        progress.phase = "optimize.move".into();
+        progress.bytes_total = Some(before.logical);
+        let warnings = self.drain(&journal, &container, level, reserve, &mut |bytes, current| {
+            // Pausing waits here. Cancelling takes effect once this directory is done: from
+            // here on, finishing is the way back to a usable directory.
+            let _ = cancel.checkpoint();
+            progress.bytes_processed = bytes;
+            progress.current = Some(current.display().to_string());
+            throttle.tick(progress);
+            Ok(())
+        })?;
+        progress.phase = "optimize.switch".into();
+        progress.bytes_total = None;
+        throttle.force(progress);
+        self.serve_drained(&journal, &container, level, Some(entries))?;
+        journal.advance(&container, Stage::Committed)?;
+        progress.phase = "optimize.cleanup".into();
+        throttle.force(progress);
+        self.finish_adopt(&journal, &container)?;
+        origin.physical_after = fingerprint(&container, &CancelToken::new()).map(|f| f.physical).unwrap_or(0);
+        managed::write_json(&container.join(ORIGIN_FILE), &origin)?;
+        progress.bytes_saved = origin.physical_before.saturating_sub(origin.physical_after);
+        throttle.force(progress);
+        Ok(MigrationReport {
+            path: path.to_path_buf(),
+            files: before.files,
+            logical_bytes: before.logical,
+            physical_before: origin.physical_before,
+            physical_after: origin.physical_after,
+            duration_ms: started.elapsed().as_millis() as u64,
+            warnings,
+        })
+    }
+
+    /// Move what is left of the set-aside original into the store: the first time, or again
+    /// after an interruption.
+    fn drain(&self, journal: &Journal, container: &Path, level: i32, reserve: u64, progress: transfer::Progress<'_>) -> Result<Vec<String>> {
+        let dir = container.join(STORE_DIR);
+        let mut store = if dir.exists() { Store::open(&dir, self.store_options(level)?)? } else { Store::create(&dir, self.store_options(level)?)? };
+        let times = container.join(DRAIN_TIMES);
+        let report = transfer::drain_tree(
+            &mut store,
+            &journal.sidecar,
+            &times,
+            IN_PLACE_BATCH,
+            &mut |batch| {
+                let available = safefs::free_space(container)?;
+                if available < reserve + batch {
+                    return Err(Error::NoSpace { needed: reserve + batch, available });
+                }
+                Ok(())
+            },
+            progress,
+        )?;
+        store.close()?;
+        let _ = std::fs::remove_file(&times);
+        Ok(report.warnings)
+    }
+
+    /// Serve a drained store at the path, in place of the sealed placeholder.
+    fn serve_drained(&self, journal: &Journal, container: &Path, level: i32, entries: Option<usize>) -> Result<()> {
+        let path = &journal.path;
+        if !mount::is_placeholder(path) {
+            return Err(Error::Refused(format!(
+                "{} is not Slimmy's placeholder any more; its data is safe in {}",
+                path.display(),
+                container.display()
+            )));
+        }
+        mount::start(&self.mount_request(container, path, level))?;
+        if mount::state(path) != MountState::Mounted || entries.is_some_and(|n| std::fs::read_dir(path).map(|d| d.count()).unwrap_or(usize::MAX) != n)
+        {
+            return Err(Error::Integrity(format!("the store mounted at {} does not show the expected content", path.display())));
+        }
+        Ok(())
     }
 
     /// Remove the set-aside original of a committed adoption.
@@ -609,6 +805,26 @@ impl Context<'_> {
                 }
             }
             (Operation::Adopt, Stage::Committed) => self.finish_adopt(journal, container).map(|()| "completed"),
+            // Part of the files may already be in the store and gone from the original:
+            // the move is finished, never undone.
+            (Operation::Adopt, Stage::Draining) => {
+                let level = managed::read_json::<Origin>(&container.join(ORIGIN_FILE)).map(|o| o.level).unwrap_or(self.config.compression.level_warm);
+                if mount::state(&journal.path) != MountState::Mounted {
+                    if journal.sidecar.exists() {
+                        let total = volumes::volume_for(self.volumes, &journal.path).map_or(0, |v| v.total);
+                        self.drain(journal, container, level, reserve(total), &mut |_, _| Ok(()))?;
+                    }
+                    if !container.join(ORIGIN_FILE).exists() {
+                        let origin =
+                            Origin::new(&journal.id, &journal.path, BackendId::SlimstoreFuse, None, None, &self.config.compression.codec, level);
+                        managed::write_json(&container.join(ORIGIN_FILE), &origin)?;
+                    }
+                    self.serve_drained(journal, container, level, None)?;
+                }
+                let mut journal = journal.clone();
+                journal.advance(container, Stage::Committed)?;
+                self.finish_adopt(&journal, container).map(|()| "completed")
+            }
             // The store is intact and still the only complete copy: drop the partial export.
             (Operation::Restore, Stage::Exporting) => {
                 if let Ok(md) = FileMeta::of(&journal.sidecar) {

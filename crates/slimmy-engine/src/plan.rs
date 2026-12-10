@@ -55,7 +55,7 @@ fn plan_id(report: &ScanReport, created_at: i64) -> String {
 /// Build the plan for `report` under `config`.
 pub fn build(report: &ScanReport, config: &Config, options: &PlanOptions) -> Plan {
     let created_at = slimmy_platform::now();
-    let mut plan = Plan { id: plan_id(report, created_at), created_at, actions: Vec::new(), skipped: Vec::new() };
+    let mut plan = Plan { id: plan_id(report, created_at), created_at, actions: Vec::new(), skipped: Vec::new(), migration: None };
     let mut next_id = 1u32;
     let mut push = |plan: &mut Plan,
                     kind: ActionKind,

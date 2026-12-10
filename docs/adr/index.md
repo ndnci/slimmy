@@ -9,7 +9,7 @@ costs. A decision is changed by a new record that supersedes the old one, never 
 | [0002](./0002-transparent-compression-backends.md) | A FUSE-served store as the reference backend, native compression where it is safe | Accepted |
 | [0003](./0003-store-format.md) | Log and segments are the truth; the SQLite index is derived | Accepted |
 | [0004](./0004-deduplication-without-hard-links.md) | Deduplicate with extent sharing, never hard links | Accepted |
-| [0005](./0005-migrations.md) | Copy, verify, then swap, with a journal | Accepted |
+| [0005](./0005-migrations.md) | Copy, verify, then swap, with a journal | Accepted, amended by 0013 |
 | [0006](./0006-processes.md) | Mount helpers outlive the daemon; interfaces are only clients | Accepted |
 | [0007](./0007-local-protocol.md) | JSON lines over a user-only Unix socket | Accepted |
 | [0008](./0008-docker.md) | Docker through its public interfaces only | Accepted |
@@ -17,3 +17,4 @@ costs. A decision is changed by a new record that supersedes the old one, never 
 | [0010](./0010-gpui.md) | GPUI for the desktop application | Accepted |
 | [0011](./0011-i18n.md) | Fluent catalogues shared by every interface | Accepted |
 | [0012](./0012-automation-never-deletes.md) | Automatic work never deletes | Accepted |
+| [0013](./0013-in-place-migration.md) | Move a folder in place, batch by batch, when the disk is nearly full | Accepted |

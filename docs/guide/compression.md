@@ -13,16 +13,19 @@ the filesystem ([backends](./backends.md)):
 
 ## How a folder becomes a store
 
-Moving a folder into a store — *adopting* it — follows copy → verify → swap, with a journal
-on disk announcing each step before it is taken
+Moving a folder into a store — *adopting* it — is announced step by step in a journal on disk
+before each step is taken. It works in one of two ways.
+
+**Safe copy** (`copy`) copies the whole folder, verifies it, then swaps
 ([ADR 0005](../adr/0005-migrations.md)):
 
 1. **Check.** The folder must be yours, idle, not protected, not a Git repository, not a mount
    point, and on a local, writable volume with FUSE. There must be enough free space for the
-   copy plus a reserve (1 % of the volume, between 64 MiB and 2 GiB).
+   store, a fifth more for the estimate's error, and a reserve (1 % of the volume, between
+   64 MiB and 2 GiB).
 2. **Copy** every file, directory, symbolic link, permission, timestamp and extended attribute
    into a new store on the same volume. A file that changes while it is copied aborts the
-   adoption.
+   adoption. The folder stays usable meanwhile.
 3. **Verify** the store against the original, byte for byte.
 4. **Swap.** The original is renamed aside and the store is mounted at the path. Between the
    two renames the path either does not exist or is a sealed placeholder that answers
@@ -30,8 +33,26 @@ on disk announcing each step before it is taken
 5. **Commit.** The set-aside original is removed. The saving reported is the difference
    measured on disk.
 
+**Space-saving** (`in-place`) needs only the reserve and 256 MiB free
+([ADR 0013](../adr/0013-in-place-migration.md)):
+
+1. **Check**, as above, except for the free space.
+2. **Set aside.** The folder is renamed aside and the sealed placeholder takes its path. The
+   folder is unavailable from here until step 4.
+3. **Move in batches** of 256 MiB or 4,096 files. Each batch is written to the store, made
+   durable and compared with the original files (BLAKE3) before those are deleted, so space is
+   freed as the move goes. Every file is always complete in one of the two places.
+4. **Serve and commit.** The store is mounted at the path.
+
+`compression.migration` chooses: `auto` (the default) copies only when the volume has room to
+spare, and saves space otherwise. The desktop application shows the choice before it starts,
+preselects the same mode, and disables the copy when it would not fit.
+
 A crash, a power cut or a kill at any step is handled when Slimmy next starts (or by
-`slimmy repair`): an adoption that had not committed is undone, one that had is finished.
+`slimmy repair`). A copy that had not committed is undone, and one that had is finished. A
+space-saving move is always finished, since undoing it would need the space it avoids.
+Cancelling a copy removes the partial store at once. Cancelling a space-saving move takes
+effect when the folder in progress is done.
 
 ## The store
 
