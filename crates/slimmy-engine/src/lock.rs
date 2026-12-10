@@ -13,20 +13,14 @@ pub struct JobLock {
     file: File,
 }
 
-#[cfg(unix)]
+/// An exclusive lock on the whole file, without waiting: `flock` on Unix, `LockFileEx` on
+/// Windows. Released when the file is closed, including by the kernel when the process dies.
 fn try_lock(file: &File) -> std::io::Result<bool> {
-    use std::os::fd::AsRawFd;
-    // SAFETY: the descriptor is open for the duration of the call.
-    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
-        return Ok(true);
+    match file.try_lock() {
+        Ok(()) => Ok(true),
+        Err(std::fs::TryLockError::WouldBlock) => Ok(false),
+        Err(std::fs::TryLockError::Error(error)) => Err(error),
     }
-    let error = std::io::Error::last_os_error();
-    if error.kind() == std::io::ErrorKind::WouldBlock { Ok(false) } else { Err(error) }
-}
-
-#[cfg(not(unix))]
-fn try_lock(_file: &File) -> std::io::Result<bool> {
-    Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "job locking is not implemented on this platform"))
 }
 
 impl JobLock {
@@ -48,7 +42,8 @@ impl JobLock {
                 format!("another Slimmy operation is running ({holder})")
             }));
         }
-        // Who holds it, for the message above. Informative only: the lock is the flock.
+        // Who holds it, for the message above. Informative only: the lock is the file lock. (On
+        // Windows the lock also keeps others from reading the file, so they get the plain message.)
         file.set_len(0).map_err(io)?;
         file.seek(SeekFrom::Start(0)).map_err(io)?;
         write!(file, "{what}, pid {}", std::process::id()).map_err(io)?;
@@ -63,7 +58,7 @@ impl Drop for JobLock {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -73,7 +68,9 @@ mod tests {
         let path = dir.path().join("data/jobs.lock");
         let first = JobLock::acquire(&path, "optimize").expect("first");
         match JobLock::acquire(&path, "restore") {
-            Err(Error::Busy(message)) => assert!(message.contains("optimize") && message.contains(&std::process::id().to_string()), "{message}"),
+            Err(Error::Busy(message)) => {
+                assert!(!cfg!(unix) || (message.contains("optimize") && message.contains(&std::process::id().to_string())), "{message}")
+            }
             other => panic!("{other:?}"),
         }
         drop(first);
