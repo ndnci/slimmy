@@ -228,6 +228,7 @@ fn details(view: &View, p: &Project, cx: &App) -> AnyElement {
         let state: SharedString = ui::capitalized(match m {
             Some(m) => SharedString::from(i18n.id("state", &m.state)),
             None if target.active => t(cx, "reason-active"),
+            None if target.blocked.is_some() => t(cx, "reason-unmovable"),
             None => i18n.id("tier", target.tier.id()).into(),
         });
         let mut line = div()
@@ -286,11 +287,25 @@ fn details(view: &View, p: &Project, cx: &App) -> AnyElement {
     let r2 = root.clone();
     let protect = view.act(move |s, cx| s.edit_list("scan.protected", r2.clone(), !protected, cx));
     let reveal_path = p.root.clone();
+    // Act on this project now, rather than wait for the automatic check.
+    let savable = p.targets.iter().any(|t| managed.iter().all(|m| m.origin.path != t.path) && t.estimate.compression + t.estimate.dedup > 0);
+    let r3 = p.root.clone();
+    let optimize = view.act(move |s, cx| s.review_project(r3.clone(), cx));
     panel = panel.child(
         div()
             .flex()
             .flex_wrap()
             .gap(rems(0.5))
+            .when(savable && !protected, |el| {
+                el.child(
+                    button("optimize-project", t(cx, "desk-optimize-project"))
+                        .primary()
+                        .icon("bolt")
+                        .disabled(busy)
+                        .description(t(cx, "desk-optimize-project-detail"))
+                        .on_click(optimize),
+                )
+            })
             .child(
                 button("approve", t(cx, if approved { "desk-unapprove" } else { "desk-approve" }))
                     .icon("bolt")

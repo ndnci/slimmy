@@ -15,7 +15,10 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-actions!(slimmy, [FocusNext, FocusPrevious, GoDashboard, GoProjects, GoDocker, GoStorage, GoActivity, GoSettings, Refresh, CloseWindow, Dismiss]);
+actions!(
+    slimmy,
+    [FocusNext, FocusPrevious, GoDashboard, GoProjects, GoDocker, GoStorage, GoActivity, GoSettings, Refresh, CloseWindow, Dismiss, ToggleFullScreen]
+);
 
 const CONTEXT: &str = "Slimmy";
 
@@ -49,6 +52,9 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("f5", Refresh, Some(CONTEXT)),
         KeyBinding::new(primary!("w"), CloseWindow, Some(CONTEXT)),
         KeyBinding::new("escape", Dismiss, Some(CONTEXT)),
+        KeyBinding::new("f11", ToggleFullScreen, Some(CONTEXT)),
+        #[cfg(target_os = "macos")]
+        KeyBinding::new("ctrl-cmd-f", ToggleFullScreen, Some(CONTEXT)),
     ]);
 }
 
@@ -69,7 +75,6 @@ pub struct Ui {
     pub docker_tab: &'static str,
     pub activity_filter: &'static str,
     pub settings_section: &'static str,
-    pub plan_open: bool,
 }
 
 impl Default for Ui {
@@ -81,7 +86,6 @@ impl Default for Ui {
             docker_tab: "overview",
             activity_filter: "all",
             settings_section: "general",
-            plan_open: false,
         }
     }
 }
@@ -309,7 +313,9 @@ impl Render for Root {
                         .child(div().id("main").role(Role::Main).flex_1().min_h(px(0.)).child(ui::scroll_area(
                             "content",
                             &self.content_scroll,
-                            div().p(rems(1.6)).max_w(rems(78.)).w_full().child(crate::screens::render(&view, cx)),
+                            // On a wide window the content takes the room and stays centred; text keeps
+                            // its own measure inside.
+                            div().p(rems(1.6)).max_w(rems(112.)).w_full().mx_auto().child(crate::screens::render(&view, cx)),
                             cx,
                         ))),
                 )
@@ -332,6 +338,7 @@ impl Render for Root {
             .on_action(cx.listener(|r, _: &GoActivity, _, cx| r.go(Screen::Activity, cx)))
             .on_action(cx.listener(|r, _: &GoSettings, _, cx| r.go(Screen::Settings, cx)))
             .on_action(cx.listener(|r, _: &Refresh, _, cx| r.state.update(cx, |s, cx| s.refresh(cx))))
+            .on_action(cx.listener(|_, _: &ToggleFullScreen, window, _| window.toggle_fullscreen()))
             .on_action(cx.listener(|_, _: &CloseWindow, window, cx| {
                 if may_close(&cx.entity(), cx) {
                     window.remove_window();
@@ -529,7 +536,7 @@ fn daemon_card(view: &View, cx: &App) -> impl IntoElement {
             false,
             t(cx, "desk-daemon-paused"),
             Some(match status.paused_until {
-                Some(until) => f(cx, "desk-until", &[("time", i18n.date_time(until).as_str().into())]),
+                Some(until) => f(cx, "desk-until", &[("time", i18n.relative(until, slimmy_platform::now()).as_str().into())]),
                 None => t(cx, "desk-until-resumed"),
             }),
         ),
@@ -541,7 +548,7 @@ fn daemon_card(view: &View, cx: &App) -> impl IntoElement {
                 t_.data,
                 true,
                 t(cx, "desk-daemon-active"),
-                status.next_cycle_at.map(|at| f(cx, "desk-next-cycle", &[("time", i18n.date_time(at).as_str().into())])),
+                status.next_cycle_at.map(|at| f(cx, "desk-next-cycle", &[("time", i18n.relative(at, slimmy_platform::now()).as_str().into())])),
             ),
         },
         Daemon::NotRunning => (t_.danger.fg, false, t(cx, "desk-daemon-off"), Some(t(cx, &format!("desk-service-{}", data.service)))),
@@ -556,8 +563,29 @@ fn daemon_card(view: &View, cx: &App) -> impl IntoElement {
         let act = view.act(|s, cx| s.resume_automation(cx));
         Some(button("daemon-resume", t(cx, "desk-resume")).icon("play").ghost().on_click(act).into_any_element())
     } else if running {
-        let act = view.act(|s, cx| s.pause_automation(Some(60), cx));
-        Some(button("daemon-pause", t(cx, "desk-pause-hour")).icon("pause").ghost().on_click(act).into_any_element())
+        // Two lengths of pause: an hour (it comes back by itself) or until the person resumes.
+        let hour = view.act(|s, cx| s.pause_automation(Some(60), cx));
+        let forever = view.act(|s, cx| s.pause_automation(None, cx));
+        Some(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(rems(0.3))
+                .child(
+                    button("daemon-pause", t(cx, "desk-pause-hour"))
+                        .icon("pause")
+                        .ghost()
+                        .description(t(cx, "desk-pause-hour-detail"))
+                        .on_click(hour),
+                )
+                .child(
+                    button("daemon-pause-forever", t(cx, "desk-pause-forever"))
+                        .ghost()
+                        .description(t(cx, "desk-pause-forever-detail"))
+                        .on_click(forever),
+                )
+                .into_any_element(),
+        )
     } else {
         None
     };

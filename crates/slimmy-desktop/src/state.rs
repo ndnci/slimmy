@@ -297,11 +297,12 @@ pub struct Allowed {
     pub compression: bool,
     pub dedup: bool,
     pub cleanup: bool,
+    pub docker: bool,
 }
 
 impl Default for Allowed {
     fn default() -> Self {
-        Allowed { compression: true, dedup: true, cleanup: false }
+        Allowed { compression: true, dedup: true, cleanup: false, docker: false }
     }
 }
 
@@ -312,7 +313,8 @@ pub fn action_path(kind: &ActionKind) -> Option<&Path> {
         ActionKind::CompressNative { path, .. }
         | ActionKind::AdoptIntoStore { path }
         | ActionKind::CleanDirectory { path }
-        | ActionKind::PruneCache { path } => Some(path),
+        | ActionKind::PruneCache { path }
+        | ActionKind::FixAccess { path } => Some(path),
         ActionKind::DedupFiles { paths, .. } => paths.first().map(PathBuf::as_path),
         ActionKind::DockerRemove { .. } | ActionKind::DockerBuildCachePrune { .. } => None,
     }
@@ -355,11 +357,59 @@ pub fn disk_effects<'a>(volumes: &[Volume], items: impl IntoIterator<Item = (&'a
         .collect()
 }
 
+/// Add what Docker could give back to `plan`, unticked, when Docker is turned on and a local
+/// engine answers. Read-only here; every resource is checked again just before removal.
+fn add_docker(engine: &slimmy_engine::Engine, plan: &mut Plan) {
+    if !engine.config.docker.enabled {
+        return;
+    }
+    let all = slimmy_docker::contexts();
+    let Some(context) = all.iter().find(|c| c.current).or(all.first()) else { return };
+    // No engine running, a remote context not allowed: the plan simply holds no Docker part.
+    let Ok(report) = slimmy_docker::analyze(context, &engine.config.docker) else { return };
+    let cleanup = slimmy_docker::plan_cleanup(&report, &engine.config.docker, slimmy_docker::CleanupOptions::from_config(&engine.config.docker));
+    let first = plan.actions.iter().map(|a| a.id).max().unwrap_or(0) + 1;
+    plan.actions.extend(cleanup.actions(first));
+}
+
+/// What a change of the action `kind` to `on` implies for the others in `plan`.
+fn follow_choice(plan: &mut Plan, kind: &ActionKind, on: bool) {
+    let Some(path) = action_path(kind).map(Path::to_path_buf) else { return };
+    for other in &mut plan.actions {
+        let Some(other_path) = action_path(&other.kind) else { continue };
+        let excluded = match (kind, &other.kind) {
+            // Deleting P: nothing else on P or inside it.
+            (
+                ActionKind::CleanDirectory { .. },
+                ActionKind::AdoptIntoStore { .. } | ActionKind::CompressNative { .. } | ActionKind::PruneCache { .. },
+            ) => on && other_path.starts_with(&path),
+            (ActionKind::CleanDirectory { .. }, ActionKind::CleanDirectory { .. }) => on && other_path != path && other_path.starts_with(&path),
+            // Compressing P: P itself is not deleted (its parts may still be cleaned first).
+            (ActionKind::AdoptIntoStore { .. } | ActionKind::CompressNative { .. }, ActionKind::CleanDirectory { .. }) => on && other_path == path,
+            _ => false,
+        };
+        if excluded {
+            other.selected = false;
+        }
+        let needs_fix =
+            !matches!(kind, ActionKind::FixAccess { .. }) && matches!(other.kind, ActionKind::FixAccess { .. }) && path.starts_with(other_path);
+        if on && needs_fix {
+            other.selected = true;
+        }
+        let needed_fix =
+            matches!(kind, ActionKind::FixAccess { .. }) && !matches!(other.kind, ActionKind::FixAccess { .. }) && other_path.starts_with(&path);
+        if !on && needed_fix {
+            other.selected = false;
+        }
+    }
+}
+
 pub fn category(kind: &ActionKind) -> &'static str {
     match kind {
         ActionKind::CompressNative { .. } | ActionKind::AdoptIntoStore { .. } => "compression",
         ActionKind::DedupFiles { .. } => "dedup",
         ActionKind::CleanDirectory { .. } | ActionKind::PruneCache { .. } => "cleanup",
+        ActionKind::FixAccess { .. } => "access",
         ActionKind::DockerRemove { .. } | ActionKind::DockerBuildCachePrune { .. } => "docker",
     }
 }
@@ -399,7 +449,6 @@ pub struct AppState {
     pub planner_selected: Vec<u32>,
     pub allowed: Allowed,
     /// The user confirmed, for this plan, that the listed deletions cannot be undone.
-    pub cleanup_acknowledged: bool,
     /// The last action ticked or unticked by itself: a shift-click selects from it.
     pub plan_anchor: Option<u32>,
     /// How folders move into their stores, when the user chose; otherwise what the free
@@ -428,7 +477,6 @@ impl AppState {
             plan: None,
             planner_selected: Vec::new(),
             allowed: Allowed::default(),
-            cleanup_acknowledged: false,
             plan_anchor: None,
             migration_choice: None,
             quit_when_idle: false,
@@ -511,12 +559,19 @@ impl AppState {
                 state.refreshing = false;
                 match loaded {
                     Ok(data) => {
-                        if state.data.is_none() {
+                        let first = state.data.is_none();
+                        if first {
                             state.docker.options = CleanupOptions::from_config(&data.config.docker);
                         }
+                        // The plan of the last scan is ready when the window opens: there is
+                        // nothing to ask for before reviewing it.
+                        let plan_now = first && data.config.general.onboarded && data.last_scan.is_some() && state.plan.is_none();
                         state.data = Some(data);
                         state.load_error = None;
                         state.maybe_check_updates(cx);
+                        if plan_now {
+                            state.plan_from_last_scan(cx);
+                        }
                     }
                     Err(e) => state.load_error = Some(e),
                 }
@@ -577,7 +632,6 @@ impl AppState {
                     Finished::Scan(_, plan) | Finished::Plan(plan) => self.set_plan((**plan).clone()),
                     Finished::Optimize(_) => {
                         self.plan = None;
-                        self.cleanup_acknowledged = false;
                     }
                     Finished::Docker(report) => {
                         self.docker.report = Some(report.clone());
@@ -608,7 +662,6 @@ impl AppState {
     pub fn set_plan(&mut self, plan: Plan) {
         self.planner_selected = plan.actions.iter().filter(|a| a.selected).map(|a| a.id).collect();
         self.plan = Some(plan);
-        self.cleanup_acknowledged = false;
         self.plan_anchor = None;
         self.apply_allowed();
     }
@@ -623,7 +676,8 @@ impl AppState {
                 let on = match category(&action.kind) {
                     "compression" => allowed.compression,
                     "dedup" => allowed.dedup,
-                    "cleanup" => false,
+                    // Deletions, Docker removals and the administrator's password: never on the
+                    // user's behalf.
                     _ => false,
                 };
                 action.selected = on && planner.contains(&action.id);
@@ -632,25 +686,56 @@ impl AppState {
     }
 
     /// Tick or untick the actions `ids`. A category the user did not allow stays out of the
-    /// plan, one action at a time too; ticking or unticking a deletion asks for the
-    /// acknowledgement again.
+    /// plan, one action at a time too. Choices that exclude each other follow: deleting a
+    /// directory unticks compressing it (and cleaning parts of it), compressing it unticks
+    /// deleting it; what needs the files given back first ticks that fix, and unticking the
+    /// fix unticks what needed it.
     pub fn set_actions(&mut self, ids: &[u32], on: bool, cx: &mut Context<Self>) {
         let allowed = self.allowed;
         let Some(plan) = &mut self.plan else { return };
+        let mut changed: Vec<(ActionKind, bool)> = Vec::new();
         for action in plan.actions.iter_mut().filter(|a| ids.contains(&a.id)) {
             let permitted = match category(&action.kind) {
                 "compression" => allowed.compression,
                 "dedup" => allowed.dedup,
                 "cleanup" => allowed.cleanup,
+                "docker" => allowed.docker,
                 _ => true,
             };
             if (on && !permitted) || action.selected == on {
                 continue;
             }
             action.selected = on;
-            if matches!(action.kind, ActionKind::CleanDirectory { .. } | ActionKind::PruneCache { .. }) {
-                self.cleanup_acknowledged = false;
-            }
+            changed.push((action.kind.clone(), on));
+        }
+        for (kind, on) in changed {
+            follow_choice(plan, &kind, on);
+        }
+        cx.notify();
+    }
+
+    /// "Optimize now" on one project: the plan keeps only what saves space under `root` without
+    /// deleting anything, ticked, and opens on the dashboard for the one confirmation. Deletions
+    /// under it stay offered, unticked. With no plan yet, one is built from the last scan first.
+    pub fn review_project(&mut self, root: PathBuf, cx: &mut Context<Self>) {
+        let allowed = self.allowed;
+        self.screen = Screen::Dashboard;
+        let Some(plan) = &mut self.plan else {
+            self.plan_from_last_scan(cx);
+            return;
+        };
+        // What needs the administrator's password first stays for the person to tick.
+        let fixes: Vec<PathBuf> =
+            plan.actions.iter().filter_map(|a| if let ActionKind::FixAccess { path } = &a.kind { Some(path.clone()) } else { None }).collect();
+        for action in &mut plan.actions {
+            let path = action_path(&action.kind);
+            let inside = path.is_some_and(|p| p.starts_with(&root) && !fixes.iter().any(|f| p.starts_with(f)));
+            let permitted = match category(&action.kind) {
+                "compression" => allowed.compression,
+                "dedup" => allowed.dedup,
+                _ => false,
+            };
+            action.selected = inside && permitted;
         }
         cx.notify();
     }
@@ -716,9 +801,11 @@ impl AppState {
         })
     }
 
-    pub fn needs_acknowledgement(&self) -> bool {
-        self.plan.as_ref().is_some_and(|p| {
-            p.actions.iter().any(|a| a.selected && matches!(a.kind, ActionKind::CleanDirectory { .. } | ActionKind::PruneCache { .. }))
+    /// The deletions selected: how many, and what they should give back.
+    pub fn selected_deletions(&self) -> (usize, u64) {
+        self.plan.as_ref().map_or((0, 0), |p| {
+            let deletions = p.selected().filter(|a| a.reversibility == slimmy_core::plan::Reversibility::Irreversible);
+            deletions.fold((0, 0), |(n, size), a| (n + 1, size + a.estimated_savings))
         })
     }
 
@@ -731,7 +818,8 @@ impl AppState {
             };
             match engine.scan(mode, roots, sink, cancel) {
                 Ok(report) => {
-                    let plan = engine.plan(&report, &PlanOptions { include_cleanup, ..PlanOptions::default() });
+                    let mut plan = engine.plan(&report, &PlanOptions { include_cleanup, ..PlanOptions::default() });
+                    add_docker(engine, &mut plan);
                     Finished::Scan(Box::new(report), Box::new(plan))
                 }
                 Err(Error::Cancelled) => Finished::Cancelled,
@@ -743,15 +831,43 @@ impl AppState {
     /// A plan from the last scan, for review.
     pub fn plan_from_last_scan(&mut self, cx: &mut Context<Self>) {
         self.run(JobKind::Plan, cx, move |engine, _, _| match engine.last_scan() {
-            Some(report) => Finished::Plan(Box::new(engine.plan(&report, &PlanOptions { include_cleanup: true, ..PlanOptions::default() }))),
+            Some(report) => {
+                let mut plan = engine.plan(&report, &PlanOptions { include_cleanup: true, ..PlanOptions::default() });
+                add_docker(engine, &mut plan);
+                Finished::Plan(Box::new(plan))
+            }
             None => Finished::Failed(Error::NotFound("no scan yet".into())),
+        });
+    }
+
+    /// Give a directory's content back to the user (the system asks for the administrator's
+    /// password when another user owns part of it), from the activity log. It goes through the
+    /// engine like any planned action: checked again, locked, recorded.
+    pub fn fix_access(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let action = slimmy_core::plan::Action {
+            id: 1,
+            kind: ActionKind::FixAccess { path },
+            reason: "unmovable".into(),
+            ecosystem: None,
+            estimated_savings: 0,
+            risk: slimmy_core::plan::Risk::Low,
+            reversibility: slimmy_core::plan::Reversibility::Reversible,
+            selected: true,
+        };
+        let plan = Plan { id: "fix-access".into(), created_at: slimmy_platform::now(), actions: vec![action], skipped: Vec::new(), migration: None };
+        self.run(JobKind::Optimize, cx, move |engine, sink, cancel| {
+            let _lock = match engine.job_lock("slimmy desktop: fix access") {
+                Ok(lock) => lock,
+                Err(e) => return Finished::Failed(e),
+            };
+            Finished::Optimize(Box::new(engine.apply(&plan, None, None, sink, cancel)))
         });
     }
 
     pub fn optimize(&mut self, cx: &mut Context<Self>) {
         let Some(mut plan) = self.plan.clone() else { return };
         plan.migration = self.migration().map(|m| m.id().to_string());
-        if plan.selected().count() == 0 || (self.needs_acknowledgement() && !self.cleanup_acknowledged) {
+        if plan.selected().count() == 0 {
             return;
         }
         self.applied_paths = plan.selected().filter_map(|a| action_path(&a.kind).map(|p| (a.id, p.to_path_buf()))).collect();

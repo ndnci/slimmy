@@ -116,8 +116,7 @@ pub fn render(o: &Onboarding, view: &View, scroller: &ui::Scroller, cx: &App) ->
         ),
         4 | 10 => None,
         9 => {
-            let blocked =
-                view.s.plan.as_ref().is_none_or(|p| p.selected().count() == 0) || (view.s.needs_acknowledgement() && !view.s.cleanup_acknowledged);
+            let blocked = view.s.plan.as_ref().is_none_or(|p| p.selected().count() == 0);
             Some(
                 button("onb-optimize", t(cx, "desk-optimize-now"))
                     .primary()
@@ -359,6 +358,12 @@ fn step_content(o: &Onboarding, step: usize, view: &View, cx: &App) -> AnyElemen
         5 => {
             let Some(scan) = scan else { return div().into_any_element() };
             let savable = scan.estimate.compression + scan.estimate.dedup;
+            // Docker is analyzed with the scan (when it runs here): what it could give back.
+            let docker: u64 = view
+                .s
+                .plan
+                .as_ref()
+                .map_or(0, |p| p.actions.iter().filter(|a| crate::state::category(&a.kind) == "docker").map(|a| a.estimated_savings).sum());
             ui::card(cx)
                 .child(
                     div()
@@ -391,7 +396,15 @@ fn step_content(o: &Onboarding, step: usize, view: &View, cx: &App) -> AnyElemen
                             i18n.bytes(scan.estimate.cleanup),
                             Some(t(cx, "desk-onb-regenerable-detail")),
                             cx,
-                        )),
+                        ))
+                        .when(docker > 0, |el| {
+                            el.child(ui::stat(
+                                t(cx, "desk-onb-docker"),
+                                format!("≈ {}", i18n.bytes(docker)),
+                                Some(t(cx, "desk-onb-docker-detail")),
+                                cx,
+                            ))
+                        }),
                 )
                 .children(ui::disk_effects(
                     &crate::state::disk_effects(
@@ -435,10 +448,7 @@ fn step_content(o: &Onboarding, step: usize, view: &View, cx: &App) -> AnyElemen
                 "desk-plan-total",
                 &[("count", selected.into()), ("size", i18n.bytes(plan.estimated_savings()).as_str().into())],
             )));
-            card = card.children(review::plan_effects(view, cx)).child(review::mode_choice(view, cx));
-            if view.s.needs_acknowledgement() {
-                card = card.child(review::acknowledgement(view, cx));
-            }
+            card = card.children(review::plan_effects(view, cx)).child(review::mode_choice(view, cx)).child(review::deletion_summary(view, cx));
             card = card.child(ui::small(t(cx, "desk-onb-optimize-note"), cx));
             card.into_any_element()
         }

@@ -37,7 +37,7 @@ run() {
     env -i PATH="$bin:/usr/local/bin:/usr/bin:/bin" HOME="$HOME" LANG=C.UTF-8 SLIMMY_LANG="${SLIMMY_LANG:-en}" \
         XDG_CONFIG_HOME="$XDG_CONFIG_HOME" XDG_DATA_HOME="$XDG_DATA_HOME" XDG_STATE_HOME="$XDG_STATE_HOME" \
         XDG_CACHE_HOME="$XDG_CACHE_HOME" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
-        DISPLAY="${DISPLAY:-}" GPUI_X11_SCALE_FACTOR=2 "$@"
+        DISPLAY="${DISPLAY:-}" GPUI_X11_SCALE_FACTOR="${SCALE:-2}" "$@"
 }
 
 echo "== Demo projects"
@@ -158,3 +158,19 @@ walk() { # theme, last step to reach (9 or 12)
 
 walk light 9
 walk dark 12
+
+echo "== The application at common window widths"
+# At scale 1, so that the virtual screen holds a window as wide as a 2560 px monitor.
+SCALE=1 launch "$out/desktop-wide.log"
+sleep 8
+for size in 1280x800 1920x1080 2560x1440; do
+    xdotool windowsize --sync "$wid" "${size%x*}" "${size#*x}"
+    sleep 2
+    shot "wide-$size"
+done
+for screen in 2:projects 5:activity; do
+    xdotool windowfocus --sync "$wid" key "ctrl+${screen%%:*}"
+    sleep 2
+    shot "wide-${screen#*:}"
+done
+quit

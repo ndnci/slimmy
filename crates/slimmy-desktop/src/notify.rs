@@ -16,8 +16,8 @@ pub fn finished(kind: &JobKind, finished: &Finished, config: Option<&Config>, cx
             let saved = report.saved_compression + report.saved_dedup + report.freed_cleanup;
             (t(cx, "app-name"), f(cx, "notice-optimized", &[("size", i18n.bytes(saved).as_str().into())]))
         }
-        Finished::Optimize(report) if n.on_error && report.failed() > 0 => (t(cx, "app-name"), t(cx, "notice-action-failed")),
-        Finished::Failed(_) if n.on_error && *kind != JobKind::Docker => (t(cx, "app-name"), t(cx, "notice-action-failed")),
+        Finished::Optimize(report) if n.on_error && report.failed() > 0 => (t(cx, "app-name"), t(cx, "notice-cycle-failed")),
+        Finished::Failed(_) if n.on_error && *kind != JobKind::Docker => (t(cx, "app-name"), t(cx, "notice-cycle-failed")),
         Finished::Scan(report, _) if n.on_completion => {
             let savable = report.estimate.compression + report.estimate.dedup;
             (t(cx, "app-name"), f(cx, "desk-notice-scanned", &[("size", i18n.bytes(savable).as_str().into())]))

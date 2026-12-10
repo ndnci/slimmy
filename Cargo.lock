@@ -5238,6 +5238,7 @@ dependencies = [
  "fluent-bundle",
  "fluent-syntax",
  "intl-memoizer",
+ "libc",
  "slimmy-core",
  "unic-langid",
 ]

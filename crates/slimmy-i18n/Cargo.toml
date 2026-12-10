@@ -15,5 +15,8 @@ intl-memoizer = "0.5.3"
 slimmy-core = { version = "0.3.0", path = "../slimmy-core" }
 unic-langid = "0.9.6"
 
+[target."cfg(unix)".dependencies]
+libc = "0.2.191"
+
 [lints]
 workspace = true

@@ -126,13 +126,26 @@ pub struct I18n {
     language: &'static Language,
     bundle: FluentBundle<FluentResource>,
     fallback: Option<FluentBundle<FluentResource>>,
+    /// Dates and times in the machine's time zone (the default), or in UTC.
+    local_time: bool,
 }
 
 impl I18n {
     /// `language` may be `auto`, a tag, or a locale name; anything unknown means English.
     pub fn new(language: &str) -> I18n {
         let language = find(resolve(language)).unwrap_or(&LANGUAGES[0]);
-        I18n { language, bundle: bundle(language), fallback: (language.tag != DEFAULT_LANGUAGE).then(|| bundle(&LANGUAGES[0])) }
+        I18n { language, bundle: bundle(language), fallback: (language.tag != DEFAULT_LANGUAGE).then(|| bundle(&LANGUAGES[0])), local_time: true }
+    }
+
+    /// Dates and times in UTC rather than the machine's time zone.
+    pub fn in_utc(mut self) -> I18n {
+        self.local_time = false;
+        self
+    }
+
+    /// Seconds to add to a Unix time to read it on the wall clock here.
+    fn offset(&self, unix_seconds: i64) -> i64 {
+        if self.local_time { utc_offset(unix_seconds) } else { 0 }
     }
 
     pub fn tag(&self) -> &'static str {
@@ -234,9 +247,9 @@ impl I18n {
         )
     }
 
-    /// A calendar date (UTC) in the language's numeric form.
+    /// A calendar date (local time) in the language's numeric form.
     pub fn date(&self, unix_seconds: i64) -> String {
-        let (year, month, day) = civil(unix_seconds);
+        let (year, month, day) = civil(unix_seconds + self.offset(unix_seconds));
         let s = self.language.date_separator;
         match self.language.date_order {
             "dmy" => format!("{day:02}{s}{month:02}{s}{year:04}"),
@@ -245,10 +258,30 @@ impl I18n {
         }
     }
 
-    /// Date and time of day (UTC).
+    /// Date and time of day (local time).
     pub fn date_time(&self, unix_seconds: i64) -> String {
-        let seconds = unix_seconds.rem_euclid(86_400);
+        let seconds = (unix_seconds + self.offset(unix_seconds)).rem_euclid(86_400);
         format!("{} {:02}:{:02}", self.date(unix_seconds), seconds / 3600, seconds % 3600 / 60)
+    }
+
+    /// How far `at` is from `now`, to the minute: "in 3 h 20 min", "12 min ago", "in a moment".
+    /// A day or more away, the date and time instead.
+    pub fn relative(&self, at: i64, now: i64) -> String {
+        let delta = at - now;
+        if delta.abs() < 60 {
+            return self.t(if delta >= 0 { "time-soon" } else { "time-just-now" });
+        }
+        let minutes = (delta.unsigned_abs() + 30) / 60;
+        if minutes >= 24 * 60 {
+            return self.date_time(at);
+        }
+        let (h, min) = (self.t("unit-hour"), self.t("unit-minute"));
+        let span = match (minutes / 60, minutes % 60) {
+            (0, m) => format!("{m} {min}"),
+            (hours, 0) => format!("{hours} {h}"),
+            (hours, m) => format!("{hours} {h} {m:02} {min}"),
+        };
+        self.get(if delta > 0 { "time-in" } else { "time-ago" }, &[("span", span.as_str().into())])
     }
 
     /// A duration in the two largest units that matter (`1 h 05 min`, `42 s`).
@@ -265,6 +298,23 @@ impl I18n {
             format!("{} {s}", self.decimal(duration.as_secs_f64(), 1))
         }
     }
+}
+
+/// The machine's offset from UTC at `unix_seconds`, daylight saving included.
+#[cfg(unix)]
+fn utc_offset(unix_seconds: i64) -> i64 {
+    let time = unix_seconds as libc::time_t;
+    // SAFETY: `tm` is plain data that `localtime_r` fills; both pointers are valid for the call.
+    unsafe {
+        let mut tm: libc::tm = std::mem::zeroed();
+        if libc::localtime_r(&time, &mut tm).is_null() { 0 } else { tm.tm_gmtoff as i64 }
+    }
+}
+
+/// Without the C library's time zone database, times are shown in UTC.
+#[cfg(not(unix))]
+fn utc_offset(_: i64) -> i64 {
+    0
 }
 
 /// Year, month, day of a Unix time (UTC, proleptic Gregorian).
@@ -396,7 +446,7 @@ mod tests {
 
     #[test]
     fn numbers_sizes_dates_and_durations_follow_the_language() {
-        let (en, fr, de, ja) = (I18n::new("en"), I18n::new("fr"), I18n::new("de"), I18n::new("ja"));
+        let (en, fr, de, ja) = (I18n::new("en").in_utc(), I18n::new("fr").in_utc(), I18n::new("de").in_utc(), I18n::new("ja").in_utc());
         assert_eq!(en.number(1_234_567), "1,234,567");
         assert_eq!(de.number(1_234_567), "1.234.567");
         assert_eq!(fr.number(999), "999");
@@ -409,6 +459,13 @@ mod tests {
         assert_eq!(de.date(1_796_947_200), "11.12.2026");
         assert_eq!(ja.date(1_796_947_200), "2026/12/11");
         assert_eq!(en.date_time(1_796_947_200 + 3723), "2026-12-11 01:02");
+        assert_eq!(en.relative(1000 + 3 * 3600 + 20 * 60, 1000), "in 3 h 20 min");
+        assert_eq!(en.relative(1000 + 12 * 60 + 10, 1000), "in 12 min");
+        assert_eq!(en.relative(1000 + 2 * 3600, 1000), "in 2 h");
+        assert_eq!(en.relative(1000 + 20, 1000), "in a moment");
+        assert_eq!(en.relative(1000, 1000 + 5 * 60), "5 min ago");
+        assert_eq!(en.relative(1_796_947_200 + 2 * 86_400, 1_796_947_200), "2026-12-13 00:00");
+        assert_eq!(fr.relative(1000 + 90 * 60, 1000), "dans 1 h 30 min");
         assert_eq!(en.duration(Duration::from_secs(3900)), "1 h 05 min");
         assert_eq!(en.duration(Duration::from_secs(75)), "1 min 15 s");
         assert_eq!(de.duration(Duration::from_millis(1500)), "1,5 s");

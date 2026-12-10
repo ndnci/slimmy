@@ -6,7 +6,7 @@ use crate::app::View;
 use crate::state::{Daemon, f, i18n, t};
 use crate::ui::{self, button, theme};
 use gpui::{AnyElement, App, IntoElement, ParentElement, Role, SharedString, Styled, div, prelude::*, rems};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 /// A history kind (`adopt-into-store`, `restore`, `repair`...) in words.
@@ -66,9 +66,16 @@ pub fn render(view: &View, cx: &App) -> AnyElement {
             } else if !status.automation {
                 t(cx, "daemon-idle-manual")
             } else {
-                status
-                    .next_cycle_at
-                    .map_or_else(|| t(cx, "daemon-idle"), |at| i18n.get("daemon-next-cycle", &[("time", i18n.date_time(at).as_str().into())]).into())
+                status.next_cycle_at.map_or_else(
+                    || t(cx, "daemon-idle"),
+                    |at| {
+                        i18n.get(
+                            "daemon-next-cycle",
+                            &[("time", format!("{} ({})", i18n.relative(at, slimmy_platform::now()), i18n.date_time(at)).as_str().into())],
+                        )
+                        .into()
+                    },
+                )
             };
             now = now.child(ui::field(t(cx, "desk-scheduled"), next, cx));
             if let Some(at) = status.last_cycle_at {
@@ -128,7 +135,10 @@ pub fn render(view: &View, cx: &App) -> AnyElement {
             &w,
             cx,
         ));
+    // Only the latest entry for a directory offers its fix: an older failure may be fixed.
+    let mut latest = std::collections::HashSet::new();
     for h in entries.iter().take(200) {
+        let is_latest = latest.insert((h.kind.as_str(), h.path.as_str()));
         let (tone, glyph) = match h.outcome.as_str() {
             "done" => (t_.success, "check"),
             "failed" => (t_.danger, "alert"),
@@ -153,8 +163,34 @@ pub fn render(view: &View, cx: &App) -> AnyElement {
             cx,
         );
         if h.outcome == "failed" && !h.detail.is_empty() {
-            let detail = if i18n.has(&format!("error-{}", h.detail)) { i18n.id("error", &h.detail) } else { h.detail.clone() };
+            let code = h.code();
+            let mut detail = if i18n.has(&format!("error-{code}")) { i18n.id("error", code) } else { code.to_string() };
+            if let Some(message) = h.message() {
+                detail = format!("{detail} {message}");
+            }
             row = row.flex_wrap().child(div().w_full().child(ui::small(detail, cx)));
+            // A directory the user cannot empty: what made it so, and the fix.
+            let movable = matches!(h.kind.as_str(), "adopt-into-store" | "clean-directory" | "compress-native");
+            if code == "permission-denied" && movable && is_latest {
+                let path = PathBuf::from(&h.path);
+                let fix = view.act(move |s, cx| s.fix_access(path.clone(), cx));
+                row = row.child(
+                    div()
+                        .w_full()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap(rems(0.6))
+                        .child(div().flex_1().min_w(rems(16.)).child(ui::small(t(cx, "desk-fix-access-hint"), cx)))
+                        .child(
+                            button(SharedString::from(format!("fix-{}", h.id)), t(cx, "action-fix-access"))
+                                .icon("lock")
+                                .disabled(busy)
+                                .description(t(cx, "desk-fix-access-detail"))
+                                .on_click(fix),
+                        ),
+                );
+            }
         }
         tbl = tbl.child(row);
     }

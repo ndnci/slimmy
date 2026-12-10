@@ -10,7 +10,7 @@ use slimmy_engine::Migration;
 use std::rc::Rc;
 
 /// The categories a plan can hold, in the order they are presented.
-pub const CATEGORIES: [&str; 4] = ["compression", "dedup", "cleanup", "docker"];
+pub const CATEGORIES: [&str; 5] = ["access", "compression", "dedup", "cleanup", "docker"];
 
 /// The path or subject an action is about, for people.
 pub fn subject(view: &View, action: &Action) -> String {
@@ -18,7 +18,8 @@ pub fn subject(view: &View, action: &Action) -> String {
         ActionKind::CompressNative { path, .. }
         | ActionKind::AdoptIntoStore { path }
         | ActionKind::CleanDirectory { path }
-        | ActionKind::PruneCache { path } => view.show_path(path),
+        | ActionKind::PruneCache { path }
+        | ActionKind::FixAccess { path } => view.show_path(path),
         ActionKind::DedupFiles { paths, .. } => {
             let first = paths.first().map(|p| view.show_path(p)).unwrap_or_default();
             if paths.len() > 1 { format!("{first} (+{})", paths.len() - 1) } else { first }
@@ -59,6 +60,7 @@ pub fn allowed_switches(view: &View, cx: &App) -> impl IntoElement {
         .child(row("compression", allowed.compression, |s, v| s.allowed.compression = v, cx))
         .child(row("dedup", allowed.dedup, |s, v| s.allowed.dedup = v, cx))
         .child(row("cleanup", allowed.cleanup, |s, v| s.allowed.cleanup = v, cx))
+        .when(count("docker") > 0, |el| el.child(row("docker", allowed.docker, |s, v| s.allowed.docker = v, cx)))
 }
 
 /// Rows shown per category; "select all" also covers the ones beyond.
@@ -89,14 +91,18 @@ pub fn plan(view: &View, technical: bool, cx: &App) -> AnyElement {
         "compression" => allowed.compression,
         "dedup" => allowed.dedup,
         "cleanup" => allowed.cleanup,
+        "docker" => allowed.docker,
         _ => true,
     };
     let mut groups = div().flex().flex_col().gap(rems(1.));
 
     // One box for everything that changes nothing irreversibly; deletions are chosen in
     // their own category, never by this box.
-    let safe: Vec<&Action> =
-        plan.actions.iter().filter(|a| category(&a.kind) != "cleanup" && category(&a.kind) != "docker" && enabled(category(&a.kind))).collect();
+    let safe: Vec<&Action> = plan
+        .actions
+        .iter()
+        .filter(|a| matches!(category(&a.kind), "compression" | "dedup") && enabled(category(&a.kind)) && !waits_for_fix(plan, a))
+        .collect();
     if safe.len() > 1 {
         let on = safe.iter().filter(|a| a.selected).count();
         groups = groups.child(div().pb(rems(0.4)).border_b_1().border_color(t_.border).child(select_all(
@@ -190,36 +196,31 @@ pub fn plan(view: &View, technical: bool, cx: &App) -> AnyElement {
     groups.into_any_element()
 }
 
-/// The warning shown when deletions are selected, and the box that confirms them.
-pub fn acknowledgement(view: &View, cx: &App) -> AnyElement {
-    let Some(plan) = view.s.plan.as_ref() else { return div().into_any_element() };
-    if !view.s.needs_acknowledgement() {
+/// When deletions are selected: how many, what they give back, and that it cannot be undone.
+/// Each one was ticked on its own in the list; that is the confirmation.
+pub fn deletion_summary(view: &View, cx: &App) -> AnyElement {
+    let (count, size) = view.s.selected_deletions();
+    if count == 0 {
         return div().into_any_element();
     }
     let i18n = i18n(cx);
     let t_ = theme(cx).clone();
-    let deletions: Vec<&Action> =
-        plan.selected().filter(|a| matches!(a.kind, ActionKind::CleanDirectory { .. } | ActionKind::PruneCache { .. })).collect();
-    let size: u64 = deletions.iter().map(|a| a.estimated_savings).sum();
-    let ack = view.act(|s, cx| {
-        s.cleanup_acknowledged = !s.cleanup_acknowledged;
-        cx.notify();
-    });
-    div()
-        .flex()
-        .flex_col()
-        .gap(rems(0.8))
-        .child(ui::notice(t_.danger, "trash", t(cx, "desk-cleanup-warning"), Some(t(cx, "cleanup-explanation")), cx))
-        .child(ui::checkbox(
-            "ack-cleanup",
-            view.s.cleanup_acknowledged,
-            i18n.get("cleanup-confirm", &[("count", (deletions.len() as u64).into()), ("size", i18n.bytes(size).as_str().into())]),
-            None,
-            None,
-            Rc::from(ack),
-            cx,
-        ))
-        .into_any_element()
+    ui::notice(
+        t_.danger,
+        "trash",
+        SharedString::from(i18n.get("desk-cleanup-summary", &[("count", (count as u64).into()), ("size", i18n.bytes(size).as_str().into())])),
+        Some(t(cx, "cleanup-explanation")),
+        cx,
+    )
+    .into_any_element()
+}
+
+/// True when `action` is on a directory whose files must be given back to the user first,
+/// and that fix is not ticked.
+fn waits_for_fix(plan: &slimmy_core::plan::Plan, action: &Action) -> bool {
+    let Some(path) = crate::state::action_path(&action.kind) else { return false };
+    !matches!(action.kind, ActionKind::FixAccess { .. })
+        && plan.actions.iter().any(|a| matches!(&a.kind, ActionKind::FixAccess { path: fix } if path.starts_with(fix)) && !a.selected)
 }
 
 /// The total, the acknowledgement for deletions, and the button that carries the plan out.
@@ -234,16 +235,14 @@ pub fn footer(view: &View, cx: &App) -> AnyElement {
     let Some(plan) = view.s.plan.as_ref() else { return div().into_any_element() };
     let i18n = i18n(cx);
     let selected = plan.selected().count();
-    let needs_ack = view.s.needs_acknowledgement();
-    let acknowledged = view.s.cleanup_acknowledged;
-    let blocked = selected == 0 || (needs_ack && !acknowledged) || view.s.busy();
+    let blocked = selected == 0 || view.s.busy();
     let go = view.act(|s, cx| s.optimize(cx));
     div()
         .flex()
         .flex_col()
         .gap(rems(0.8))
         .children(plan_effects(view, cx))
-        .child(acknowledgement(view, cx))
+        .child(deletion_summary(view, cx))
         .child(mode_choice(view, cx))
         .child(
             div()
@@ -269,7 +268,7 @@ pub fn footer(view: &View, cx: &App) -> AnyElement {
                         .large()
                         .icon("bolt")
                         .disabled(blocked)
-                        .description(if needs_ack && !acknowledged { t(cx, "desk-ack-first") } else { t(cx, "apply-downtime-note") })
+                        .description(if selected == 0 { t(cx, "desk-nothing-selected") } else { t(cx, "apply-downtime-note") })
                         .on_click(go),
                 ),
         )

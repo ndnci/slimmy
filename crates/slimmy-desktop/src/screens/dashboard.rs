@@ -3,7 +3,7 @@
 
 use super::{cell, grid, header, review};
 use crate::app::View;
-use crate::state::{JobKind, Screen, f, i18n, t};
+use crate::state::{Screen, f, i18n, t};
 use crate::ui::{self, button, size, theme};
 use gpui::{AnyElement, App, Div, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, rems};
 use slimmy_core::model::ScanMode;
@@ -22,24 +22,28 @@ pub fn render(view: &View, cx: &App) -> AnyElement {
         None => t(cx, "desk-no-scan-yet"),
     };
     let scan_now = view.act(|s, cx| s.scan(ScanMode::Quick, Vec::new(), cx));
-    let preview = view.act(|s, cx| s.plan_from_last_scan(cx));
-    let review_open = view.local(|r, _| r.ui.plan_open = !r.ui.plan_open);
-    let paused = data.paused();
-    let automation: AnyElement = if paused {
-        button("resume", t(cx, "desk-resume")).icon("play").on_click(view.act(|s, cx| s.resume_automation(cx))).into_any_element()
-    } else {
-        button("pause", t(cx, "desk-pause-automation")).icon("pause").on_click(view.act(|s, cx| s.pause_automation(None, cx))).into_any_element()
-    };
+    // Two actions: look again, and carry out what is ticked in the plan below. Pausing the
+    // automatic work lives with its status, at the bottom of the sidebar.
+    let selected = view.s.plan.as_ref().map_or(0, |p| p.selected().count());
+    let savings = view.s.plan.as_ref().map_or(0, |p| p.estimated_savings());
+    let (deletions, _) = view.s.selected_deletions();
+    let optimize = view.act(|s, cx| s.optimize(cx));
     let actions = vec![
-        automation,
-        button("preview", t(cx, "desk-preview"))
-            .icon("eye")
-            .disabled(busy || scan.is_none())
-            .description(t(cx, "desk-preview-detail"))
-            .on_click(preview)
-            .into_any_element(),
-        button("review", t(cx, "desk-review-optimize")).icon("layers").disabled(view.s.plan.is_none()).on_click(review_open).into_any_element(),
-        button("scan", t(cx, "desk-scan")).primary().icon("search").disabled(busy).on_click(scan_now).into_any_element(),
+        button("scan", t(cx, "desk-scan")).icon("search").disabled(busy).description(t(cx, "desk-scan-detail")).on_click(scan_now).into_any_element(),
+        button(
+            "optimize",
+            if selected > 0 { f(cx, "desk-optimize-amount", &[("size", i18n.bytes(savings).as_str().into())]) } else { t(cx, "desk-optimize-now") },
+        )
+        .primary()
+        .icon("bolt")
+        .disabled(busy || selected == 0)
+        .description(if selected == 0 {
+            t(cx, "desk-nothing-selected")
+        } else {
+            f(cx, "desk-optimize-detail", &[("count", (selected as u64).into()), ("deletions", (deletions as u64).into())])
+        })
+        .on_click(optimize)
+        .into_any_element(),
     ];
 
     // Volumes: each device once.
@@ -113,9 +117,7 @@ pub fn render(view: &View, cx: &App) -> AnyElement {
             cx,
         )));
 
-    let review_card = (view.ui.plan_open
-        || matches!(view.s.last.as_ref().map(|l| &l.kind), Some(JobKind::Scan | JobKind::Plan)) && view.s.plan.is_some())
-    .then(|| {
+    let review_card = view.s.plan.is_some().then(|| {
         ui::card(cx)
             .child(ui::heading(t(cx, "desk-review-title"), 2, cx))
             .child(ui::muted(t(cx, "desk-review-detail"), cx))

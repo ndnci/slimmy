@@ -86,15 +86,25 @@ on a GitHub-hosted runner, with real projects built there and the runner's own D
 
 Other shortcuts: <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>R</kbd> or <kbd>F5</kbd> refreshes,
 <kbd>Esc</kbd> closes a dialog, <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>W</kbd> closes the window,
+<kbd>F11</kbd> switches to full screen,
 <kbd>Tab</kbd> and <kbd>Shift</kbd> + <kbd>Tab</kbd> move the focus.
 
 ## Reviewing a plan
 
-**Review & optimize** builds a plan from the last scan and shows every proposed action with
-its estimated saving, its risk and whether it can be undone. Nothing has changed at that
-point. Compression and deduplication are selected by default; deleting a rebuildable folder is
-listed only when you ask for it, and each deletion must be ticked one by one. Estimates are
-labelled as such; the history afterwards shows sizes measured on disk.
+The dashboard shows the plan built from the last scan as soon as the application opens:
+every proposed action with its estimated saving, its risk and whether it can be undone.
+Nothing has changed at that point. Compression and deduplication are selected by default;
+deleting a rebuildable folder is never ticked for you, and each deletion is ticked one by one,
+which is the only confirmation it needs. **Optimize ≈ size** carries out what is ticked.
+Estimates are labelled as such; the history afterwards shows sizes measured on disk.
+**Optimize now** in a project's details does the same for that project alone.
+
+A folder that holds files another user owns (most often `root`, because a Docker container
+created them) cannot be moved or deleted by you, and a move would stop halfway. The plan lists
+**Give the files back to you** first for it: the system asks for the administrator's password
+in its own dialog (Slimmy never sees it), makes you the owner again, and the actions that
+needed it follow. The same fix is offered in the activity log next to the failure. To keep it
+from happening, run the container with your user (`user: "${UID}:${GID}"` in Compose).
 
 * The box at the top selects or clears every compression and deduplication at once, and each
   category has its own box. A box that is partly ticked shows a dash. Deletions are never part

@@ -52,9 +52,15 @@ count-warnings = { $count ->
 ## Уведомления
 
 notice-optimized = Slimmy освободил { $size } в одобренных папках.
-notice-action-failed = Автоматическая оптимизация не удалась. Ничего не потеряно; подробности — в журнале действий.
+notice-action-failed = Slimmy не смог оптимизировать { $path }. Папка осталась как была; причина — в журнале действий.
 notice-mount-failed = Не удалось смонтировать { $path }. Данные в сохранности; выполните «slimmy repair».
 notice-disk-pressure = { $path } почти заполнен: осталось { $size }.
+notice-cycle-failed = Slimmy не смог завершить оптимизацию. То, что не удалось, осталось как было; причина — в журнале действий.
+notice-cycle-started = Slimmy проверяет одобренные папки.
+time-in = через { $span }
+time-ago = { $span } назад
+time-soon = через мгновение
+time-just-now = только что
 
 ## Общие слова и метки
 
@@ -183,6 +189,7 @@ action-prune-cache = Почистить его инструментом
 action-docker-remove = Удалить ресурсы Docker
 action-docker-build-cache-prune = Очистить кэш сборки Docker
 action-restore = Восстановить
+action-fix-access = Вернуть вам файлы
 risk-low = низкий
 risk-medium = средний
 risk-high = высокий
@@ -192,6 +199,10 @@ reversibility-requires-downtime = да, короткая пауза
 reversibility-irreversible = нет
 
 reason-active = используется прямо сейчас
+reason-deleted-instead = вместо этого удаляется
+reason-rebuilt-on-next-build = используется: после удаления пересоберётся при следующей сборке
+reason-unmovable = часть принадлежит другому пользователю (часто контейнеру Docker)
+reason-failed-before = в прошлый раз не удалось, с тех пор без изменений
 reason-already-managed = уже управляется
 reason-changed = изменился после сканирования
 reason-disabled = отключено в конфигурации
@@ -317,6 +328,7 @@ verify-summary-damaged = Найдено проблем: { $count }; затрон
 repair-nothing = Чинить нечего.
 repair-rolled-back = прерванная операция отменена
 repair-completed = прерванная операция завершена
+repair-returned-incomplete = возвращена на место, но часть файлов потеряна при неудачном перемещении: переустановите её своим инструментом
 repair-mounted = доступен
 repair-not-mounted = не удалось смонтировать
 repair-stale = помощник монтирования не отвечает
@@ -688,7 +700,9 @@ desk-until = до { $time }
 desk-until-resumed = пока вы не возобновите
 desk-next-cycle = следующая проверка { $time }
 desk-pause-hour = Пауза на час
-desk-pause-automation = Приостановить автоматизацию
+desk-pause-hour-detail = Час без автоматической работы; потом она возобновится сама.
+desk-pause-forever = Пока не возобновлю
+desk-pause-forever-detail = Без автоматической работы, пока вы её не возобновите.
 desk-paused-for = { $minutes ->
     [one] Автоматическая работа приостановлена на { $minutes } минуту.
     [few] Автоматическая работа приостановлена на { $minutes } минуты.
@@ -755,10 +769,8 @@ desk-notice-scanned = Сканирование завершено: можно с
 desk-notice-update = Доступна Slimmy { $version }.
 
 desk-scan = Сканировать
+desk-scan-detail = Заново осмотреть папки. Только чтение; ничего не меняется.
 desk-scan-my-computer = Сканировать мой компьютер
-desk-preview = Предпросмотр
-desk-preview-detail = Готовит план по последнему сканированию, ничего не меняя.
-desk-review-optimize = Проверить и оптимизировать
 desk-review-title = Проверка плана
 desk-tune-title = Устранить расход места у источника
 desk-tune-detail = Настройки ваших инструментов, которые не дают занимать место. Каждая меняет одну строку в файле инструмента и отменяется.
@@ -818,6 +830,11 @@ desk-category-dedup = Общее хранение · групп: { $count }
 desk-category-cleanup = Удаление · папок: { $count }
 desk-category-docker = Docker · действий: { $count }
 desk-category-not-allowed = Не разрешено выше: останется без изменений.
+desk-allow-docker = Удалять неиспользуемые данные Docker
+desk-allow-docker-detail = Образы, остановленные контейнеры и кэш сборки, которые ничем не используются. Тома не затрагиваются никогда. Выбирается по одному.
+desk-category-access = Доступ · папок: { $count }
+desk-cleanup-summary = Будет удалено папок: { $count } ({ $size }).
+desk-nothing-selected = Ничего не выбрано: отметьте в плане ниже, что нужно сделать.
 desk-undo = Обратимо: { $value }
 desk-irreversible = Необратимо
 desk-no-plan = Плана пока нет
@@ -825,8 +842,15 @@ desk-no-plan-detail = Запустите сканирование или под�
 desk-plan-empty-detail = Всё найденное уже оптимизировано, используется, защищено или слишком мало, чтобы этим заниматься.
 desk-plan-total = Действий: { $count }, около { $size }
 desk-optimize-now = Оптимизировать сейчас
-desk-cleanup-warning = Некоторые выбранные действия удаляют содержимое
-desk-ack-first = Сначала подтвердите удаления.
+desk-optimize-amount = Оптимизировать ≈ { $size }
+desk-optimize-detail = Выполнить выбранные действия сейчас: { $count }{ $deletions ->
+    [0] .
+   *[other] , из них удалений: { $deletions }.
+}
+desk-optimize-project = Оптимизировать сейчас
+desk-optimize-project-detail = Выбирает то, что экономит место в этом проекте без удаления, для подтверждения на главной странице. Автоматическая проверка сделает это, когда проект будет в покое.
+desk-fix-access-hint = Часть этой папки принадлежит другому пользователю, обычно root, потому что её создал контейнер Docker. Чтобы этого избежать, запускайте контейнер от своего пользователя (user: "$UID:$GID" в Compose).
+desk-fix-access-detail = Снова делает вас владельцем этой папки. Система запросит пароль администратора; Slimmy его никогда не видит.
 
 desk-projects-empty = Проектов пока нет
 desk-projects-subtitle = Проектов найдено сканированием { $time }: { $count }
@@ -840,7 +864,7 @@ desk-sort-name = Имя
 desk-sort-activity = Активность
 desk-state-protected = защищён
 desk-state-optimized = оптимизирован
-desk-state-approved = одобрен
+desk-state-approved = ещё не оптимизирован
 desk-no-match = Нет подходящих проектов
 desk-no-match-detail = Измените поиск или фильтр.
 desk-logical = { $size } содержимого
@@ -1070,6 +1094,7 @@ desk-cfg-notifications-enabled = Уведомления
 desk-cfg-notifications-on-completion = Когда операция завершена
 desk-cfg-notifications-on-error = Когда что-то не удалось
 desk-cfg-notifications-on-disk-pressure = Когда диск почти заполнен
+desk-cfg-notifications-on-cycle-start = Когда начинается автоматическая проверка
 desk-cfg-appearance-theme = Тема
 desk-cfg-appearance-text-scale = Размер текста
 desk-cfg-appearance-reduce-motion = Уменьшить движение
@@ -1107,6 +1132,8 @@ desk-onb-5-body = Оценка по образцам ваших файлов. Р
 desk-onb-found = Найдено
 desk-onb-regenerable = Восстановимо
 desk-onb-regenerable-detail = может быть удалено и пересобрано вашими инструментами, только если вы попросите
+desk-onb-docker = Docker
+desk-onb-docker-detail = образы, контейнеры и кэш сборки, которые ничем не используются
 desk-onb-6-title = Что найдено
 desk-onb-6-body = Виды содержимого и экосистемы, из которых оно происходит.
 desk-onb-kinds = Виды содержимого

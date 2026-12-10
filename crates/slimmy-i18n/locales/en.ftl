@@ -46,9 +46,15 @@ count-warnings = { $count ->
 ## Notifications
 
 notice-optimized = Slimmy freed { $size } in your approved folders.
-notice-action-failed = An automatic optimization failed. Nothing was lost; see the activity log.
+notice-action-failed = Slimmy could not optimize { $path }. It was left as it was; the activity log says why.
 notice-mount-failed = { $path } could not be mounted. Its data is safe; run “slimmy repair”.
 notice-disk-pressure = { $path } is almost full: { $size } left.
+notice-cycle-failed = Slimmy could not finish optimizing. What could not be done was left as it was; the activity log says why.
+notice-cycle-started = Slimmy is checking your approved folders.
+time-in = in { $span }
+time-ago = { $span } ago
+time-soon = in a moment
+time-just-now = just now
 
 ## Common words and labels
 
@@ -204,6 +210,7 @@ action-prune-cache = Prune with its tool
 action-docker-remove = Remove Docker resources
 action-docker-build-cache-prune = Prune the Docker build cache
 action-restore = Restore
+action-fix-access = Give the files back to you
 risk-low = low
 risk-medium = medium
 risk-high = high
@@ -213,6 +220,10 @@ reversibility-requires-downtime = yes, brief pause
 reversibility-irreversible = no
 
 reason-active = in use right now
+reason-deleted-instead = deleted instead
+reason-rebuilt-on-next-build = in use: deleted, it is rebuilt by the next build
+reason-unmovable = part of it belongs to another user (often a Docker container)
+reason-failed-before = failed last time and unchanged since
 reason-already-managed = already managed
 reason-changed = changed since the scan
 reason-disabled = turned off in the configuration
@@ -350,6 +361,7 @@ verify-summary-damaged = { $count ->
 repair-nothing = Nothing to repair.
 repair-rolled-back = interrupted operation undone
 repair-completed = interrupted operation finished
+repair-returned-incomplete = put back, but some files were lost in a failed move: reinstall it with its tool
 repair-mounted = available
 repair-not-mounted = could not be mounted
 repair-stale = mount helper is not answering
@@ -746,7 +758,9 @@ desk-until = until { $time }
 desk-until-resumed = until you resume it
 desk-next-cycle = next check { $time }
 desk-pause-hour = Pause for an hour
-desk-pause-automation = Pause automation
+desk-pause-hour-detail = No automatic work for an hour; it comes back by itself.
+desk-pause-forever = Until I resume
+desk-pause-forever-detail = No automatic work until you resume it.
 desk-paused-for = { $minutes ->
     [one] Automatic work is paused for { $minutes } minute.
    *[other] Automatic work is paused for { $minutes } minutes.
@@ -840,10 +854,8 @@ desk-notice-scanned = Scan complete: about { $size } could be saved without dele
 desk-notice-update = Slimmy { $version } is available.
 
 desk-scan = Scan
+desk-scan-detail = Look again at your folders. Only reads; changes nothing.
 desk-scan-my-computer = Scan my computer
-desk-preview = Preview
-desk-preview-detail = Prepare a plan from the last scan without changing anything.
-desk-review-optimize = Review & optimize
 desk-review-title = Review the plan
 desk-tune-title = Stop the waste at the source
 desk-tune-detail = Settings of your tools that keep space from being used in the first place. Each one changes a single line of the tool's own file and can be undone.
@@ -925,6 +937,17 @@ desk-category-docker = { $count ->
    *[other] Docker · { $count } actions
 }
 desk-category-not-allowed = Not allowed above: these stay untouched.
+desk-allow-docker = Remove unused Docker data
+desk-allow-docker-detail = Images, stopped containers and build cache nothing uses. Volumes are never touched. Chosen one by one.
+desk-category-access = { $count ->
+    [one] Access · { $count } directory
+   *[other] Access · { $count } directories
+}
+desk-cleanup-summary = { $count ->
+    [one] { $count } directory ({ $size }) will be deleted.
+   *[other] { $count } directories ({ $size }) will be deleted.
+}
+desk-nothing-selected = Nothing is selected: tick what should be done in the plan below.
 desk-undo = Undo: { $value }
 desk-irreversible = Cannot be undone
 desk-no-plan = No plan yet
@@ -935,8 +958,19 @@ desk-plan-total = { $count ->
    *[other] { $count } actions, about { $size }
 }
 desk-optimize-now = Optimize now
-desk-cleanup-warning = Some selected actions delete content
-desk-ack-first = Confirm the deletions first.
+desk-optimize-amount = Optimize ≈ { $size }
+desk-optimize-detail = { $count ->
+    [one] Carry out the { $count } selected action now
+   *[other] Carry out the { $count } selected actions now
+}{ $deletions ->
+    [0] .
+    [one] , including { $deletions } deletion.
+   *[other] , including { $deletions } deletions.
+}
+desk-optimize-project = Optimize now
+desk-optimize-project-detail = Selects what saves space in this project without deleting anything, for you to confirm on the dashboard. The automatic check would do it once the project is quiet.
+desk-fix-access-hint = Part of this folder belongs to another user, usually root because a Docker container created it. To keep it from happening, run the container with your user (user: "$UID:$GID" in Compose).
+desk-fix-access-detail = Makes you the owner of this folder again. The system asks for the administrator's password; Slimmy never sees it.
 
 desk-projects-empty = No projects yet
 desk-projects-subtitle = { $count ->
@@ -953,7 +987,7 @@ desk-sort-name = Name
 desk-sort-activity = Activity
 desk-state-protected = protected
 desk-state-optimized = optimized
-desk-state-approved = approved
+desk-state-approved = not optimized yet
 desk-no-match = No project matches
 desk-no-match-detail = Change the search or the filter.
 desk-logical = { $size } of contents
@@ -1183,6 +1217,7 @@ desk-cfg-notifications-enabled = Notifications
 desk-cfg-notifications-on-completion = When an operation finishes
 desk-cfg-notifications-on-error = When something fails
 desk-cfg-notifications-on-disk-pressure = When a disk is almost full
+desk-cfg-notifications-on-cycle-start = When an automatic check starts
 desk-cfg-appearance-theme = Theme
 desk-cfg-appearance-text-scale = Text size
 desk-cfg-appearance-reduce-motion = Reduce motion
@@ -1220,6 +1255,8 @@ desk-onb-5-body = Estimated from samples of your files. Real savings are measure
 desk-onb-found = Found
 desk-onb-regenerable = Regenerable
 desk-onb-regenerable-detail = could be deleted and rebuilt by your tools, only if you ask
+desk-onb-docker = Docker
+desk-onb-docker-detail = images, containers and build cache that nothing uses
 desk-onb-6-title = What was found
 desk-onb-6-body = The kinds of content and the ecosystems behind them.
 desk-onb-kinds = Kinds of content

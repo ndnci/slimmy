@@ -27,9 +27,15 @@ count-warnings = { $count } uyarı
 ## Bildirimler
 
 notice-optimized = Slimmy, onayladığınız klasörlerde { $size } yer açtı.
-notice-action-failed = Otomatik bir iyileştirme başarısız oldu. Hiçbir şey kaybolmadı; etkinlik günlüğüne bakın.
+notice-action-failed = Slimmy { $path } klasörünü iyileştiremedi. Olduğu gibi bırakıldı; nedeni etkinlik günlüğünde.
 notice-mount-failed = { $path } bağlanamadı. Verileri güvende; “slimmy repair” komutunu çalıştırın.
 notice-disk-pressure = { $path } neredeyse dolu: { $size } kaldı.
+notice-cycle-failed = Slimmy iyileştirmeyi bitiremedi. Yapılamayanlar olduğu gibi bırakıldı; nedeni etkinlik günlüğünde.
+notice-cycle-started = Slimmy onaylı klasörlerinizi denetliyor.
+time-in = { $span } sonra
+time-ago = { $span } önce
+time-soon = birazdan
+time-just-now = az önce
 
 ## Genel sözcükler ve etiketler
 
@@ -158,6 +164,7 @@ action-prune-cache = Kendi aracıyla buda
 action-docker-remove = Docker kaynaklarını kaldır
 action-docker-build-cache-prune = Docker derleme önbelleğini temizle
 action-restore = Geri yükle
+action-fix-access = Dosyaları size geri ver
 risk-low = düşük
 risk-medium = orta
 risk-high = yüksek
@@ -167,6 +174,10 @@ reversibility-requires-downtime = evet, kısa bir ara
 reversibility-irreversible = hayır
 
 reason-active = şu anda kullanımda
+reason-deleted-instead = bunun yerine siliniyor
+reason-rebuilt-on-next-build = kullanımda: silinirse bir sonraki derlemede yeniden oluşur
+reason-unmovable = bir kısmı başka bir kullanıcıya ait (çoğu zaman bir Docker kapsayıcısı)
+reason-failed-before = geçen sefer başarısız oldu ve o zamandan beri değişmedi
 reason-already-managed = zaten yönetiliyor
 reason-changed = taramadan sonra değişmiş
 reason-disabled = yapılandırmada kapalı
@@ -292,6 +303,7 @@ verify-summary-damaged = { $count } sorun bulundu; yukarıda listelenen dosyalar
 repair-nothing = Onarılacak bir şey yok.
 repair-rolled-back = yarıda kalan işlem geri alındı
 repair-completed = yarıda kalan işlem tamamlandı
+repair-returned-incomplete = yerine kondu, ancak başarısız bir taşımada bazı dosyalar kayboldu: aracıyla yeniden kurun
 repair-mounted = kullanılabilir
 repair-not-mounted = bağlanamadı
 repair-stale = bağlama yardımcısı yanıt vermiyor
@@ -658,7 +670,9 @@ desk-until = { $time } saatine kadar
 desk-until-resumed = siz sürdürene kadar
 desk-next-cycle = sonraki kontrol { $time }
 desk-pause-hour = Bir saat duraklat
-desk-pause-automation = Otomasyonu duraklat
+desk-pause-hour-detail = Bir saat otomatik iş yok; sonra kendiliğinden devam eder.
+desk-pause-forever = Ben sürdürene kadar
+desk-pause-forever-detail = Siz sürdürene kadar otomatik iş yok.
 desk-paused-for = { $minutes ->
     [one] Otomatik iş { $minutes } dakika duraklatıldı.
    *[other] Otomatik iş { $minutes } dakika duraklatıldı.
@@ -752,10 +766,8 @@ desk-notice-scanned = Tarama tamamlandı: hiçbir şey silmeden yaklaşık { $si
 desk-notice-update = Slimmy { $version } mevcut.
 
 desk-scan = Tara
+desk-scan-detail = Klasörlerinize yeniden bakın. Yalnızca okur; hiçbir şeyi değiştirmez.
 desk-scan-my-computer = Bilgisayarımı tara
-desk-preview = Önizle
-desk-preview-detail = Hiçbir şeyi değiştirmeden son taramadan bir plan hazırlar.
-desk-review-optimize = İncele ve iyileştir
 desk-review-title = Planı incele
 desk-tune-title = İsrafı kaynağında önleyin
 desk-tune-detail = Araçlarınızın baştan yer kaplanmasını önleyen ayarları. Her biri aracın dosyasında tek bir satırı değiştirir ve geri alınabilir.
@@ -837,6 +849,17 @@ desk-category-docker = { $count ->
    *[other] Docker · { $count } işlem
 }
 desk-category-not-allowed = Yukarıda izin verilmedi: dokunulmadan kalırlar.
+desk-allow-docker = Kullanılmayan Docker verilerini kaldır
+desk-allow-docker-detail = Hiçbir şeyin kullanmadığı imajlar, durmuş kapsayıcılar ve derleme önbelleği. Birimlere asla dokunulmaz. Tek tek seçilir.
+desk-category-access = { $count ->
+    [one] Erişim · { $count } klasör
+   *[other] Erişim · { $count } klasör
+}
+desk-cleanup-summary = { $count ->
+    [one] { $count } klasör ({ $size }) silinecek.
+   *[other] { $count } klasör ({ $size }) silinecek.
+}
+desk-nothing-selected = Hiçbir şey seçili değil: yapılacakları aşağıdaki planda işaretleyin.
 desk-undo = Geri alınabilir: { $value }
 desk-irreversible = Geri alınamaz
 desk-no-plan = Henüz plan yok
@@ -847,8 +870,15 @@ desk-plan-total = { $count ->
    *[other] { $count } işlem, yaklaşık { $size }
 }
 desk-optimize-now = Şimdi iyileştir
-desk-cleanup-warning = Seçilen bazı işlemler içerik siliyor
-desk-ack-first = Önce silmeleri onaylayın.
+desk-optimize-amount = İyileştir ≈ { $size }
+desk-optimize-detail = Seçili { $count } işlemi şimdi yap{ $deletions ->
+    [0] .
+   *[other] ; bunların { $deletions } tanesi silme.
+}
+desk-optimize-project = Şimdi iyileştir
+desk-optimize-project-detail = Bu projede hiçbir şey silmeden yer kazandıranları seçer; onayı panoda verirsiniz. Otomatik denetim bunu proje sakinleşince yapardı.
+desk-fix-access-hint = Bu klasörün bir kısmı başka bir kullanıcıya, genellikle bir Docker kapsayıcısı oluşturduğu için root'a ait. Bunu önlemek için kapsayıcıyı kendi kullanıcınızla çalıştırın (Compose'da user: "$UID:$GID").
+desk-fix-access-detail = Sizi bu klasörün yeniden sahibi yapar. Sistem yönetici parolasını sorar; Slimmy onu asla görmez.
 
 desk-projects-empty = Henüz proje yok
 desk-projects-subtitle = { $count ->
@@ -865,7 +895,7 @@ desk-sort-name = Ad
 desk-sort-activity = Etkinlik
 desk-state-protected = korumalı
 desk-state-optimized = iyileştirilmiş
-desk-state-approved = onaylı
+desk-state-approved = henüz iyileştirilmedi
 desk-no-match = Eşleşen proje yok
 desk-no-match-detail = Aramayı veya filtreyi değiştirin.
 desk-logical = { $size } içerik
@@ -1095,6 +1125,7 @@ desk-cfg-notifications-enabled = Bildirimler
 desk-cfg-notifications-on-completion = Bir işlem bittiğinde
 desk-cfg-notifications-on-error = Bir şey başarısız olduğunda
 desk-cfg-notifications-on-disk-pressure = Bir disk neredeyse dolduğunda
+desk-cfg-notifications-on-cycle-start = Otomatik bir denetim başladığında
 desk-cfg-appearance-theme = Tema
 desk-cfg-appearance-text-scale = Metin boyutu
 desk-cfg-appearance-reduce-motion = Hareketi azalt
@@ -1132,6 +1163,8 @@ desk-onb-5-body = Dosyalarınızdan alınan örneklerle tahmin edildi. Gerçek k
 desk-onb-found = Bulunan
 desk-onb-regenerable = Yeniden üretilebilir
 desk-onb-regenerable-detail = araçlarınız tarafından silinip yeniden oluşturulabilir, yalnızca siz isterseniz
+desk-onb-docker = Docker
+desk-onb-docker-detail = hiçbir şeyin kullanmadığı imajlar, kapsayıcılar ve derleme önbelleği
 desk-onb-6-title = Neler bulundu
 desk-onb-6-body = İçerik türleri ve geldikleri ekosistemler.
 desk-onb-kinds = İçerik türleri

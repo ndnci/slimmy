@@ -7,6 +7,41 @@ contain breaking changes; they are always called out.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Moves**: a folder holding files its user cannot delete (most often created by a Docker
+  container running as root) is refused before anything moves; such a move used to stop
+  halfway, leaving the folder sealed and its content set aside. A deletion no longer removes
+  a store that is in the middle of a move, and the same folder is never both compressed and
+  deleted in one run.
+- **Recovery**: a folder left sealed by such a stopped move, with its original set aside but
+  no journal, is put back by `slimmy repair` and by the daemon on start and before every
+  automatic check; files lost in it are reported ("reinstall it with its tool").
+- **Automatic checks** no longer retry, every few hours, what failed for a lasting reason and
+  has not changed since. The failure notice names the folder, and the activity log keeps the
+  error's message.
+- Dates and times are shown in local time (they were UTC).
+- **Desktop**: the first-run guide no longer asks a second time to confirm the deletions
+  ticked in the plan. The content uses the width of a large window.
+
+### Added
+
+- **Give the files back**: a folder partly owned by another user is found by the scan and
+  offered a fix, **Give the files back to you**, which asks the system for the administrator's
+  password (polkit's dialog on Linux, the system's on macOS; Slimmy never sees it). Also from
+  the activity log, next to the failure.
+- **Cleanup**: build output in use (an active `target/`, `.next/`…) can be deleted on request,
+  never ticked by default; the next build recreates it.
+- **Desktop**: the plan is ready on the dashboard as soon as the app opens, with one
+  **Optimize** button; **Optimize now** on a project; Docker in the first-run guide; "next
+  check in 3 h 20 min"; pause until resumed; F11 for full screen; an optional notification
+  when an automatic check starts (Settings › Notifications, off by default).
+
+### Removed
+
+- **Desktop**: the dashboard's **Preview** and **Review & optimize** buttons; the plan is
+  always shown.
+
 ## [0.3.0] - 2026-12-10
 
 ### Changed
