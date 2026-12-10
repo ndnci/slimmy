@@ -781,6 +781,11 @@ desk-optimize-done-detail = { $failed ->
     [one] { $saved } poupados e { $freed } libertados, medidos no disco, em { $time }. { $failed } ação falhou; nada se perdeu.
    *[other] { $saved } poupados e { $freed } libertados, medidos no disco, em { $time }. { $failed } ações falharam; nada se perdeu.
 }
+desk-optimize-saved-detail = { $failed ->
+    [0] { $saved } poupados, medidos no disco, em { $time }.
+    [one] { $saved } poupados, medidos no disco, em { $time }. { $failed } ação falhou; nada se perdeu.
+   *[other] { $saved } poupados, medidos no disco, em { $time }. { $failed } ações falharam; nada se perdeu.
+}
 desk-restore-done = { $count ->
     [one] { $count } pasta restaurada
    *[other] { $count } pastas restauradas

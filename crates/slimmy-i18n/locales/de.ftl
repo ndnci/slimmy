@@ -781,6 +781,11 @@ desk-optimize-done-detail = { $failed ->
     [one] { $saved } gespart und { $freed } freigegeben, auf der Platte gemessen, in { $time }. { $failed } Aktion ist fehlgeschlagen; nichts ging verloren.
    *[other] { $saved } gespart und { $freed } freigegeben, auf der Platte gemessen, in { $time }. { $failed } Aktionen sind fehlgeschlagen; nichts ging verloren.
 }
+desk-optimize-saved-detail = { $failed ->
+    [0] { $saved } gespart, auf der Platte gemessen, in { $time }.
+    [one] { $saved } gespart, auf der Platte gemessen, in { $time }. { $failed } Aktion ist fehlgeschlagen; nichts ging verloren.
+   *[other] { $saved } gespart, auf der Platte gemessen, in { $time }. { $failed } Aktionen sind fehlgeschlagen; nichts ging verloren.
+}
 desk-restore-done = { $count ->
     [one] { $count } Verzeichnis wiederhergestellt
    *[other] { $count } Verzeichnisse wiederhergestellt

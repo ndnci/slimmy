@@ -914,7 +914,8 @@ pub fn outcome(view: &View, cx: &App) -> Option<AnyElement> {
                 if failed == 0 { t(cx, "desk-optimize-done") } else { t(cx, "desk-optimize-partial") },
                 Some(f(
                     cx,
-                    "desk-optimize-done-detail",
+                    // "Freed 0 B" beside a saving reads as if nothing happened.
+                    if report.freed_cleanup == 0 { "desk-optimize-saved-detail" } else { "desk-optimize-done-detail" },
                     &[
                         ("saved", i18n.bytes(saved).as_str().into()),
                         ("freed", i18n.bytes(report.freed_cleanup).as_str().into()),

@@ -785,6 +785,11 @@ desk-optimize-done-detail = { $failed ->
     [one] Saved { $saved } and freed { $freed }, measured on disk, in { $time }. { $failed } action failed; nothing was lost.
    *[other] Saved { $saved } and freed { $freed }, measured on disk, in { $time }. { $failed } actions failed; nothing was lost.
 }
+desk-optimize-saved-detail = { $failed ->
+    [0] Saved { $saved }, measured on disk, in { $time }.
+    [one] Saved { $saved }, measured on disk, in { $time }. { $failed } action failed; nothing was lost.
+   *[other] Saved { $saved }, measured on disk, in { $time }. { $failed } actions failed; nothing was lost.
+}
 desk-restore-done = { $count ->
     [one] { $count } directory restored
    *[other] { $count } directories restored

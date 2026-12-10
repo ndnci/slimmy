@@ -681,6 +681,10 @@ desk-optimize-done-detail = { $failed ->
     [0] 节省 { $saved }，释放 { $freed }（磁盘实测），耗时 { $time }。
    *[other] 节省 { $saved }，释放 { $freed }（磁盘实测），耗时 { $time }。{ $failed } 个操作失败；没有丢失任何数据。
 }
+desk-optimize-saved-detail = { $failed ->
+    [0] 节省 { $saved }（磁盘实测），耗时 { $time }。
+   *[other] 节省 { $saved }（磁盘实测），耗时 { $time }。{ $failed } 个操作失败；没有丢失任何数据。
+}
 desk-restore-done = 已还原 { $count } 个文件夹
 desk-repair-done = 已检查并提供 { $count } 个文件夹
 desk-verify-ok = 已校验 { $count } 个文件夹：所有数据块均匹配

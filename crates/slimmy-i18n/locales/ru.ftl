@@ -716,6 +716,10 @@ desk-optimize-done-detail = { $failed ->
     [0] Сэкономлено { $saved }, освобождено { $freed } (измерено на диске) за { $time }.
    *[other] Сэкономлено { $saved }, освобождено { $freed } (измерено на диске) за { $time }. Не удалось действий: { $failed }; ничего не потеряно.
 }
+desk-optimize-saved-detail = { $failed ->
+    [0] Сэкономлено { $saved } (измерено на диске) за { $time }.
+   *[other] Сэкономлено { $saved } (измерено на диске) за { $time }. Не удалось действий: { $failed }; ничего не потеряно.
+}
 desk-restore-done = Восстановлено папок: { $count }
 desk-repair-done = Проверено и обслуживается папок: { $count }
 desk-verify-ok = Проверено папок: { $count }; все блоки совпадают

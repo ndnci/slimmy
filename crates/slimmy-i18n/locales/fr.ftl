@@ -781,6 +781,11 @@ desk-optimize-done-detail = { $failed ->
     [one] { $saved } économisés et { $freed } libérés, mesurés sur le disque, en { $time }. { $failed } action a échoué ; rien n'a été perdu.
    *[other] { $saved } économisés et { $freed } libérés, mesurés sur le disque, en { $time }. { $failed } actions ont échoué ; rien n'a été perdu.
 }
+desk-optimize-saved-detail = { $failed ->
+    [0] { $saved } économisés, mesurés sur le disque, en { $time }.
+    [one] { $saved } économisés, mesurés sur le disque, en { $time }. { $failed } action a échoué ; rien n'a été perdu.
+   *[other] { $saved } économisés, mesurés sur le disque, en { $time }. { $failed } actions ont échoué ; rien n'a été perdu.
+}
 desk-restore-done = { $count ->
     [one] { $count } dossier restauré
    *[other] { $count } dossiers restaurés

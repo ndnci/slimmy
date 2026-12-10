@@ -681,6 +681,10 @@ desk-optimize-done-detail = { $failed ->
     [0] { $saved } 節約、{ $freed } 解放（ディスク上で実測）、所要時間 { $time }。
    *[other] { $saved } 節約、{ $freed } 解放（ディスク上で実測）、所要時間 { $time }。{ $failed } 件の操作が失敗しましたが、失われたものはありません。
 }
+desk-optimize-saved-detail = { $failed ->
+    [0] { $saved } 節約（ディスク上で実測）、所要時間 { $time }。
+   *[other] { $saved } 節約（ディスク上で実測）、所要時間 { $time }。{ $failed } 件の操作が失敗しましたが、失われたものはありません。
+}
 desk-restore-done = { $count } 個のフォルダーを復元しました
 desk-repair-done = { $count } 個のフォルダーを確認し、提供しています
 desk-verify-ok = { $count } 個のフォルダーを検証しました：すべてのブロックが一致します

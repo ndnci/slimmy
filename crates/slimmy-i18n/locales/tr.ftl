@@ -697,6 +697,11 @@ desk-optimize-done-detail = { $failed ->
     [one] { $saved } kazanıldı ve { $freed } boşaltıldı, diskte ölçüldü, { $time } içinde. { $failed } işlem başarısız oldu; hiçbir şey kaybolmadı.
    *[other] { $saved } kazanıldı ve { $freed } boşaltıldı, diskte ölçüldü, { $time } içinde. { $failed } işlem başarısız oldu; hiçbir şey kaybolmadı.
 }
+desk-optimize-saved-detail = { $failed ->
+    [0] { $saved } kazanıldı, diskte ölçüldü, { $time } içinde.
+    [one] { $saved } kazanıldı, diskte ölçüldü, { $time } içinde. { $failed } işlem başarısız oldu; hiçbir şey kaybolmadı.
+   *[other] { $saved } kazanıldı, diskte ölçüldü, { $time } içinde. { $failed } işlem başarısız oldu; hiçbir şey kaybolmadı.
+}
 desk-restore-done = { $count ->
     [one] { $count } klasör geri yüklendi
    *[other] { $count } klasör geri yüklendi
