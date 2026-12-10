@@ -1,0 +1,25 @@
+# Slimmy Headless: the CLI plus the daemon and its systemd user unit. No graphical dependency.
+name: slimmy-headless
+version: ${VERSION}
+arch: ${ARCH}
+platform: linux
+section: utils
+priority: optional
+maintainer: Slimmy contributors <https://github.com/ndnci/slimmy>
+description: |
+  Free disk space taken by dependencies, builds and caches, safely (daemon).
+  The background service that keeps managed directories served and optimizes
+  approved folders automatically. Never deletes anything on its own.
+homepage: https://ndnci.github.io/slimmy/
+license: MIT OR Apache-2.0
+depends:
+  - slimmy-cli (= ${VERSION})
+contents:
+  - src: target/${TARGET}/release/slimmyd
+    dst: /usr/bin/slimmyd
+  - src: packaging/linux/slimmy.service
+    dst: /usr/lib/systemd/user/slimmy.service
+  - src: LICENSE-MIT
+    dst: /usr/share/doc/slimmy-headless/LICENSE-MIT
+  - src: LICENSE-APACHE
+    dst: /usr/share/doc/slimmy-headless/LICENSE-APACHE

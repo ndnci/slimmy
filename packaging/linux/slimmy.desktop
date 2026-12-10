@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Slimmy
+GenericName=Storage optimizer
+Comment=Free disk space taken by dependencies, builds and caches, safely
+Comment[fr]=Libérer l'espace disque pris par les dépendances, builds et caches, en toute sécurité
+Comment[de]=Speicherplatz von Abhängigkeiten, Builds und Caches sicher freigeben
+Comment[es]=Libera el espacio ocupado por dependencias, compilaciones y cachés, de forma segura
+Exec=slimmy-desktop
+Icon=slimmy
+Terminal=false
+Categories=Utility;System;Development;
+Keywords=disk;space;storage;compression;cache;node_modules;target;docker;
+StartupNotify=true
+StartupWMClass=slimmy

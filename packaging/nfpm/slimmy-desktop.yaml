@@ -1,0 +1,63 @@
+# Slimmy Desktop: the GPUI application, on top of the daemon and the CLI.
+name: slimmy-desktop
+version: ${VERSION}
+arch: ${ARCH}
+platform: linux
+section: utils
+priority: optional
+maintainer: Slimmy contributors <https://github.com/ndnci/slimmy>
+description: |
+  Free disk space taken by dependencies, builds and caches, safely (desktop).
+  Native desktop application with a guided first run, dashboards, Docker
+  management and a tray icon.
+homepage: https://ndnci.github.io/slimmy/
+license: MIT OR Apache-2.0
+depends:
+  - slimmy-headless (= ${VERSION})
+  - libxcb1
+  - libxkbcommon0
+  - libxkbcommon-x11-0
+recommends:
+  - libvulkan1
+  - libwayland-client0
+  - libegl1
+overrides:
+  rpm:
+    depends:
+      - slimmy-headless = ${VERSION}
+      - libxcb
+      - libxkbcommon
+      - libxkbcommon-x11
+    recommends:
+      - vulkan-loader
+      - libwayland-client
+      - libglvnd-egl
+contents:
+  - src: target/${TARGET}/release/slimmy-desktop
+    dst: /usr/bin/slimmy-desktop
+  - src: packaging/linux/slimmy.desktop
+    dst: /usr/share/applications/slimmy.desktop
+  - src: packaging/linux/io.github.ndnci.slimmy.metainfo.xml
+    dst: /usr/share/metainfo/io.github.ndnci.slimmy.metainfo.xml
+  - src: assets/brand/app-icon.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/slimmy.svg
+  - src: assets/brand/png/slimmy-16.png
+    dst: /usr/share/icons/hicolor/16x16/apps/slimmy.png
+  - src: assets/brand/png/slimmy-24.png
+    dst: /usr/share/icons/hicolor/24x24/apps/slimmy.png
+  - src: assets/brand/png/slimmy-32.png
+    dst: /usr/share/icons/hicolor/32x32/apps/slimmy.png
+  - src: assets/brand/png/slimmy-48.png
+    dst: /usr/share/icons/hicolor/48x48/apps/slimmy.png
+  - src: assets/brand/png/slimmy-64.png
+    dst: /usr/share/icons/hicolor/64x64/apps/slimmy.png
+  - src: assets/brand/png/slimmy-128.png
+    dst: /usr/share/icons/hicolor/128x128/apps/slimmy.png
+  - src: assets/brand/png/slimmy-256.png
+    dst: /usr/share/icons/hicolor/256x256/apps/slimmy.png
+  - src: assets/brand/png/slimmy-512.png
+    dst: /usr/share/icons/hicolor/512x512/apps/slimmy.png
+  - src: LICENSE-MIT
+    dst: /usr/share/doc/slimmy-desktop/LICENSE-MIT
+  - src: LICENSE-APACHE
+    dst: /usr/share/doc/slimmy-desktop/LICENSE-APACHE

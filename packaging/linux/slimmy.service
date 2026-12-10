@@ -1,0 +1,20 @@
+# systemd user unit for the Slimmy daemon. Installed by the packages, not enabled: enable it
+# per user with `slimmy daemon install` or `systemctl --user enable --now slimmy`.
+# Same content as the unit `slimmy daemon install` writes (crates/slimmy-platform/src/service.rs).
+[Unit]
+Description=Slimmy storage optimization daemon
+Documentation=https://ndnci.github.io/slimmy/
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/slimmyd run
+Restart=on-failure
+RestartSec=5
+# Mount helpers must outlive the daemon: stopping it never cuts access to managed files.
+KillMode=process
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

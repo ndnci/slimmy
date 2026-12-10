@@ -1,0 +1,41 @@
+# Slimmy CLI: the command line, the FUSE helper and the rescue tool. No graphical dependency.
+# Build: VERSION=0.1.0 ARCH=amd64 nfpm package -f packaging/nfpm/slimmy-cli.yaml -p deb
+name: slimmy-cli
+version: ${VERSION}
+arch: ${ARCH}
+platform: linux
+section: utils
+priority: optional
+maintainer: Slimmy contributors <https://github.com/ndnci/slimmy>
+description: |
+  Free disk space taken by dependencies, builds and caches, safely (command line).
+  Scans projects, compresses and deduplicates their dependencies and build output
+  transparently, and cleans Docker selectively. Includes slimmy-rescue.
+homepage: https://ndnci.github.io/slimmy/
+license: MIT OR Apache-2.0
+depends:
+  - fuse3
+contents:
+  - src: target/${TARGET}/release/slimmy
+    dst: /usr/bin/slimmy
+  - src: target/${TARGET}/release/slimmy-fs
+    dst: /usr/bin/slimmy-fs
+  - src: target/${TARGET}/release/slimmy-rescue
+    dst: /usr/bin/slimmy-rescue
+  - src: target/dist/man/
+    dst: /usr/share/man/man1/
+    type: tree
+  - src: target/dist/completions/slimmy.bash
+    dst: /usr/share/bash-completion/completions/slimmy
+  - src: target/dist/completions/_slimmy
+    dst: /usr/share/zsh/vendor-completions/_slimmy
+  - src: target/dist/completions/slimmy.fish
+    dst: /usr/share/fish/vendor_completions.d/slimmy.fish
+  - src: LICENSE-MIT
+    dst: /usr/share/doc/slimmy-cli/LICENSE-MIT
+  - src: LICENSE-APACHE
+    dst: /usr/share/doc/slimmy-cli/LICENSE-APACHE
+  - src: NOTICE
+    dst: /usr/share/doc/slimmy-cli/NOTICE
+  - src: target/dist/THIRD-PARTY-LICENSES.html
+    dst: /usr/share/doc/slimmy-cli/THIRD-PARTY-LICENSES.html

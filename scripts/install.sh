@@ -1,0 +1,139 @@
+#!/bin/sh
+# Slimmy installer for Linux. Installs for the current user only: no root, no system change.
+#
+#   curl -fsSL https://raw.githubusercontent.com/ndnci/slimmy/main/scripts/install.sh | sh
+#   sh install.sh --edition headless --version 0.1.0
+#
+# What it does, and nothing else:
+#   1. downloads the release archive of the chosen edition and the release's SHA256SUMS;
+#   2. checks the archive against its checksum and stops if it does not match;
+#   3. copies its files under the prefix (default ~/.local) and records every file it wrote
+#      in <prefix>/share/slimmy/install-manifest.txt, which the uninstaller reads.
+# It starts nothing and changes no configuration. Read it before running it: it is short.
+set -eu
+
+REPO="ndnci/slimmy"
+prefix="${HOME}/.local"
+edition=""
+version="latest"
+archive=""
+checksums=""
+
+usage() {
+    cat <<USAGE
+Usage: install.sh [options]
+
+  --edition NAME     desktop, headless or cli (default: desktop in a graphical session,
+                     headless otherwise)
+  --version X.Y.Z    release to install (default: the latest stable release)
+  --prefix DIR       where to install (default: ~/.local; binaries go to DIR/bin)
+  --archive FILE     install this local archive instead of downloading one
+  --checksums FILE   SHA256SUMS to check a local archive against
+  -h, --help         show this help
+
+Editions: desktop = application + daemon + CLI; headless = daemon + CLI; cli = CLI only.
+USAGE
+}
+
+say() { printf '%s\n' "$*"; }
+fail() { printf 'error: %s\n' "$*" >&2; exit 1; }
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --edition) edition="${2:?}"; shift 2 ;;
+        --version) version="${2:?}"; shift 2 ;;
+        --prefix) prefix="${2:?}"; shift 2 ;;
+        --archive) archive="${2:?}"; shift 2 ;;
+        --checksums) checksums="${2:?}"; shift 2 ;;
+        -h | --help) usage; exit 0 ;;
+        *) usage >&2; fail "unknown option: $1" ;;
+    esac
+done
+
+[ "$(id -u)" -eq 0 ] && fail "run this as your own user, not root: Slimmy works per user"
+
+case "$(uname -s)" in
+    Linux) ;;
+    Darwin) fail "on macOS, install the DMG from https://github.com/$REPO/releases" ;;
+    *) fail "this script installs on Linux; see https://ndnci.github.io/slimmy/guide/installation" ;;
+esac
+case "$(uname -m)" in
+    x86_64 | amd64) target="x86_64-unknown-linux-gnu" ;;
+    aarch64 | arm64) target="aarch64-unknown-linux-gnu" ;;
+    *) fail "no release for $(uname -m)" ;;
+esac
+
+if [ -z "$edition" ]; then
+    if [ -n "${WAYLAND_DISPLAY:-}" ] || [ -n "${DISPLAY:-}" ]; then edition="desktop"; else edition="headless"; fi
+fi
+case "$edition" in desktop | headless | cli) ;; *) fail "unknown edition: $edition" ;; esac
+
+need() { command -v "$1" >/dev/null 2>&1 || fail "$1 is required"; }
+need tar
+if command -v sha256sum >/dev/null 2>&1; then sha="sha256sum"; elif command -v shasum >/dev/null 2>&1; then sha="shasum -a 256"; else fail "sha256sum is required"; fi
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT INT TERM
+
+if [ -z "$archive" ]; then
+    need curl
+    if [ "$version" = "latest" ]; then
+        url=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest") || fail "cannot reach GitHub"
+        version=${url##*/v}
+        [ -n "$version" ] && [ "$version" != "$url" ] || fail "no stable release yet; pass --version"
+    fi
+    name="slimmy-$edition-$version-$target.tar.gz"
+    base="https://github.com/$REPO/releases/download/v$version"
+    say "Downloading $name…"
+    curl -fsSL --proto '=https' --tlsv1.2 -o "$work/$name" "$base/$name" || fail "cannot download $base/$name"
+    curl -fsSL --proto '=https' --tlsv1.2 -o "$work/SHA256SUMS" "$base/SHA256SUMS" || fail "cannot download SHA256SUMS"
+    archive="$work/$name"
+    checksums="$work/SHA256SUMS"
+fi
+
+[ -f "$archive" ] || fail "$archive does not exist"
+name=$(basename "$archive")
+if [ -n "$checksums" ]; then
+    expected=$(awk -v n="$name" '$2 == n || $2 == "*"n { print $1 }' "$checksums")
+    [ -n "$expected" ] || fail "$name is not listed in $checksums"
+    actual=$($sha "$archive" | awk '{ print $1 }')
+    [ "$expected" = "$actual" ] || fail "checksum mismatch for $name: the download is damaged or was altered"
+    say "Checksum verified."
+else
+    say "warning: no checksums given; the archive was not verified" >&2
+fi
+
+tar -xzf "$archive" -C "$work"
+root=$(find "$work" -mindepth 1 -maxdepth 1 -type d -name 'slimmy-*' | head -n 1)
+[ -n "$root" ] && [ -x "$root/bin/slimmy" ] || fail "$name is not a Slimmy release archive"
+
+manifest_dir="$prefix/share/slimmy"
+manifest="$manifest_dir/install-manifest.txt"
+mkdir -p "$manifest_dir"
+: >"$manifest.new"
+(cd "$root" && find . -type f | sed 's|^\./||') | while IFS= read -r file; do
+    mkdir -p "$prefix/$(dirname "$file")"
+    case "$file" in
+        bin/*) install -m 0755 "$root/$file" "$prefix/$file" ;;
+        *) install -m 0644 "$root/$file" "$prefix/$file" ;;
+    esac
+    printf '%s\n' "$file" >>"$manifest.new"
+done
+mv "$manifest.new" "$manifest"
+
+if [ "$edition" = "desktop" ]; then
+    command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q "$prefix/share/applications" 2>/dev/null || true
+    command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -t "$prefix/share/icons/hicolor" 2>/dev/null || true
+fi
+
+say ""
+say "Slimmy $edition was installed in $prefix."
+case ":$PATH:" in *":$prefix/bin:"*) ;; *) say "Add $prefix/bin to your PATH to use the slimmy command." ;; esac
+if ! command -v fusermount3 >/dev/null 2>&1; then
+    say "Transparent compression needs FUSE 3: install the fuse3 package (sudo apt install fuse3, sudo dnf install fuse3)."
+fi
+case "$edition" in
+    desktop) say "Open Slimmy from your applications menu, or run slimmy-desktop. It starts with a short guide." ;;
+    headless) say "Next: slimmy scan, then slimmy daemon install to keep optimizing approved folders." ;;
+    cli) say "Next: slimmy scan" ;;
+esac

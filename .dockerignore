@@ -1,0 +1,11 @@
+# Allow-list: only what the image build needs reaches the build context.
+*
+!Cargo.toml
+!Cargo.lock
+!.cargo/
+!crates/
+!assets/
+!LICENSE-MIT
+!LICENSE-APACHE
+!NOTICE
+crates/**/target/

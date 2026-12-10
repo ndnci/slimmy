@@ -4,6 +4,7 @@
 //!   backgrounds. The wordmark is set in Lato Heavy and written as outlines, so the files
 //!   render the same everywhere without the font.
 //! * `png/slimmy-<size>.png`: the application icon at every size packages need.
+//! * `slimmy.ico`: the Windows icon, holding the PNG images up to 256 pixels.
 //!
 //! Run from the repository root with the Lato font installed:
 //!
@@ -81,6 +82,30 @@ fn logo(root: &Path, text_colour: &str, dot_colour: &str, options: &usvg::Option
     )
 }
 
+/// An ICO file whose images are PNG streams, as Windows has accepted since Vista.
+fn ico(images: &[(u32, Vec<u8>)]) -> Vec<u8> {
+    let count = u16::try_from(images.len()).expect("image count");
+    let mut out = Vec::new();
+    out.extend_from_slice(&[0, 0, 1, 0]);
+    out.extend_from_slice(&count.to_le_bytes());
+    let mut offset = 6 + 16 * u32::from(count);
+    for (size, data) in images {
+        // A dimension of 256 is written as 0.
+        let side = u8::try_from(*size).unwrap_or(0);
+        let length = u32::try_from(data.len()).expect("image size");
+        out.extend_from_slice(&[side, side, 0, 0]);
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&32u16.to_le_bytes());
+        out.extend_from_slice(&length.to_le_bytes());
+        out.extend_from_slice(&offset.to_le_bytes());
+        offset += length;
+    }
+    for (_, data) in images {
+        out.extend_from_slice(data);
+    }
+    out
+}
+
 /// Renders an SVG file to PNG, for looking at the result.
 fn preview(svg: &Path, png: &Path, options: &usvg::Options) {
     let tree = parse(&std::fs::read_to_string(svg).expect("read SVG"), options);
@@ -102,12 +127,18 @@ fn main() {
     let tree = parse(&icon, &options);
     let png = brand.join("png");
     std::fs::create_dir_all(&png).expect("create assets/brand/png");
+    let mut ico_images = Vec::new();
     for size in ICON_SIZES {
         let mut pixmap = tiny_skia::Pixmap::new(size, size).expect("pixmap");
         let scale = size as f32 / tree.size().width();
         resvg::render(&tree, tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());
-        pixmap.save_png(png.join(format!("slimmy-{size}.png"))).expect("write PNG");
+        let encoded = pixmap.encode_png().expect("encode PNG");
+        std::fs::write(png.join(format!("slimmy-{size}.png")), &encoded).expect("write PNG");
+        if size <= 256 {
+            ico_images.push((size, encoded));
+        }
     }
+    std::fs::write(brand.join("slimmy.ico"), ico(&ico_images)).expect("write slimmy.ico");
     let previews = root.join("target/brand-preview");
     std::fs::create_dir_all(&previews).expect("create target/brand-preview");
     for name in ["logo-light", "logo-dark"] {

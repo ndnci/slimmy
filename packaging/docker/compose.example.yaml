@@ -1,0 +1,43 @@
+# Example: storage and Docker reports on a server, with the least access each one needs.
+#
+#   docker compose -f compose.example.yaml run --rm storage-report
+#   docker compose -f compose.example.yaml --profile docker run --rm docker-report
+#
+# Both services print JSON on standard output. Nothing here can change the host's files.
+name: slimmy
+
+x-hardening: &hardening
+  image: ghcr.io/ndnci/slimmy:latest
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  # Slimmy keeps its last scan and history in its home; it is thrown away with the container.
+  tmpfs:
+    - /home/nonroot:uid=65532,gid=65532,mode=0700
+
+services:
+  # What takes space in the mounted directories, and what compression would save (estimate).
+  storage-report:
+    <<: *hardening
+    command: ["scan", "/data", "--json"]
+    network_mode: none
+    volumes:
+      # Read-only: the scan never writes, and here it could not even if it tried.
+      - /srv/projects:/data:ro
+
+  # Docker's disk usage and what a cleanup would remove. Opt in with --profile docker.
+  docker-report:
+    <<: *hardening
+    profiles: [docker]
+    command: ["docker", "status", "--json"]
+    network_mode: none
+    # The socket is owned by the docker group: give the container that group's id
+    # (getent group docker | cut -d: -f3).
+    group_add: ["${DOCKER_GID:-999}"]
+    volumes:
+      # WARNING: ":ro" only stops the container from replacing the socket file. It does NOT
+      # make the Docker API read-only: whoever can talk to this socket can control Docker,
+      # which amounts to root on the host. Slimmy only reads here (`docker status`), and
+      # removes nothing unless you run `docker cleanup` yourself — but grant this access only
+      # where you would let the image run `docker` commands.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
