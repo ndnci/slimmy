@@ -148,10 +148,11 @@ pub struct Recovered {
     pub outcome: &'static str,
 }
 
-fn sidecar(path: &Path, role: &str, id: &str) -> Result<PathBuf> {
-    let parent = path.parent().ok_or_else(|| Error::Refused("a filesystem root cannot be managed".into()))?;
-    let name = path.file_name().ok_or_else(|| Error::Invalid(format!("{} has no name", path.display())))?;
-    Ok(parent.join(format!(".{}.slimmy-{role}-{id}", name.to_string_lossy())))
+/// Where a migration keeps the directory it set aside, or the one it is building: inside the
+/// store's container, which is on the same filesystem (renames stay atomic) and out of the
+/// project, where Git, editors and build tools would see it for as long as the move lasts.
+fn sidecar(container: &Path, role: &str) -> PathBuf {
+    container.join(role)
 }
 
 fn sync_parent(path: &Path) -> Result<()> {
@@ -371,8 +372,8 @@ impl Context<'_> {
         }
 
         let id = managed::new_id(path);
-        let backup = sidecar(path, "original", &id)?;
         let container = managed::create_container(self.layout, self.volumes, self.uid, path, &id)?;
+        let backup = sidecar(&container, "original");
         let mut journal = Journal::new(Operation::Adopt, Stage::Importing, &id, path, &backup);
         let mut origin =
             Origin::new(&id, path, BackendId::SlimstoreFuse, options.rule.clone(), options.ecosystem.clone(), &self.config.compression.codec, level);
@@ -496,8 +497,8 @@ impl Context<'_> {
         // Everything that could stop the move halfway is checked while nothing has moved.
         transfer::check_drainable(path)?;
         let id = managed::new_id(path);
-        let backup = sidecar(path, "original", &id)?;
         let container = managed::create_container(self.layout, self.volumes, self.uid, path, &id)?;
+        let backup = sidecar(&container, "original");
         let mut journal = Journal::new(Operation::Adopt, Stage::Importing, &id, path, &backup);
         let entries = std::fs::read_dir(path).at(path)?.count();
         let set_aside = (|| -> Result<()> {
@@ -639,6 +640,11 @@ impl Context<'_> {
 
     /// Delete a container whose content is not needed any more. Waits for its helper first.
     fn discard_container(&self, container: &Path) -> Result<()> {
+        // The set-aside original lives in the container: never deleted along with it.
+        let original = sidecar(container, "original");
+        if std::fs::symlink_metadata(&original).is_ok() {
+            return Err(Error::Refused(format!("the original directory is still kept at {}; it was not deleted", original.display())));
+        }
         mount::wait_store_released(&container.join(STORE_DIR), Duration::from_secs(30));
         let md = FileMeta::of(container).at(container)?;
         safefs::remove_tree(container, md.id)?;
@@ -684,7 +690,7 @@ impl Context<'_> {
             why
         };
 
-        let temp = sidecar(path, "restore", &managed.origin.id)?;
+        let temp = sidecar(container, "restore");
         let mut journal = Journal::new(Operation::Restore, Stage::Exporting, &managed.origin.id, path, &temp);
         let result = (|| -> Result<(slimmy_storage::store::Stats, Vec<String>)> {
             let mut store = Store::open(&managed.store_dir(), self.store_options(level)?)?;
@@ -809,7 +815,21 @@ impl Context<'_> {
             // Part of the files may already be in the store and gone from the original:
             // the move is finished, never undone.
             (Operation::Adopt, Stage::Draining) => {
-                let level = managed::read_json::<Origin>(&container.join(ORIGIN_FILE)).map(|o| o.level).unwrap_or(self.config.compression.level_warm);
+                let origin = managed::read_json::<Origin>(&container.join(ORIGIN_FILE)).ok();
+                let level = origin.as_ref().map(|o| o.level).unwrap_or(self.config.compression.level_warm);
+                // The set-aside original is only removed after the commit: gone now, someone
+                // deleted it by hand and the store holds a fragment. For something its tools
+                // rebuild, a fragment is worse than nothing (a build cache half there): both go.
+                if !journal.sidecar.exists()
+                    && origin.as_ref().is_some_and(|o| o.rule.is_some())
+                    && mount::state(&journal.path) != MountState::Mounted
+                {
+                    if mount::is_placeholder(&journal.path) {
+                        mount::remove_placeholder(&journal.path)?;
+                        sync_parent(&journal.path)?;
+                    }
+                    return self.discard_container(container).map(|()| "rolled-back");
+                }
                 if mount::state(&journal.path) != MountState::Mounted {
                     if journal.sidecar.exists() {
                         let total = volumes::volume_for(self.volumes, &journal.path).map_or(0, |v| v.total);

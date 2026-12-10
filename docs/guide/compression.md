@@ -27,7 +27,8 @@ before each step is taken. It works in one of two ways.
    into a new store on the same volume. A file that changes while it is copied aborts the
    adoption. The folder stays usable meanwhile.
 3. **Verify** the store against the original, byte for byte.
-4. **Swap.** The original is renamed aside and the store is mounted at the path. Between the
+4. **Swap.** The original is renamed aside, into the store's own folder on the same volume
+   (out of the project, so Git and editors never see it), and the store is mounted at the path. Between the
    two renames the path either does not exist or is a sealed placeholder that answers
    "permission denied": a program never sees an empty folder where its files should be.
 5. **Commit.** The set-aside original is removed. The saving reported is the difference
@@ -37,8 +38,10 @@ before each step is taken. It works in one of two ways.
 ([ADR 0013](../adr/0013-in-place-migration.md)):
 
 1. **Check**, as above, except for the free space.
-2. **Set aside.** The folder is renamed aside and the sealed placeholder takes its path. The
-   folder is unavailable from here until step 4.
+2. **Set aside.** The folder is renamed into the store's own folder (out of the project) and
+   the sealed placeholder takes its path. The folder is unavailable from here until step 4,
+   which takes a while for a large folder: deleting it may be the better choice for build
+   output, see [Deleting rebuildable content](./projects.md#deleting-rebuildable-content).
 3. **Move in batches** of 256 MiB or 4,096 files. Each batch is written to the store, made
    durable and compared with the original files (BLAKE3) before those are deleted, so space is
    freed as the move goes. Every file is always complete in one of the two places.
@@ -50,7 +53,9 @@ preselects the same mode, and disables the copy when it would not fit.
 
 A crash, a power cut or a kill at any step is handled when Slimmy next starts (or by
 `slimmy repair`). A copy that had not committed is undone, and one that had is finished. A
-space-saving move is always finished, since undoing it would need the space it avoids.
+space-saving move is always finished, since undoing it would need the space it avoids; if its
+set-aside original was deleted by hand in the meantime, a folder its tools rebuild is dropped
+instead (store and placeholder), since a half build cache is worse than none.
 Cancelling a copy removes the partial store at once. Cancelling a space-saving move takes
 effect when the folder in progress is done.
 

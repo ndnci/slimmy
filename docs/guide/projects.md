@@ -89,8 +89,8 @@ slimmy projects restore ~/work/app/node_modules
 slimmy projects restore --all
 ```
 
-Restoring checks that there is enough free space first, writes the files out next to the
-folder, verifies them, and only then switches. On any failure the store keeps serving the
+Restoring checks that there is enough free space first, writes the files out in the store's
+folder on the same volume, verifies them, and only then switches. On any failure the store keeps serving the
 folder and nothing is lost. `--all` restores the smallest folders first and stops at the first
 one that would not fit, rather than filling the disk.
 

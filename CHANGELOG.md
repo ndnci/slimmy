@@ -7,6 +7,17 @@ contain breaking changes; they are always called out.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Moves**: the original folder set aside during a move (and the copy built during a
+  restore) is kept in the store's own folder, on the same volume, instead of next to the
+  folder as `.<name>.slimmy-original-<id>`, where Git and editors saw it for as long as a
+  space-saving move lasted. A container is never deleted while it still holds an original.
+- **Recovery**: a space-saving move whose set-aside original was deleted by hand halfway is
+  dropped, store and sealed placeholder, for a folder its tools rebuild; it used to be served
+  half complete.
+- Store sizes reported for managed folders count the store only.
+
 ### Added
 
 - **Cleanup**: in a folder still in use, the tool caches inside are offered for deletion on

@@ -189,7 +189,7 @@ impl Engine {
                 target.managed = true;
                 target.estimate = Default::default();
                 if m.is_store() {
-                    target.size.physical = fingerprint(&m.location, &CancelToken::new()).map(|f| f.physical).unwrap_or(target.size.physical);
+                    target.size.physical = fingerprint(&m.store_dir(), &CancelToken::new()).map(|f| f.physical).unwrap_or(target.size.physical);
                     target.size.shared = 0;
                 }
             }
@@ -266,7 +266,7 @@ impl Engine {
                         MountState::NotMounted => "obstructed",
                     }
                 };
-                let disk_bytes = if m.is_store() { fingerprint(&m.location, &CancelToken::new()).map(|f| f.physical).unwrap_or(0) } else { 0 };
+                let disk_bytes = if m.is_store() { fingerprint(&m.store_dir(), &CancelToken::new()).map(|f| f.physical).unwrap_or(0) } else { 0 };
                 ManagedStatus { origin: m.origin, location: m.location, state: state.to_string(), disk_bytes }
             })
             .collect()

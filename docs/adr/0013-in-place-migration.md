@@ -21,7 +21,9 @@ Adoption has two modes, chosen per plan (`Plan.migration`) or in the configurati
 * **`copy`** is ADR 0005 unchanged. The folder stays usable until the switch.
 * **`in-place`** moves the folder in batches:
   1. The folder is renamed aside, and the sealed placeholder takes its path, as in the copy
-     mode's swap. The folder is unavailable from here until the store serves it.
+     mode's swap. The folder is unavailable from here until the store serves it. It is set
+     aside in the store's container, which is on the same filesystem, not next to the folder:
+     a move can last hours, and a hidden folder in the project shows in `git status`.
   2. Files are imported into the store in batches (256 MiB or 4,096 files). After each batch
      the store is made durable (`fsync`), each file is checked against its source (same
      inode, length and modification time, and the store's BLAKE3 hash equal to the file's),

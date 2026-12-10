@@ -439,8 +439,8 @@ fn an_interrupted_move_in_place_is_completed() {
     let modules = bench.project("app", 2).join("node_modules");
     let before = bench.digest(&modules);
     let id = managed::new_id(&modules);
-    let sidecar = modules.with_file_name(format!(".node_modules.slimmy-original-{id}"));
     let container = managed::create_container(&engine.layout, &engine.volumes(), uid, &modules, &id).unwrap();
+    let sidecar = container.join("original");
     let mut journal = Journal::new(Operation::Adopt, Stage::Importing, &id, &modules, &sidecar);
     journal.advance(&container, Stage::Draining).unwrap();
     fs::rename(&modules, &sidecar).unwrap();
@@ -469,6 +469,61 @@ fn an_interrupted_move_in_place_is_completed() {
     assert_eq!(bench.digest(&modules), before);
     assert!(!sidecar.exists());
     assert!(engine.recover().is_empty());
+}
+
+/// The set-aside original of a move in place deleted by hand halfway: what the store holds of
+/// a directory its tools rebuild is a fragment, and both it and the placeholder go.
+#[test]
+fn a_move_in_place_whose_original_was_deleted_by_hand_is_dropped() {
+    if !fuse_available() {
+        return;
+    }
+    let bench = Bench::new();
+    let engine = &bench.engine;
+    let uid = slimmy_platform::current_uid();
+    let modules = bench.project("app", 2).join("node_modules");
+    let id = managed::new_id(&modules);
+    let container = managed::create_container(&engine.layout, &engine.volumes(), uid, &modules, &id).unwrap();
+    let sidecar = container.join("original");
+    let mut journal = Journal::new(Operation::Adopt, Stage::Importing, &id, &modules, &sidecar);
+    journal.advance(&container, Stage::Draining).unwrap();
+    fs::rename(&modules, &sidecar).unwrap();
+    mount::create_placeholder(&modules).unwrap();
+    let origin = managed::Origin::new(
+        &id,
+        &modules,
+        slimmy_storage::backend::BackendId::SlimstoreFuse,
+        Some("javascript.node-modules".into()),
+        None,
+        "zstd",
+        3,
+    );
+    managed::write_json(&container.join(managed::ORIGIN_FILE), &origin).unwrap();
+    let mut store = Store::create(&container.join(managed::STORE_DIR), StoreOptions::default()).unwrap();
+    let mut entries = 0;
+    let stopped = transfer::drain_tree(
+        &mut store,
+        &sidecar,
+        &container.join("drain-times.json"),
+        transfer::Batch { bytes: 1 << 20, files: 3 },
+        &mut |_| Ok(()),
+        &mut |_, _| {
+            entries += 1;
+            if entries == 10 { Err(Error::Cancelled) } else { Ok(()) }
+        },
+    );
+    assert!(stopped.is_err());
+    drop(store);
+
+    // The container is never deleted while it still holds the original.
+    assert!(sidecar.exists());
+    fs::remove_dir_all(&sidecar).unwrap();
+    let recovered = engine.recover();
+    assert_eq!(recovered.len(), 1);
+    assert_eq!(recovered[0].1.as_ref().unwrap().outcome, "rolled-back");
+    assert!(fs::symlink_metadata(&modules).is_err(), "neither placeholder nor fragment is left");
+    assert!(bench.containers().is_empty() && engine.managed().is_empty());
+    assert!(bench.home().join("app/package.json").exists());
 }
 
 #[test]
