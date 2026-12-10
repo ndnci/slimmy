@@ -26,7 +26,8 @@ Usage: install.sh [options]
 
   --edition NAME     desktop, headless or cli (default: desktop in a graphical session,
                      headless otherwise)
-  --version X.Y.Z    release to install (default: the latest stable release)
+  --version X.Y.Z    release to install (default: the latest stable release, or the
+                     latest pre-release while there is no stable one)
   --prefix DIR       where to install (default: ~/.local; binaries go to DIR/bin)
   --archive FILE     install this local archive instead of downloading one
   --checksums FILE   SHA256SUMS to check a local archive against
@@ -81,7 +82,12 @@ if [ -z "$archive" ]; then
     if [ "$version" = "latest" ]; then
         url=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest") || fail "cannot reach GitHub"
         version=${url##*/v}
-        [ -n "$version" ] && [ "$version" != "$url" ] || fail "no stable release yet; pass --version"
+        if [ -z "$version" ] || [ "$version" = "$url" ]; then
+            # No stable release yet: the most recent pre-release.
+            version=$(curl -fsSL --proto '=https' --tlsv1.2 "https://api.github.com/repos/$REPO/releases?per_page=1" |
+                sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p' | head -n 1) || fail "cannot reach GitHub"
+            [ -n "$version" ] || fail "no release published yet"
+        fi
     fi
     name="slimmy-$edition-$version-$target.tar.gz"
     base="https://github.com/$REPO/releases/download/v$version"
