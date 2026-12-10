@@ -741,7 +741,7 @@ fn skip_known_failures(engine: &Engine, report: &ScanReport, plan: &mut slimmy_c
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
     use slimmy_core::progress::NoProgress;
@@ -749,7 +749,8 @@ mod tests {
     use slimmy_engine::{AdoptOptions, Layout};
 
     /// An adoption refused for a lasting reason is not tried again every cycle; once the
-    /// directory changes, it is.
+    /// directory changes, it is. On Linux, where the refusal it relies on is the one a missing
+    /// mount helper gives.
     #[test]
     fn a_lasting_failure_is_not_repeated_until_the_directory_changes() {
         let root = tempfile::tempdir().expect("tempdir");

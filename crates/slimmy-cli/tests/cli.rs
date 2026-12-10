@@ -60,7 +60,11 @@ impl Drop for World {
 
 /// Placeholders are sealed (mode 000): a temporary directory holding one cannot be removed
 /// when the test ends, and stays in the target directory forever. Open every closed directory
-/// so that it can.
+/// so that it can. (Only Unix seals them.)
+#[cfg(not(unix))]
+fn open_up(_: &Path) {}
+
+#[cfg(unix)]
 fn open_up(root: &Path) {
     use std::os::unix::fs::PermissionsExt;
     let mut stack = vec![root.to_path_buf()];
