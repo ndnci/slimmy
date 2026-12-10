@@ -43,6 +43,20 @@ struct World {
     root: tempfile::TempDir,
 }
 
+/// Mount helpers outlive the program that started them, by design: a test that fails half-way
+/// must still not leave its mounts behind.
+impl Drop for World {
+    fn drop(&mut self) {
+        let root = self.root.path().to_string_lossy().into_owned();
+        let Ok(mounts) = fs::read_to_string("/proc/mounts") else { return };
+        let mut points: Vec<&str> = mounts.lines().filter_map(|line| line.split(' ').nth(1)).filter(|point| point.starts_with(&root)).collect();
+        points.sort_by_key(|point| std::cmp::Reverse(point.len()));
+        for point in points {
+            let _ = Command::new("fusermount3").args(["-u", "-z", point]).status();
+        }
+    }
+}
+
 impl World {
     fn new() -> World {
         let root = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
