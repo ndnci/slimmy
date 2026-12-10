@@ -43,7 +43,11 @@ run() {
         XDG_CACHE_HOME="$XDG_CACHE_HOME" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
         DISPLAY="${DISPLAY:-}" GPUI_X11_SCALE_FACTOR=2 "$@"
 }
-projects() { run slimmy --json scan "$HOME/code" | python3 -c 'import json, sys; print([(p["name"], p["ecosystems"]) for p in json.load(sys.stdin)["projects"]])'; }
+projects() {
+    ls -la "$HOME/code"
+    run slimmy --json scan "$HOME/code" |
+        python3 -c 'import json, sys; [print(p["name"], p["root"], p["ecosystems"], p["manifests"], p["vcs"]) for p in json.load(sys.stdin)["projects"]]'
+}
 
 say "Demo projects"
 cd "$HOME/code"
