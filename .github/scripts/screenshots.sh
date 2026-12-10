@@ -35,6 +35,16 @@ fc-cache -f >/dev/null
 
 say() { printf '\n== %s\n' "$*"; }
 
+# Slimmy runs with a clean environment: the runner's own variables (ANDROID_HOME and the like)
+# would point the scan at its preinstalled SDKs.
+run() {
+    env -i PATH="$bin:/usr/local/bin:/usr/bin:/bin" HOME="$HOME" LANG=C.UTF-8 SLIMMY_LANG=en \
+        XDG_CONFIG_HOME="$XDG_CONFIG_HOME" XDG_DATA_HOME="$XDG_DATA_HOME" XDG_STATE_HOME="$XDG_STATE_HOME" \
+        XDG_CACHE_HOME="$XDG_CACHE_HOME" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
+        DISPLAY="${DISPLAY:-}" GPUI_X11_SCALE_FACTOR=2 "$@"
+}
+projects() { run slimmy --json scan "$HOME/code" | python3 -c 'import json, sys; print([(p["name"], p["ecosystems"]) for p in json.load(sys.stdin)["projects"]])'; }
+
 say "Demo projects"
 cd "$HOME/code"
 # Rust: a small web service, built.
@@ -71,26 +81,28 @@ mkdir -p "$RUNNER_TEMP/demo-build" && printf 'FROM alpine:3.21\nRUN echo built >
 docker build --quiet -t demo-tool "$RUNNER_TEMP/demo-build" >/dev/null
 
 say "Slimmy: approve, scan, optimize"
-slimmy config set general.onboarded true
-slimmy config set appearance.tray_icon false
-slimmy projects add "$HOME/code"
-slimmy scan >/dev/null
-slimmy optimize --yes || true
-slimmy daemon start
-slimmy scan >/dev/null
-slimmy status
+run slimmy config set general.onboarded true
+run slimmy config set appearance.tray_icon false
+run slimmy config set automation.enabled true
+run slimmy projects add "$HOME/code"
+projects
+run slimmy scan >/dev/null
+run slimmy optimize --yes || true
+projects
+run slimmy daemon start
+run slimmy scan >/dev/null
+run slimmy status
 
 say "Screens"
 # Twice the usual density, for sharp images: the 1180 × 800 window becomes 2360 × 1600 pixels.
 Xvfb :99 -screen 0 2560x1760x24 -nolisten tcp &
 export DISPLAY=:99
 sleep 2
-echo "Xft.dpi: 192" | xrdb -merge
 vulkaninfo --summary 2>/dev/null | grep -E "deviceName|driverName" || true
 
 capture() { # theme
-    slimmy config set appearance.theme "$1"
-    dbus-run-session -- slimmy-desktop >"$out/desktop-$1.log" 2>&1 &
+    run slimmy config set appearance.theme "$1"
+    run dbus-run-session -- slimmy-desktop >"$out/desktop-$1.log" 2>&1 &
     pid=$!
     wid=$(timeout 60 xdotool search --sync --onlyvisible --name '^Slimmy' | head -n 1)
     sleep 6
@@ -105,7 +117,7 @@ capture() { # theme
     kill "$pid" 2>/dev/null || true
     wait "$pid" 2>/dev/null || true
     # The first-run guide, on its own launch.
-    dbus-run-session -- slimmy-desktop --onboarding >>"$out/desktop-$1.log" 2>&1 &
+    run dbus-run-session -- slimmy-desktop --onboarding >>"$out/desktop-$1.log" 2>&1 &
     pid=$!
     wid=$(timeout 60 xdotool search --sync --onlyvisible --name '^Slimmy' | head -n 1)
     sleep 5
@@ -117,4 +129,4 @@ capture() { # theme
 capture light
 capture dark
 
-slimmy daemon stop || true
+run slimmy daemon stop || true
