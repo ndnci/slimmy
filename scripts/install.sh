@@ -109,19 +109,41 @@ root=$(find "$work" -mindepth 1 -maxdepth 1 -type d -name 'slimmy-*' | head -n 1
 [ -n "$root" ] && [ -x "$root/bin/slimmy" ] || fail "$name is not a Slimmy release archive"
 
 # Not share/slimmy: with the default prefix that is Slimmy's own data folder.
-manifest_dir="$prefix/lib/slimmy"
-manifest="$manifest_dir/install-manifest.txt"
-mkdir -p "$manifest_dir"
-: >"$manifest.new"
+manifest="$prefix/lib/slimmy/install-manifest.txt"
+listing="$work/install-manifest.txt"
+: >"$listing"
+# Directories created by an earlier installation stay Slimmy's to remove.
+[ -f "$manifest" ] && { grep '/$' "$manifest" >>"$listing" || true; }
+
+# Create a directory under the prefix, recording (with a trailing /) every level that did not
+# exist, so that the uninstaller removes exactly those and never one that was already there.
+make_dir() {
+    path=""
+    set -f
+    old_ifs=$IFS
+    IFS=/
+    for part in $1; do
+        path="${path:+$path/}$part"
+        if [ ! -d "$prefix/$path" ]; then
+            mkdir "$prefix/$path"
+            printf '%s/\n' "$path" >>"$listing"
+        fi
+    done
+    IFS=$old_ifs
+    set +f
+}
+
+mkdir -p "$prefix"
+make_dir lib/slimmy
 (cd "$root" && find . -type f | sed 's|^\./||') | while IFS= read -r file; do
-    mkdir -p "$prefix/$(dirname "$file")"
+    make_dir "$(dirname "$file")"
     case "$file" in
         bin/* | lib/slimmy/*.sh) install -m 0755 "$root/$file" "$prefix/$file" ;;
         *) install -m 0644 "$root/$file" "$prefix/$file" ;;
     esac
-    printf '%s\n' "$file" >>"$manifest.new"
+    printf '%s\n' "$file" >>"$listing"
 done
-mv "$manifest.new" "$manifest"
+mv "$listing" "$manifest"
 
 if [ "$edition" = "desktop" ]; then
     command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q "$prefix/share/applications" 2>/dev/null || true

@@ -46,12 +46,19 @@ slimmy="$prefix/bin/slimmy"
 # Step 2.
 while IFS= read -r file; do
     case "$file" in
-        "" | /* | *..*) continue ;;
+        "" | /* | *..* | */) continue ;;
         bin/slimmy-rescue) [ "$leave_managed" -eq 1 ] && continue ;;
     esac
     rm -f "$prefix/$file"
 done <"$manifest"
+# Then the directories the installer created, deepest first. rmdir keeps any that still
+# holds something, such as bin/ with slimmy-rescue or a file another program put there.
+created=$(grep '/$' "$manifest" || true)
 rm -f "$manifest"
+printf '%s\n' "$created" | sort -r | while IFS= read -r dir; do
+    case "$dir" in "" | /* | *..*) continue ;; esac
+    rmdir "$prefix/$dir" 2>/dev/null || true
+done
 rmdir "$prefix/lib/slimmy" 2>/dev/null || true
 
 if [ "$leave_managed" -eq 1 ]; then
