@@ -73,6 +73,7 @@ mod imp {
 
     fn require_btrfs(dir: &Path) -> Result<()> {
         let c = cpath(dir)?;
+        // SAFETY: a plain C structure of integers, for which all-zero bytes are a valid value.
         let mut stat: libc::statfs = unsafe { std::mem::zeroed() };
         // SAFETY: the path is NUL-terminated and `stat` is a writable statfs structure.
         if unsafe { libc::statfs(c.as_ptr(), &mut stat) } != 0 {

@@ -82,6 +82,7 @@ mod windows {
         use std::os::windows::fs::OpenOptionsExt;
         // FILE_FLAG_BACKUP_SEMANTICS (directories) | FILE_FLAG_OPEN_REPARSE_POINT (no follow).
         let file = std::fs::OpenOptions::new().access_mode(0).custom_flags(0x0200_0000 | 0x0020_0000).open(path).ok()?;
+        // SAFETY: a plain C structure of integers, for which all-zero bytes are a valid value.
         let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
         // SAFETY: the handle is valid for the duration of the call and `info` is writable.
         let ok = unsafe { GetFileInformationByHandle(file.as_raw_handle() as _, &mut info) };

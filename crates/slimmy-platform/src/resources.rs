@@ -100,6 +100,7 @@ mod imp {
     #[cfg(windows)]
     fn on_battery() -> Option<bool> {
         use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+        // SAFETY: a plain C structure of integers, for which all-zero bytes are a valid value.
         let mut status: SYSTEM_POWER_STATUS = unsafe { std::mem::zeroed() };
         // SAFETY: `status` is a valid, writable structure of the expected size.
         if unsafe { GetSystemPowerStatus(&mut status) } == 0 || status.BatteryFlag == 128 || status.ACLineStatus == 255 {

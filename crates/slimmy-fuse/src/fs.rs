@@ -491,6 +491,7 @@ impl fuser::Filesystem for SlimFs {
             reply.error(Errno::EIO);
             return;
         };
+        // SAFETY: a plain C structure of integers, for which all-zero bytes are a valid value.
         let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
         // SAFETY: the path is NUL-terminated and `st` is a writable statvfs structure.
         if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {
