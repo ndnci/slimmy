@@ -159,14 +159,16 @@ fn merging_shares_storage_without_touching_content_or_metadata() {
     // A file rewritten after hashing must be left alone, whatever the filesystem.
     let mut stale_group = group.clone();
     std::fs::write(&c, bytes(10, 1 << 20)).unwrap();
-    let outcome = merge(&stale_group, &CancelToken::new()).unwrap();
+    let first = merge(&stale_group, &CancelToken::new()).unwrap();
     // Caught by the metadata check, or (same size, same second) by the kernel's own comparison.
-    let reason = outcome.skipped.iter().find(|s| s.path == c).map(|s| s.reason);
-    assert!(matches!(reason, Some(SkipReason::Changed | SkipReason::ContentDiffers | SkipReason::Unsupported)), "{outcome:?}");
+    let reason = first.skipped.iter().find(|s| s.path == c).map(|s| s.reason);
+    assert!(matches!(reason, Some(SkipReason::Changed | SkipReason::ContentDiffers | SkipReason::Unsupported)), "{first:?}");
     assert_eq!(std::fs::read(&c).unwrap(), bytes(10, 1 << 20));
     stale_group.files.retain(|f| f.path != c);
 
+    // Where extents can be shared, the first pass already merged b; the second finds it done.
     let outcome = merge(&stale_group, &CancelToken::new()).unwrap();
+    let merged = first.merged + outcome.merged;
     assert_eq!(std::fs::read(&a).unwrap(), data);
     assert_eq!(std::fs::read(&b).unwrap(), data);
     for (path, old) in [(&a, &before[0]), (&b, &before[1])] {
@@ -177,8 +179,11 @@ fn merging_shares_storage_without_touching_content_or_metadata() {
             "metadata is untouched"
         );
     }
-    if outcome.merged == 1 {
-        assert_eq!(outcome.bytes_shared, 1 << 20);
+    if merged == 1 {
+        assert_eq!(first.bytes_shared + outcome.bytes_shared, 1 << 20);
+        if first.merged == 1 {
+            assert_eq!(outcome.skipped.iter().map(|s| s.reason).collect::<Vec<_>>(), vec![SkipReason::AlreadyShared], "{outcome:?}");
+        }
         let files = stale_group.by_domain();
         assert_eq!(storage_classes(&files[0]).len(), 1, "both files now sit on the same extents");
         // Copy-on-write: writing to one leaves the other intact.
@@ -192,8 +197,8 @@ fn merging_shares_storage_without_touching_content_or_metadata() {
         // A second merge of already-shared files does nothing.
         std::fs::write(&b, &data).unwrap();
     } else {
-        assert!(base.is_none(), "SLIMMY_TEST_REFLINK_DIR must support extent sharing: {outcome:?}");
-        assert_eq!(outcome.merged, 0);
+        assert!(base.is_none(), "SLIMMY_TEST_REFLINK_DIR must support extent sharing: {first:?} then {outcome:?}");
+        assert_eq!(merged, 0);
         assert_eq!(outcome.skipped.len(), 1);
         assert_eq!(outcome.skipped[0].reason, SkipReason::Unsupported);
         eprintln!("SKIPPED the sharing half: this filesystem cannot share extents");
