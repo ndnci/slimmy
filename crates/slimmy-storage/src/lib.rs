@@ -18,6 +18,9 @@ pub mod native;
 pub mod store;
 #[cfg(all(feature = "index", unix))]
 pub mod transfer;
+#[cfg(all(feature = "index", not(unix)))]
+#[path = "transfer_unsupported.rs"]
+pub mod transfer;
 
 #[cfg(feature = "index")]
 pub use store::{Attr, FsError, FsResult, Store, StoreOptions};

@@ -90,6 +90,13 @@ mod unix_tree {
         Error::io(path.display().to_string(), e.into())
     }
 
+    /// The device number as `std` reports it (`MetadataExt::dev`): `st_dev` is 64 bits on
+    /// Linux but 32 bits, signed, on macOS.
+    #[allow(clippy::unnecessary_cast)]
+    fn device(st: &rustix::fs::Stat) -> u64 {
+        st.st_dev as u64
+    }
+
     fn open_dir(at: BorrowedFd<'_>, name: &CStr, path: &Path) -> Result<OwnedFd> {
         let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
         openat(at, name, flags, Mode::empty()).map_err(|e| err(path, e))
@@ -115,13 +122,13 @@ mod unix_tree {
                 Err(e) => return Err(err(&child_path, e)),
             };
             if FileType::from_raw_mode(st.st_mode) == FileType::Directory {
-                if st.st_dev != dev {
+                if device(&st) != dev {
                     return Err(Error::Refused(format!("{} is a mount point", child_path.display())));
                 }
                 let child = open_dir(dir.as_fd(), &name, &child_path)?;
                 // The entry may have been replaced between `statat` and `openat`.
                 let opened = fstat(&child).map_err(|e| err(&child_path, e))?;
-                if opened.st_dev != dev || opened.st_ino != st.st_ino {
+                if device(&opened) != dev || opened.st_ino != st.st_ino {
                     return Err(Error::Refused(format!("{} changed during removal", child_path.display())));
                 }
                 clear(&child, dev, &child_path, removed)?;
@@ -141,11 +148,11 @@ mod unix_tree {
         let parent_fd = std::fs::File::open(parent).at(parent)?;
         let root = open_dir(parent_fd.as_fd(), &name, path)?;
         let st = fstat(&root).map_err(|e| err(path, e))?;
-        if st.st_dev != expected.dev || st.st_ino != expected.ino {
+        if device(&st) != expected.dev || st.st_ino != expected.ino {
             return Err(Error::Refused(format!("{} changed since it was scanned", path.display())));
         }
         let mut removed = 0;
-        clear(&root, st.st_dev, path, &mut removed)?;
+        clear(&root, device(&st), path, &mut removed)?;
         drop(root);
         unlinkat(&parent_fd, &name, AtFlags::REMOVEDIR).map_err(|e| err(path, e))?;
         Ok(removed + 1)

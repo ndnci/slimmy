@@ -2,6 +2,9 @@
 //! one request per connection. Enough for the endpoints Slimmy uses, and nothing else to
 //! audit.
 
+// Without a Unix socket (Windows) the request path is a stub, so its helpers go unused there.
+#![cfg_attr(not(unix), allow(dead_code, unused_imports))]
+
 use serde_json::Value;
 use slimmy_core::{Error, Result};
 use std::io::{BufRead, BufReader, Read, Write};

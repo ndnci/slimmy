@@ -179,26 +179,30 @@ pub fn detach_stale(mount_point: &Path) -> Result<()> {
 }
 
 /// Wait until no process holds the store's lock any more (the helper has fully exited).
+#[cfg(unix)]
 pub fn wait_store_released(store: &Path, timeout: Duration) -> bool {
+    use std::os::fd::AsRawFd;
     let deadline = Instant::now() + timeout;
     loop {
-        #[cfg(unix)]
-        {
-            use std::os::fd::AsRawFd;
-            if let Ok(file) = std::fs::OpenOptions::new().write(true).open(store.join("LOCK")) {
-                // SAFETY: `file` is an open descriptor; the lock is released when it is dropped.
-                if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
-                    return true;
-                }
-            } else {
+        if let Ok(file) = std::fs::OpenOptions::new().write(true).open(store.join("LOCK")) {
+            // SAFETY: `file` is an open descriptor; the lock is released when it is dropped.
+            if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
                 return true;
             }
+        } else {
+            return true;
         }
         if Instant::now() > deadline {
             return false;
         }
         std::thread::sleep(Duration::from_millis(20));
     }
+}
+
+/// Without FUSE there is no helper to wait for.
+#[cfg(not(unix))]
+pub fn wait_store_released(_: &Path, _: Duration) -> bool {
+    true
 }
 
 /// Create the sealed placeholder a managed directory is mounted on.
@@ -224,4 +228,20 @@ pub fn remove_placeholder(path: &Path) -> Result<()> {
         return Err(Error::Refused(format!("{} is not a Slimmy placeholder", path.display())));
     }
     std::fs::remove_dir(path).map_err(|e| Error::io(path.display().to_string(), e))
+}
+
+/// Managed directories need FUSE: there are no placeholders where it is not supported.
+#[cfg(not(unix))]
+pub fn create_placeholder(path: &Path) -> Result<()> {
+    Err(Error::Unsupported(format!("{}: managed directories need FUSE, which this system does not have", path.display())))
+}
+
+#[cfg(not(unix))]
+pub fn is_placeholder(_: &Path) -> bool {
+    false
+}
+
+#[cfg(not(unix))]
+pub fn remove_placeholder(path: &Path) -> Result<()> {
+    Err(Error::Refused(format!("{} is not a Slimmy placeholder", path.display())))
 }

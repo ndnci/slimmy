@@ -3,6 +3,7 @@
 //! It is started and supervised by the daemon (or by hand); it deliberately knows nothing about
 //! scanning, policies or user interfaces.
 
+#[cfg(target_os = "linux")]
 use std::path::PathBuf;
 use std::process::ExitCode;
 

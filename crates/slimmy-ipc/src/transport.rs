@@ -8,6 +8,53 @@ use std::io::{BufRead, BufReader, Read, Write};
 
 #[cfg(unix)]
 pub use std::os::unix::net::{UnixListener as Listener, UnixStream as Stream};
+#[cfg(not(unix))]
+pub use unsupported::{Listener, Stream};
+
+/// The protocol has no transport on Windows yet (named pipes are planned): no connection can
+/// be made and no daemon can listen, so values of these types never exist. Programs still
+/// build, and report that the daemon is unavailable.
+#[cfg(not(unix))]
+mod unsupported {
+    use std::io;
+    use std::path::Path;
+
+    pub enum Stream {}
+
+    impl Stream {
+        pub fn connect(_: &Path) -> io::Result<Stream> {
+            Err(io::Error::new(io::ErrorKind::Unsupported, "the daemon's protocol is not available on this system yet"))
+        }
+
+        pub fn try_clone(&self) -> io::Result<Stream> {
+            match *self {}
+        }
+    }
+
+    impl io::Read for Stream {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            match *self {}
+        }
+    }
+
+    impl io::Write for Stream {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            match *self {}
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            match *self {}
+        }
+    }
+
+    pub enum Listener {}
+
+    impl Listener {
+        pub fn incoming(&self) -> std::iter::Empty<io::Result<Stream>> {
+            match *self {}
+        }
+    }
+}
 
 fn io(context: &str) -> impl Fn(std::io::Error) -> Error + '_ {
     move |e| Error::io(context.to_string(), e)
@@ -52,6 +99,11 @@ pub fn peer_uid(stream: &Stream) -> Result<u32> {
     }
 }
 
+#[cfg(not(unix))]
+pub fn peer_uid(stream: &Stream) -> Result<u32> {
+    match *stream {}
+}
+
 #[cfg(all(unix, not(any(target_os = "linux", target_os = "android"))))]
 pub fn peer_uid(stream: &Stream) -> Result<u32> {
     use std::os::fd::AsRawFd;
@@ -90,4 +142,14 @@ pub fn connect(path: &std::path::Path) -> Result<Stream> {
         std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused => Error::DaemonUnavailable,
         _ => Error::io(path.display().to_string(), e),
     })
+}
+
+#[cfg(not(unix))]
+pub fn bind(_: &std::path::Path) -> Result<Listener> {
+    Err(Error::Unsupported("the daemon's protocol is not available on this system yet".into()))
+}
+
+#[cfg(not(unix))]
+pub fn connect(_: &std::path::Path) -> Result<Stream> {
+    Err(Error::DaemonUnavailable)
 }

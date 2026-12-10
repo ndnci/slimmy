@@ -92,13 +92,17 @@ pub fn own_written_bytes() -> Option<u64> {
 }
 
 /// Ask the kernel to forget the cached pages of one file, so the next read is served by the
-/// filesystem again. Works without privileges on one's own files.
+/// filesystem again. Works without privileges on one's own files. Linux only: the cold-cache
+/// measurements that use it need FUSE, which Slimmy supports only there.
 pub fn evict(file: &std::fs::File) {
-    use std::os::fd::AsRawFd;
     let _ = file.sync_all();
-    // SAFETY: the descriptor is open for the duration of the call.
-    unsafe {
-        libc::posix_fadvise(file.as_raw_fd(), 0, 0, libc::POSIX_FADV_DONTNEED);
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::fd::AsRawFd;
+        // SAFETY: the descriptor is open for the duration of the call.
+        unsafe {
+            libc::posix_fadvise(file.as_raw_fd(), 0, 0, libc::POSIX_FADV_DONTNEED);
+        }
     }
 }
 

@@ -7,7 +7,7 @@ use slimmy_ecosystems::{Env, Os, Registry};
 use slimmy_scanner::{Backend, ScanOptions, backend_for, scan};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 struct Home {
     _tmp: tempfile::TempDir,
@@ -304,7 +304,7 @@ fn sparse_files_unreadable_directories_and_cold_projects() {
     let locked = project.join("target/locked");
     write(&locked.join("hidden.o"), b"x");
     // Everything was last touched four months ago.
-    let old = SystemTime::now() - Duration::from_secs(120 * 24 * 3600);
+    let old = SystemTime::now() - std::time::Duration::from_secs(120 * 24 * 3600);
     for (path, _, _) in
         fingerprint(&project.join("target")).into_iter().chain(fingerprint(&project).into_iter().filter(|(p, _, _)| p.ends_with("Cargo.toml")))
     {
@@ -419,7 +419,7 @@ fn a_directory_in_use_is_reported_active_and_hot() {
     let project = home.path.join("code/demo");
     rust_project(&project, 2);
     let mut child = std::process::Command::new("sleep").arg("30").current_dir(project.join("target/debug")).spawn().unwrap();
-    std::thread::sleep(Duration::from_millis(150));
+    std::thread::sleep(std::time::Duration::from_millis(150));
     let report = run(&home, &options(&home));
     let _ = child.kill();
     let _ = child.wait();

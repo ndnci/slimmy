@@ -3,6 +3,7 @@
 //! Only the directory the user selected is touched. Nothing here changes a mount option or a
 //! dataset property.
 
+#[cfg_attr(windows, allow(unused_imports))]
 use slimmy_core::{Error, Result};
 use std::path::Path;
 
