@@ -39,7 +39,12 @@ pub struct Environment {
 fn first_line(command: &mut Command) -> Option<String> {
     let output = command.output().ok()?;
     let text = if output.stdout.is_empty() { output.stderr } else { output.stdout };
-    String::from_utf8_lossy(&text).lines().map(str::trim).find(|line| !line.is_empty()).map(str::to_string)
+    version_line(&String::from_utf8_lossy(&text))
+}
+
+/// The first line that says something: Gradle, for one, starts with a rule of dashes.
+fn version_line(text: &str) -> Option<String> {
+    text.lines().map(str::trim).find(|line| line.chars().any(char::is_alphanumeric)).map(str::to_string)
 }
 
 fn read(path: &str) -> String {
@@ -68,17 +73,18 @@ pub fn iso_date(timestamp: i64) -> String {
     format!("{year:04}-{month:02}-{day:02}")
 }
 
-fn disk_model(device: &str) -> String {
-    // /dev/nvme0n1p1 → nvme0n1, /dev/sda2 → sda
-    let name = device.trim_start_matches("/dev/");
-    let mut candidates = vec![name.to_string()];
-    if let Some((base, _)) = name.rsplit_once('p') {
-        candidates.push(base.to_string());
-    }
-    candidates.push(name.trim_end_matches(|c: char| c.is_ascii_digit()).to_string());
-    candidates
-        .iter()
-        .map(|disk| read(&format!("/sys/block/{disk}/device/model")).trim().to_string())
+/// The model of the disk holding `path`, from sysfs: the block device of the filesystem is
+/// found by its number, and a partition takes its model from the disk it belongs to. Empty
+/// when there is none to read (a virtual machine's disk often has none, an overlay never).
+fn disk_model(path: &Path) -> String {
+    use std::os::unix::fs::MetadataExt;
+    let Ok(metadata) = std::fs::metadata(path) else { return String::new() };
+    let dev = metadata.dev();
+    let Ok(block) = std::fs::canonicalize(format!("/sys/dev/block/{}:{}", libc::major(dev), libc::minor(dev))) else { return String::new() };
+    [Some(block.as_path()), block.parent()]
+        .into_iter()
+        .flatten()
+        .map(|dir| std::fs::read_to_string(dir.join("device/model")).unwrap_or_default().trim().to_string())
         .find(|model| !model.is_empty())
         .unwrap_or_default()
 }
@@ -86,6 +92,8 @@ fn disk_model(device: &str) -> String {
 impl Environment {
     /// Describe this machine, as seen from `dir` (the directory the benchmark writes to).
     pub fn capture(dir: &Path, tools: &[&str]) -> Environment {
+        // Volumes are matched by mount point, which a relative path never starts with.
+        let dir = &std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
         let volumes = slimmy_platform::volumes::list_volumes();
         let volume = slimmy_platform::volumes::volume_for(&volumes, dir);
         let mount_options = std::fs::read_to_string("/proc/self/mountinfo")
@@ -121,7 +129,7 @@ impl Environment {
             cpu_threads: std::thread::available_parallelism().map(|n| n.get() as u32).unwrap_or(1),
             ram_bytes: key_value(&read("/proc/meminfo"), "MemTotal", ':').and_then(|v| v.split_whitespace().next()?.parse::<u64>().ok()).unwrap_or(0) * 1024,
             disk: slimmy_platform::volumes::disk_kind(dir).to_string(),
-            disk_model: volume.map(|v| disk_model(&v.device)).unwrap_or_default(),
+            disk_model: disk_model(dir),
             filesystem: volume.map(|v| v.fs_type.clone()).unwrap_or_default(),
             mount_options,
             fuse: first_line(Command::new("fusermount3").arg("-V")).unwrap_or_else(|| "not available".into()),
@@ -147,5 +155,7 @@ mod tests {
         assert_eq!(iso_date(1_796_947_200), "2026-12-11");
         assert_eq!(key_value("NAME=x\nPRETTY_NAME=\"Some OS 1\"\n", "PRETTY_NAME", '=').as_deref(), Some("Some OS 1"));
         assert_eq!(key_value("model name\t: Fast CPU\n", "model name", ':').as_deref(), Some("Fast CPU"));
+        assert_eq!(version_line("\n------------\nGradle 8.14\n------------\n").as_deref(), Some("Gradle 8.14"));
+        assert_eq!(version_line("  \n").as_deref(), None);
     }
 }

@@ -49,7 +49,7 @@ fn percentiles(latency: &Latency) -> String {
 
 fn environment_line(env: &Environment) -> String {
     format!(
-        "Measured {} with Slimmy {} ({}{}) on {}, Linux {}, {} ({} threads), {:.0} GiB RAM, {} {} ({}).",
+        "Measured {} with Slimmy {} ({}{}) on {}, Linux {}, {} ({} threads), {:.0} GiB RAM, {}.",
         env.date,
         env.slimmy_version,
         env.git_commit,
@@ -59,10 +59,23 @@ fn environment_line(env: &Environment) -> String {
         env.cpu,
         env.cpu_threads,
         env.ram_bytes as f64 / 1_073_741_824.0,
-        env.disk_model,
-        env.disk,
-        env.filesystem
+        storage_line(env)
     )
+}
+
+/// `ssd, ext4` or `Samsung SSD 990 PRO ssd, btrfs`: only what is known.
+fn storage_line(env: &Environment) -> String {
+    let disk = [env.disk_model.as_str(), env.disk.as_str()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" ");
+    [disk.as_str(), env.filesystem.as_str()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(", ")
+}
+
+/// `value (detail)`, or just the one that is known.
+fn with_detail(value: &str, detail: &str) -> String {
+    match (value.is_empty(), detail.is_empty()) {
+        (false, false) => format!("{value} ({detail})"),
+        (false, true) => value.to_string(),
+        (true, _) => detail.to_string(),
+    }
 }
 
 fn environment_table(env: &Environment, repetitions: usize) -> String {
@@ -76,8 +89,8 @@ fn environment_table(env: &Environment, repetitions: usize) -> String {
     row("Kernel", env.kernel.clone());
     row("CPU", format!("{} ({} threads, {})", env.cpu, env.cpu_threads, env.arch));
     row("RAM", format!("{:.1} GiB", env.ram_bytes as f64 / 1_073_741_824.0));
-    row("Disk", format!("{} ({})", env.disk_model, env.disk));
-    row("Filesystem", format!("{} (`{}`)", env.filesystem, env.mount_options));
+    row("Disk", with_detail(&env.disk_model, &env.disk));
+    row("Filesystem", with_detail(&env.filesystem, &if env.mount_options.is_empty() { String::new() } else { format!("`{}`", env.mount_options) }));
     row("FUSE", env.fuse.clone());
     row("Repetitions", repetitions.to_string());
     for (tool, version) in &env.tools {

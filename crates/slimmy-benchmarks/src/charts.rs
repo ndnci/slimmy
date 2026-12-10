@@ -22,7 +22,7 @@ struct Palette {
     secondary: &'static str,
 }
 
-/// The card the storage chart is drawn on.
+/// The card the charts are drawn on, so that they read the same on any page background.
 struct Card {
     background: &'static str,
     border: &'static str,
@@ -253,6 +253,15 @@ pub fn build(groups: &[(String, Vec<BuildRow>)], footer: &str, theme: Theme) -> 
             .join(" ")
     );
     let mut out = open(height, "Build time with the managed directory on Slimmy, relative to the original filesystem", &description);
+    let card = theme.card();
+    let _ = writeln!(
+        out,
+        r#"<rect x="0.5" y="0.5" width="{:.1}" height="{:.1}" rx="16" fill="{}" stroke="{}"/>"#,
+        WIDTH - 1.0,
+        height - 1.0,
+        card.background,
+        card.border
+    );
     text(&mut out, left, 32.0, (18, 600), palette.text, "start", "Build time with the managed directory on Slimmy");
     text(
         &mut out,
