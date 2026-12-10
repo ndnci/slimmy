@@ -879,7 +879,6 @@ desk-cfg-docker-build-cache-budget-bytes = Derleme önbelleği bütçesi
 desk-cfg-docker-build-cache-min-age-hours = Şundan yeni derleme önbelleğini tut
 desk-cfg-docker-prune-stopped-containers = Durdurulmuş konteynerleri kaldır
 desk-cfg-docker-prune-unused-networks = Kullanılmayan ağları kaldır
-desk-remote-contexts = Slimmy'nin temizleyebileceği uzak bağlamlar
 
 desk-storage-subtitle = Diskler, dosya sistemlerinin yapabildikleri ve Slimmy'nin yönettiği her klasör.
 desk-volume-usage = { $total } alanın { $used } kadarı kullanılıyor · { $free } boş

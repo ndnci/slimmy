@@ -159,7 +159,9 @@ impl Default for Dedup {
 #[serde(default, deny_unknown_fields)]
 pub struct Docker {
     pub enabled: bool,
-    /// Remote contexts are analysed or changed only when listed here.
+    /// A context whose daemon is on another machine is refused unless it is listed here.
+    /// This version only talks to local Unix sockets, so a listed remote context is still
+    /// reported as unsupported: the list is the opt-in remote support will require.
     pub allowed_remote_contexts: Vec<String>,
     /// Resources carrying one of these labels (`key` or `key=value`) are never removed.
     pub protect_labels: Vec<String>,

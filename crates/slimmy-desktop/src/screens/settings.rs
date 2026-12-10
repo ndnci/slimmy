@@ -416,14 +416,6 @@ fn section(view: &View, key: &str, cx: &App) -> Vec<AnyElement> {
         }
         "docker" => {
             out.push(switch(view, "docker.enabled", c.docker.enabled, true, cx));
-            out.push(list_editor(
-                view,
-                "docker.allowed_remote_contexts",
-                t(cx, "desk-remote-contexts"),
-                c.docker.allowed_remote_contexts.clone(),
-                Some(view.docker_input),
-                cx,
-            ));
             let go = view.act(|s, cx| {
                 s.screen = Screen::Docker;
                 cx.notify();

@@ -963,7 +963,6 @@ desk-cfg-docker-build-cache-budget-bytes = Budget della cache di build
 desk-cfg-docker-build-cache-min-age-hours = Mantieni la cache di build più recente di
 desk-cfg-docker-prune-stopped-containers = Rimuovi i container fermati
 desk-cfg-docker-prune-unused-networks = Rimuovi le reti inutilizzate
-desk-remote-contexts = Contesti remoti che Slimmy può pulire
 
 desk-storage-subtitle = I dischi, cosa sanno fare i loro file system e ogni cartella gestita da Slimmy.
 desk-volume-usage = { $used } usati su { $total } · { $free } liberi

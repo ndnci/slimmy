@@ -820,7 +820,6 @@ desk-cfg-docker-build-cache-budget-bytes = 构建缓存预算
 desk-cfg-docker-build-cache-min-age-hours = 保留比此时间更新的构建缓存
 desk-cfg-docker-prune-stopped-containers = 移除已停止的容器
 desk-cfg-docker-prune-unused-networks = 移除未使用的网络
-desk-remote-contexts = Slimmy 可清理的远程上下文
 
 desk-storage-subtitle = 磁盘、其文件系统的能力，以及 Slimmy 管理的每个文件夹。
 desk-volume-usage = 已用 { $used } / { $total } · 可用 { $free }

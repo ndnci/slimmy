@@ -820,7 +820,6 @@ desk-cfg-docker-build-cache-budget-bytes = ビルドキャッシュの予算
 desk-cfg-docker-build-cache-min-age-hours = これより新しいビルドキャッシュを保持
 desk-cfg-docker-prune-stopped-containers = 停止中のコンテナーを削除
 desk-cfg-docker-prune-unused-networks = 未使用のネットワークを削除
-desk-remote-contexts = Slimmy がクリーンアップできるリモートコンテキスト
 
 desk-storage-subtitle = ディスク、そのファイルシステムの機能、Slimmy が管理する各フォルダー。
 desk-volume-usage = { $total } 中 { $used } 使用 · 空き { $free }

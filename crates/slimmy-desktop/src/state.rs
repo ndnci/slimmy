@@ -897,7 +897,6 @@ fn edit_config_list(config: &mut Config, key: &str, value: &str, add: bool) {
         "docker.protect_labels" => edit(&mut config.docker.protect_labels, value.to_string(), add),
         "docker.protect_images" => edit(&mut config.docker.protect_images, value.to_string(), add),
         "docker.protect_compose_projects" => edit(&mut config.docker.protect_compose_projects, value.to_string(), add),
-        "docker.allowed_remote_contexts" => edit(&mut config.docker.allowed_remote_contexts, value.to_string(), add),
         _ => {}
     }
 }
