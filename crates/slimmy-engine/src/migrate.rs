@@ -93,10 +93,22 @@ fn sync_parent(path: &Path) -> Result<()> {
     path.parent().map_or(Ok(()), safefs::fsync_dir)
 }
 
+/// How many times a directory is looked at before it is called busy.
+const IDLE_LOOKS: usize = 3;
+
 /// Processes using `dir`, as an error. An answer that cannot be complete is an error too
 /// unless the caller vouched for the directory.
 pub(crate) fn ensure_idle(dir: &Path, assume_idle: bool) -> Result<()> {
-    let activity = Snapshot::take().holders_of(dir);
+    // A process forked by anyone holding files in `dir` holds them too until it executes its
+    // program, a few milliseconds at most: busy means busy in every one of a few looks.
+    let mut activity = Snapshot::take().holders_of(dir);
+    for _ in 1..IDLE_LOOKS {
+        if activity.holders.is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        activity = Snapshot::take().holders_of(dir);
+    }
     if let Some(holder) = activity.holders.first() {
         let others = activity.holders.len() - 1;
         let more = if others > 0 { format!(" and {others} more") } else { String::new() };
