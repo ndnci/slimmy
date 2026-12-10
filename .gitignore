@@ -21,8 +21,5 @@ docs/.vitepress/cache/
 .vscode/
 .DS_Store
 
-# Local toolchains and scratch data (see docs/contributing/development.md)
-/.cache/
-/.local-sysroot/
-/benchmarks/work/
+# Benchmark command logs hold local paths; only the result files are published
 /benchmarks/results/**/commands.log
