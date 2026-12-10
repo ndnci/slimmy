@@ -29,6 +29,12 @@ First development version. Nothing has been released yet.
   touches volumes and checks every resource again before removing it, BuildKit cache
   management, Coolify protection.
 - **CLI** (`slimmy`) with JSON output, stable exit codes, shell completions and manual pages.
+  `--yes` accepts the plan but never answers for a deletion, which is only ever offered to a
+  person at a terminal. `slimmy compact` reclaims the space of blocks no file uses any more.
+- **Installer and uninstaller** for Linux and macOS archives, recording every file installed
+  so that removal takes exactly those away.
+- **Documentation site** built with VitePress: user guide, reference, security model,
+  architecture and contribution guides.
 - **Rescue tool** (`slimmy-rescue`) that extracts files from a store with no daemon, no
   database and no FUSE.
 - **Desktop application** built with GPUI: dashboard, projects, Docker, storage, activity and

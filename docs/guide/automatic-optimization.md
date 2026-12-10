@@ -1,0 +1,71 @@
+# Automatic optimization
+
+Once configured, the [daemon](./daemon.md) keeps optimizing the folders you approved: it
+notices new projects, and compresses and deduplicates them when the machine has resources to
+spare.
+
+## Turning it on
+
+From the desktop application, in **Settings → Automation**, or from the command line:
+
+```sh
+slimmy projects add ~/work
+slimmy config set automation.enabled true
+slimmy daemon install          # start the daemon with your session
+```
+
+## What it may do
+
+Automatic work is limited by design ([ADR 0012](../adr/0012-automation-never-deletes.md)):
+
+* **It never deletes anything.** Plans built by the daemon contain compression and
+  deduplication only. Deleting needs a decision from you, for each item.
+* **It only acts below approved folders** (`automation.approved_paths`), and never on
+  protected ones.
+* **It never moves a folder in use.** A folder with an open file, a mapped file or a process
+  working inside is skipped and retried at a later run.
+* **It never moves a hot folder.** On volumes where compression means moving a folder into a
+  store, it waits until the folder has not been modified for two hours (warm). Set
+  `automation.adopt_cold = true` to wait until it is cold (30 days) instead.
+* Each kind of work can be turned off: `automation.compress`, `automation.dedup`.
+* `automation.managed_quota_bytes` caps the size of all stores together; folders that would go
+  over it are skipped.
+
+Deduplication across files uses an [experimental backend](./backends.md) and only runs when
+`compression.experimental_backends` is on.
+
+## When it runs
+
+* Every `automation.scan_interval_minutes` (6 hours by default).
+* About ten minutes after a new folder appears in an approved place, so that a clone or an
+  install can finish first.
+* Sooner when a volume holding an approved folder drops below `automation.disk_pressure_percent`
+  free space (10 % by default). You are notified at most once a day per volume.
+
+A run is held back — and a run in progress pauses at its next safe point — while:
+
+* the computer runs on battery (`performance.pause_on_battery`);
+* the load is above `performance.pause_above_load_percent` per core (70 % by default);
+* less than `performance.min_available_memory_mib` of memory is available (1 GiB by default);
+* you paused it.
+
+The daemon also runs at low CPU and I/O priority (`Nice=10`, idle I/O class on Linux).
+
+## Pausing
+
+```sh
+slimmy pause               # until you resume
+slimmy pause --for 2h      # 30m, 2h, 1d...
+slimmy resume
+```
+
+Pausing stops automatic work at its next safe point; it never interrupts access to managed
+folders.
+
+## Checking what happened
+
+```sh
+slimmy status              # daemon state, next run, managed folders, total saved
+slimmy history             # each operation with sizes measured before and after
+slimmy history --export csv > slimmy-history.csv
+```

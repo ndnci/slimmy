@@ -1,0 +1,84 @@
+# Transparent compression
+
+Transparent means the folder stays where it is and every program reads and writes it as
+before. Only the space it takes on disk changes. Slimmy uses one of two methods, depending on
+the filesystem ([backends](./backends.md)):
+
+* **The filesystem's own compression** where it has one (Btrfs, NTFS). Slimmy marks the folder
+  so that new files are compressed as they are written, and recompresses the files already
+  there. Nothing is moved. These backends are experimental: they are used only when
+  `compression.experimental_backends` is on.
+* **A Slimmy store** everywhere else on Linux (ext4, XFS and others). The folder's files are
+  moved into a compressed store, and the store is served back at the same path through FUSE.
+
+## How a folder becomes a store
+
+Moving a folder into a store — *adopting* it — follows copy → verify → swap, with a journal
+on disk announcing each step before it is taken
+([ADR 0005](../adr/0005-migrations.md)):
+
+1. **Check.** The folder must be yours, idle, not protected, not a Git repository, not a mount
+   point, and on a local, writable volume with FUSE. There must be enough free space for the
+   copy plus a reserve (1 % of the volume, between 64 MiB and 2 GiB).
+2. **Copy** every file, directory, symbolic link, permission, timestamp and extended attribute
+   into a new store on the same volume. A file that changes while it is copied aborts the
+   adoption.
+3. **Verify** the store against the original, byte for byte.
+4. **Swap.** The original is renamed aside and the store is mounted at the path. Between the
+   two renames the path either does not exist or is a sealed placeholder that answers
+   "permission denied": a program never sees an empty folder where its files should be.
+5. **Commit.** The set-aside original is removed. The saving reported is the difference
+   measured on disk.
+
+A crash, a power cut or a kill at any step is handled when Slimmy next starts (or by
+`slimmy repair`): an adoption that had not committed is undone, one that had is finished.
+
+## The store
+
+A store keeps each file as a list of fixed-size blocks (`compression.block_size_kib`, 128 KiB
+by default). Each block is:
+
+* **hashed** with BLAKE3; a block identical to one already in the store is stored only once;
+* **compressed** with zstd (or lz4, or not at all: `compression.codec`); a block that does not
+  shrink by at least `compression.min_gain_percent` (5 %) is stored raw;
+* **checked** against its hash every time it is read. A damaged block is an error, never
+  silently wrong data.
+
+The level depends on how active the folder was when it was adopted: `level_hot` (1),
+`level_warm` (3) or `level_cold` (9), on zstd's scale of 1 to 19. Higher levels cost more CPU
+when writing; reading speed barely changes. The level is chosen once, at adoption; a store is
+not recompressed later.
+
+Each mounted store keeps a cache of decompressed blocks bounded by `compression.cache_mib`
+(64 MiB). The [store format](../reference/store-format.md) is documented, and
+[`slimmy-rescue`](./recovery.md) can read it without Slimmy.
+
+## Living with a managed folder
+
+* Tools keep working: `npm install`, `cargo build` and the like write into the store, which
+  compresses new data as it arrives.
+* **Only your user can open it.** Root, other users and the Docker daemon cannot (the mount
+  does not use `allow_other`). Do not manage a folder a container bind-mounts.
+* Creating and deleting many small files is slower than on the bare filesystem. Measure your
+  own workload with [the benchmarks](../benchmarks/) before approving folders you rebuild all
+  day.
+* Space freed by deleted or rewritten files is given back by `slimmy compact`, which rewrites
+  segments that are less than half used. The segment being written to (up to 64 MiB) is not
+  compacted.
+* `slimmy verify` reads every block back and checks it. Both commands take the folder offline
+  for a moment and skip folders in use.
+
+```sh
+slimmy compression status          # managed folders, methods, measured savings
+slimmy verify --all
+slimmy compact --all
+slimmy projects restore <path>     # back to an ordinary folder
+```
+
+## Estimates and measurements
+
+Before anything is changed, savings are **estimated** by compressing real samples of each
+folder with the settings a store would use. The interfaces always label these figures as
+estimates. After a change, the history records the space **measured** on disk before and
+after. Files already shared with other places (hard links, reflinks, existing compression)
+are never counted as savings.

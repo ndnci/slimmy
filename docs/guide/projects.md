@@ -1,0 +1,113 @@
+# Projects and folders
+
+Slimmy works on *targets*: folders that an [ecosystem adapter](./ecosystems.md) recognizes,
+such as `node_modules`, `target` or `~/.cache/pip`. It finds them by scanning, and you decide
+what may happen to each.
+
+## Scanning
+
+```sh
+slimmy scan                    # the configured roots (your home folder by default)
+slimmy scan ~/work ~/oss       # only these folders
+slimmy scan --full             # every mounted local volume
+```
+
+A scan is strictly read-only. It needs no privileges, never follows symbolic links, counts
+each file once even when it has several names, and stays off network shares, removable media,
+virtual filesystems and other users' files. It reports for each target:
+
+* its **apparent** size and the space it **really** occupies on disk;
+* the part **shared** with other places (hard links, already compressed or deduplicated data),
+  which is never counted as a saving again;
+* an **estimate** of what compression would save, made by compressing real samples of the
+  content with the settings a store would use;
+* its **tier**: *hot* (in use, or modified in the last two hours), *warm*, or *cold* (not
+  modified for 30 days);
+* whether the content is **regenerable** (tools can rebuild it) or not (a toolchain, a
+  vendored dependency).
+
+The last scan is kept, so `slimmy plan`, `slimmy projects list` and the desktop application
+can use it without scanning again.
+
+## Approving folders
+
+Automatic work only happens below folders you approved:
+
+```sh
+slimmy projects add ~/work
+```
+
+This adds the folder to `automation.approved_paths`. Approving a folder does not turn the
+daemon's work on by itself: `automation.enabled` must be true too (see
+[Automatic optimization](./automatic-optimization.md)).
+
+## Protecting and excluding
+
+```sh
+slimmy projects exclude ~/work/client-prod
+```
+
+A protected folder (`scan.protected`) is still scanned and shown, but nothing below it is ever
+changed, by hand or automatically. To hide paths from scans altogether, add glob patterns to
+`scan.exclude`:
+
+```toml
+[scan]
+exclude = ["~/VirtualBox VMs/**", "**/fixtures/**"]
+```
+
+Slimmy also refuses, whatever the configuration says, to manage:
+
+* a Git repository or anything inside `.git`;
+* a folder that is or contains a mount point;
+* your home folder or a folder above it, or Slimmy's own files;
+* a folder that belongs to another user;
+* a folder on a read-only, network or removable volume.
+
+## Managed folders
+
+A folder moved into a [compressed store](./compression.md) is *managed*: it stays at the same
+path and reads the same, but its content lives in a store.
+
+```sh
+slimmy projects list           # projects of the last scan and managed folders
+slimmy status                  # managed folders, savings, daemon state
+slimmy verify ~/work/app/node_modules   # read every block back and check it
+```
+
+A managed folder is in one of these states: `mounted` (normal), `not-mounted`, `stale` (its
+helper process died; the daemon restarts it), `obstructed` (something else sits at the path),
+`migrating` (an operation was interrupted; `slimmy repair` finishes or undoes it) or `native`
+(compressed in place by the filesystem).
+
+## Restoring
+
+Any managed folder can be turned back into an ordinary one at any time:
+
+```sh
+slimmy projects restore ~/work/app/node_modules
+slimmy projects restore --all
+```
+
+Restoring checks that there is enough free space first, writes the files out next to the
+folder, verifies them, and only then switches. On any failure the store keeps serving the
+folder and nothing is lost. `--all` restores the smallest folders first and stops at the first
+one that would not fit, rather than filling the disk.
+
+Like adopting, restoring needs the folder to be idle: no process may have a file open, a file
+mapped or its working directory inside. Where the system cannot tell (see
+[Platforms](./platforms.md)), add `--assume-idle` to vouch for it yourself.
+
+## Deleting rebuildable content
+
+Deleting is never automatic and never selected for you. Ask for it explicitly:
+
+```sh
+slimmy optimize --cleanup
+slimmy plan --cleanup && slimmy apply --only 4,7
+```
+
+Only folders that are regenerable, cold, idle, not a toolchain and not a source of links from
+elsewhere are offered. Right before deleting, Slimmy checks again that the folder is still
+recognized by its adapter, still idle, still yours and still unprotected. Dependencies are
+marked medium risk: getting them back needs the network and a lock file.

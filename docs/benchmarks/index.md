@@ -1,0 +1,102 @@
+# Benchmarks
+
+::: warning No results yet
+No benchmark has been run for publication yet, so this page has **no figures**. Slimmy does
+not publish estimated, extrapolated or invented numbers. When results exist, they will appear
+here with the exact machine, kernel, filesystem and versions they were measured on.
+:::
+
+What follows is how the benchmarks are produced, so that anyone can run them and check the
+results.
+
+## The tool
+
+`slimmy-bench` (crate `slimmy-benchmarks`) measures, records the conditions it measured under,
+and reports. It never estimates: a workload that cannot run on a machine (a missing compiler,
+no FUSE) is written down as skipped, with the reason.
+
+```sh
+cargo build --release -p slimmy-benchmarks -p slimmy-fuse
+slimmy-bench fetch        # check out and prepare the pinned projects
+slimmy-bench storage      # compression matrix over real folders
+slimmy-bench fs           # filesystem micro-benchmarks on every backend
+slimmy-bench build        # real builds with the managed folder on every backend
+slimmy-bench report --results target/bench/results
+```
+
+`slimmy benchmark <arguments>` runs `slimmy-bench` from an installed Slimmy.
+
+The fixtures folder (`--fixtures`, `target/bench/fixtures` by default) must be on the
+filesystem under test. Every measurement is repeated (`--repeat`, 3 by default).
+
+::: tip Disk space and network
+`fetch` clones and builds real projects: several gigabytes of downloads and build output.
+Run it on a machine with room to spare, never on a disk that is nearly full.
+:::
+
+## What is measured
+
+### Storage matrix
+
+Each corpus — the folders the workloads produce, such as `target/` or `node_modules/`, plus any
+`--corpus name=path` — is imported into a Slimmy store under each configuration, each in its
+own process so that its memory and CPU are its own:
+
+| Codec | Levels | Block size |
+|---|---|---|
+| none | — | 128 KiB |
+| lz4 | — | 128 KiB |
+| zstd | 1, 3, 6, 9 | 128 KiB |
+| zstd | 3 | 64 KiB, 256 KiB |
+
+Recorded: logical and physical size, space saved, write and read throughput, CPU time, peak
+memory.
+
+### Filesystem operations
+
+The primitive operations build tools are made of, with identical, deterministic inputs:
+creating, stating, reading (one thread and several in parallel) and deleting many small files;
+writing and reading a large file, cold and from cache; random 4 KiB reads, cold and warm;
+touching a memory-mapped file; launching a program stored in the folder. On:
+
+* the original filesystem;
+* a Slimmy store without compression (the cost of FUSE alone);
+* a Slimmy store with zstd level 3 (the default for warm folders).
+
+### Real builds
+
+Real projects at pinned versions, with the folder Slimmy would manage placed on each backend
+in turn, running the same steps:
+
+| Workload | Managed folder | Steps |
+|---|---|---|
+| Rust: ripgrep 14.1.1 | `target` | cold, no-op and incremental build, unit tests, 100 launches |
+| Rust: two Git worktrees of ripgrep | `targets` | two cold builds in parallel, two no-op builds |
+| JavaScript: React 19, Next.js, Vite, TypeScript (npm) | `node_modules` | `npm ci`, `tsc` type check, `vite build` |
+| JavaScript: pnpm monorepo (3 packages) | `node_modules` | `pnpm install`, resolve and run |
+| Python: NumPy and pandas | `.venv` | create and install, import ×10, compute |
+| C: Zstandard 1.5.7 (make, gcc) | build output | cold, no-op and incremental build |
+| PHP: Symfony 7.3 components (Composer) | `vendor` | `composer install`, optimized autoload dump, autoload and run ×20 |
+| Go: Hugo 0.151.0 | Go build cache | cold and no-op build |
+| Java: Gradle library project | `build` | cold and no-op build, tests |
+
+The definitions are in
+[`benchmarks/workloads.toml`](https://github.com/ndnci/slimmy/blob/main/benchmarks/workloads.toml).
+
+## How results are reported
+
+* Wall-clock time, CPU time of the whole process tree and peak memory, as the kernel accounts
+  them.
+* Medians with the minimum, maximum and tail percentiles: outliers stay visible, nothing is
+  averaged away.
+* The conditions with every result: CPU, memory, kernel, filesystem, mount options, Slimmy's
+  version and commit, tool versions.
+* `slimmy-bench report` writes CSV, a Markdown report with every number, and SVG charts in
+  light and dark variants.
+
+## What the benchmarks do not tell
+
+* Results on one machine and filesystem do not carry over to another.
+* A corpus's compression ratio says nothing about another project's; that is why Slimmy
+  estimates savings on your own folders before changing anything.
+* The daemon's own footprint over days of use is not covered by these runs.

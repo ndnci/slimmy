@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>Slimmy</title>
+  <g stroke-linejoin="round" stroke-width="2.5">
+    <!-- Bottom plate: what is stored -->
+    <path d="M6 40 L32 50 L58 40 L58 48 L32 58 L6 48 Z" fill="#0B7A45" stroke="#0B7A45"/>
+    <path d="M6 40 L32 30 L58 40 L32 50 Z" fill="#12A05C" stroke="#12A05C"/>
+    <!-- Middle plate: the space given back -->
+    <path d="M6 28 L32 18 L58 28 L32 38 Z" fill="#9BE8C4" stroke="#9BE8C4" fill-opacity="0.55" stroke-opacity="0.55"/>
+    <!-- Top plate -->
+    <path d="M6 16 L32 26 L58 16 L58 21 L32 31 L6 21 Z" fill="#0FB86A" stroke="#0FB86A"/>
+    <path d="M6 16 L32 6 L58 16 L32 26 Z" fill="#19E08A" stroke="#19E08A"/>
+  </g>
+  <path d="M32 29 V45 M25.5 38.5 L32 45 L38.5 38.5" fill="none" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

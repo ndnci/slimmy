@@ -1,0 +1,13 @@
+{
+  "name": "slimmy-monorepo",
+  "private": true,
+  "description": "Workspace root for Slimmy's JavaScript tooling (the documentation site).",
+  "scripts": {
+    "docs:dev": "pnpm --dir docs dev",
+    "docs:build": "pnpm --dir docs build"
+  },
+  "packageManager": "pnpm@12.28.0",
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -21,7 +21,7 @@ sudo dnf install libxcb-devel libxkbcommon-devel libxkbcommon-x11-devel # Fedora
 ```
 
 FUSE tests need `/dev/fuse` and the `fusermount3` program (package `fuse3`). Documentation
-needs Node.js 22 and pnpm 10.
+needs Node.js 22 or newer and pnpm 12 (`corepack enable` installs the pinned version).
 
 The complete guide, including how to run the daemon and the desktop against a throwaway home
 directory, is in [docs/contributing/development.md](docs/contributing/development.md).
