@@ -296,7 +296,8 @@ fn a_scan_changes_nothing_and_reports_what_could_be_saved() {
     assert_eq!(checksum(&project), before);
 
     let human = world.ok(&["scan"]);
-    assert!(human.contains("JavaScript") && human.contains("node_modules"), "{human}");
+    // The folders that could be compressed are listed; without a compression backend there are none.
+    assert!(human.contains("JavaScript") && (!compressible || human.contains("node_modules")), "{human}");
     assert!(!human.contains('\x1b'), "no colors when the output is not a terminal");
     assert!(world.ok(&["--color", "always", "scan"]).contains('\x1b'));
     let status = world.ok(&["status"]);
