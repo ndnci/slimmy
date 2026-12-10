@@ -1,13 +1,21 @@
 # Benchmarks
 
-::: warning No results yet
-No benchmark has been run for publication yet, so this page has **no figures**. Slimmy does
-not publish estimated, extrapolated or invented numbers. When results exist, they will appear
-here with the exact machine, kernel, filesystem and versions they were measured on.
-:::
+The figures are on the **[results page](./results.md)**. This page explains how they are
+produced, so that anyone can run the benchmarks and check them. Slimmy does not publish
+estimated, extrapolated or invented numbers.
 
-What follows is how the benchmarks are produced, so that anyone can run them and check the
-results.
+## Where they run
+
+The [Benchmarks workflow](https://github.com/ndnci/slimmy/actions/workflows/benchmarks.yml)
+runs everything below on a GitHub-hosted Linux runner, for every published release and on
+demand. Each run is kept, with its raw result files, on the
+[`benchmark-results` branch](https://github.com/ndnci/slimmy/tree/benchmark-results); the
+latest one is shown on the results page and in the README, which follow each new run.
+
+GitHub-hosted runners are shared virtual machines with an ext4 disk: their timings are
+noisier than a dedicated machine's, and native filesystem compression cannot be measured on
+them. Compare backends within one run. Running the same tool on your own machine gives figures
+for your own hardware.
 
 ## The tool
 

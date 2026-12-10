@@ -23,3 +23,6 @@ docs/.vitepress/cache/
 
 # Benchmark command logs hold local paths; only the result files are published
 /benchmarks/results/**/commands.log
+
+# Benchmark charts copied in by the documentation workflow
+docs/public/benchmarks/

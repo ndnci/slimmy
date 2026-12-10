@@ -114,10 +114,13 @@ More in the [architecture overview](https://ndnci.github.io/slimmy/architecture)
 
 ## Benchmarks
 
-No benchmark results are published yet. `slimmy-bench` measures real workloads and records
-the conditions of every run; results will appear here once they have been measured on real
-machines. Until then, `slimmy scan` estimates what Slimmy would save on yours — and labels it
-as an estimate. See [how benchmarks are produced](https://ndnci.github.io/slimmy/benchmarks/).
+Benchmarks run on GitHub Actions for every release: real builds (Rust, JavaScript, Python, C,
+PHP, Go, Java), a compression matrix and filesystem micro-benchmarks, each on the original disk
+and on Slimmy's backends. The results, the conditions they were measured under and every raw
+file are published on the [results page](https://ndnci.github.io/slimmy/benchmarks/results)
+and the [`benchmark-results` branch](https://github.com/ndnci/slimmy/tree/benchmark-results).
+Nothing is estimated there; on your own folders, `slimmy scan` estimates what Slimmy would save
+and labels it as an estimate. See [how benchmarks are produced](https://ndnci.github.io/slimmy/benchmarks/).
 
 ## Documentation
 

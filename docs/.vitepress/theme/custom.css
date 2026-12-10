@@ -135,3 +135,12 @@ a.sl-feature:hover {
   font-weight: 600;
   color: var(--vp-c-brand-1);
 }
+
+/* Charts drawn in a light and a dark variant: show the one matching the theme. */
+.sl-dark-only,
+.dark .sl-light-only {
+  display: none;
+}
+.dark .sl-dark-only {
+  display: inline;
+}

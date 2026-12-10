@@ -84,6 +84,7 @@ const project = [
     items: [
       { text: 'Architecture', link: '/architecture' },
       { text: 'Benchmarks', link: '/benchmarks/' },
+      { text: 'Benchmark results', link: '/benchmarks/results' },
       { text: 'Decision records', link: '/adr/' },
       { text: 'Changelog', link: '/changelog' },
     ],

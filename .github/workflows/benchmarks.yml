@@ -1,0 +1,121 @@
+# Runs slimmy-bench on a GitHub-hosted runner and publishes what it measured.
+#
+# Results go to the benchmark-results branch: latest/ holds the last run, runs/ every run. The
+# documentation site and the README show latest/, so they follow each new run without a commit
+# on main. Nothing is estimated: a workload whose tools are missing is reported as skipped.
+name: Benchmarks
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      workloads:
+        description: Workloads to build, separated by spaces (empty for all of them)
+        required: false
+        default: ''
+      repeat:
+        description: Repetitions of every measurement
+        required: false
+        default: '3'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmarks
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  measure:
+    name: Measure on a GitHub-hosted runner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install FUSE and the tools the workloads use
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fuse3 librsvg2-bin
+          corepack enable
+          # The runner's preinstalled SDKs that no workload uses; the room goes to the fixtures.
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          df -h /
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Build slimmy-bench and slimmy-fs
+        run: cargo build --release --locked -p slimmy-benchmarks -p slimmy-fuse
+      - name: Run the benchmarks
+        env:
+          WORKLOADS: ${{ inputs.workloads }}
+          REPEAT: ${{ inputs.repeat || '3' }}
+        run: |
+          bench=target/release/slimmy-bench
+          common="--repeat $REPEAT"
+          select=""
+          for w in $WORKLOADS; do select="$select --workload $w"; done
+          $bench fetch $common $select
+          $bench build $common $select
+          $bench storage $common
+          $bench fs $common
+          $bench report --results target/bench/results --assets target/bench/results
+      - name: Describe the run
+        env:
+          REF: ${{ github.ref_name }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          cat >target/bench/results/RUN.json <<EOF
+          {
+            "commit": "$GITHUB_SHA",
+            "ref": "$REF",
+            "event": "$EVENT",
+            "run": "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID",
+            "runner": "GitHub-hosted ubuntu-24.04 ($(nproc) vCPU, $(free -g | awk '/^Mem:/ { print $2 }') GiB)",
+            "finished_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          }
+          EOF
+      - uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-results
+          path: target/bench/results
+          if-no-files-found: error
+
+  publish:
+    name: Publish the results
+    needs: measure
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: benchmark-results
+          path: ${{ runner.temp }}/results
+      - name: Commit to the benchmark-results branch
+        env:
+          RESULTS: ${{ runner.temp }}/results
+        run: |
+          # The script lives on main; keep it before the working tree switches branch.
+          cp .github/scripts/publish-benchmarks.sh "$RUNNER_TEMP/"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch --depth 1 origin benchmark-results; then
+            git switch -c benchmark-results FETCH_HEAD
+          else
+            git switch --orphan benchmark-results
+            git rm -rf --quiet . || true
+          fi
+          sh "$RUNNER_TEMP/publish-benchmarks.sh" "$RESULTS" . "$(date -u +%Y-%m-%d-%H%M)-${GITHUB_SHA::12}"
+          git add -A
+          git commit -m "Benchmark results of ${GITHUB_SHA::12}" || exit 0
+          git push origin benchmark-results
+      - name: Rebuild the documentation site with them
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run docs.yml --repo "$GITHUB_REPOSITORY" --ref main

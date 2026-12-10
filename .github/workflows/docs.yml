@@ -1,4 +1,5 @@
-# Publishes the documentation site to GitHub Pages from main.
+# Publishes the documentation site to GitHub Pages from main, with the latest benchmark run
+# from the benchmark-results branch. The Benchmarks workflow starts it after each run.
 name: Documentation site
 
 on:
@@ -11,6 +12,7 @@ on:
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
       - '.github/workflows/docs.yml'
+      - '.github/scripts/benchmark-page.sh'
   workflow_dispatch:
 
 permissions:
@@ -32,6 +34,15 @@ jobs:
           node-version: 22
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
+      - name: Include the latest benchmark run
+        run: |
+          if git fetch --depth 1 origin benchmark-results; then
+            mkdir -p "$RUNNER_TEMP/benchmarks"
+            git --work-tree="$RUNNER_TEMP/benchmarks" checkout FETCH_HEAD -- latest
+            sh .github/scripts/benchmark-page.sh "$RUNNER_TEMP/benchmarks/latest" docs
+          else
+            echo "No benchmark-results branch yet."
+          fi
       - run: pnpm --dir docs build
       - uses: actions/upload-pages-artifact@v3
         with:
