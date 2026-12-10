@@ -1,0 +1,783 @@
+//! The main window: sidebar, current screen, job panel, confirmations.
+
+use crate::input::TextField;
+use crate::state::{AppState, Daemon, Data, Finished, Job, Screen, f, i18n, t};
+use crate::theme::{BASE_REM, Mode, Theme};
+use crate::ui::{self, button, icon, size, theme};
+use gpui::{
+    Animation, AnimationExt, AnyElement, App, AppContext, Bounds, ClickEvent, Context, Entity, FocusHandle, Focusable, FontWeight,
+    InteractiveElement, IntoElement, KeyBinding, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, TitlebarOptions,
+    Toggled, Window, WindowBounds, WindowOptions, actions, div, img, prelude::*, pulsating_between, px, relative, rems, size as gsize,
+};
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Duration;
+
+actions!(slimmy, [FocusNext, FocusPrevious, GoDashboard, GoProjects, GoDocker, GoStorage, GoActivity, GoSettings, Refresh, CloseWindow, Dismiss]);
+
+const CONTEXT: &str = "Slimmy";
+
+/// A shortcut with the platform's primary modifier: Cmd on macOS, Ctrl elsewhere.
+#[cfg(target_os = "macos")]
+macro_rules! primary {
+    ($key:literal) => {
+        concat!("cmd-", $key)
+    };
+}
+#[cfg(not(target_os = "macos"))]
+macro_rules! primary {
+    ($key:literal) => {
+        concat!("ctrl-", $key)
+    };
+}
+pub(crate) use primary;
+
+pub fn bind_keys(cx: &mut App) {
+    cx.bind_keys([
+        KeyBinding::new("tab", FocusNext, Some(CONTEXT)),
+        KeyBinding::new("shift-tab", FocusPrevious, Some(CONTEXT)),
+        KeyBinding::new(primary!("1"), GoDashboard, Some(CONTEXT)),
+        KeyBinding::new(primary!("2"), GoProjects, Some(CONTEXT)),
+        KeyBinding::new(primary!("3"), GoDocker, Some(CONTEXT)),
+        KeyBinding::new(primary!("4"), GoStorage, Some(CONTEXT)),
+        KeyBinding::new(primary!("5"), GoActivity, Some(CONTEXT)),
+        KeyBinding::new(primary!("6"), GoSettings, Some(CONTEXT)),
+        KeyBinding::new(primary!(","), GoSettings, Some(CONTEXT)),
+        KeyBinding::new(primary!("r"), Refresh, Some(CONTEXT)),
+        KeyBinding::new("f5", Refresh, Some(CONTEXT)),
+        KeyBinding::new(primary!("w"), CloseWindow, Some(CONTEXT)),
+        KeyBinding::new("escape", Dismiss, Some(CONTEXT)),
+    ]);
+}
+
+/// A question asked before something that cannot be undone, or that stops work.
+pub struct Confirm {
+    pub title: SharedString,
+    pub body: SharedString,
+    pub confirm: SharedString,
+    pub danger: bool,
+    pub action: Rc<dyn Fn(&mut App)>,
+}
+
+/// What the screens remember between frames: filters, selections, open sections.
+pub struct Ui {
+    pub project_filter: &'static str,
+    pub project_sort: &'static str,
+    pub selected_project: Option<PathBuf>,
+    pub docker_tab: &'static str,
+    pub activity_filter: &'static str,
+    pub settings_section: &'static str,
+    pub plan_open: bool,
+}
+
+impl Default for Ui {
+    fn default() -> Self {
+        Ui {
+            project_filter: "all",
+            project_sort: "size",
+            selected_project: None,
+            docker_tab: "overview",
+            activity_filter: "all",
+            settings_section: "general",
+            plan_open: false,
+        }
+    }
+}
+
+pub struct Root {
+    pub state: Entity<AppState>,
+    pub focus: FocusHandle,
+    pub ui: Ui,
+    pub onboarding: Option<crate::onboarding::Onboarding>,
+    pub confirm: Option<Confirm>,
+    pub search: Entity<TextField>,
+    pub path_input: Entity<TextField>,
+    pub pattern_input: Entity<TextField>,
+    pub docker_input: Entity<TextField>,
+}
+
+/// Everything a screen needs to draw itself and to act.
+pub struct View<'a> {
+    pub root: Entity<Root>,
+    pub state: Entity<AppState>,
+    pub s: &'a AppState,
+    pub ui: &'a Ui,
+    pub search: &'a Entity<TextField>,
+    pub path_input: &'a Entity<TextField>,
+    pub pattern_input: &'a Entity<TextField>,
+    pub docker_input: &'a Entity<TextField>,
+}
+
+pub type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
+
+impl View<'_> {
+    pub fn data(&self) -> Option<&Data> {
+        self.s.data.as_ref()
+    }
+
+    /// A click that changes the shared state.
+    pub fn act(&self, f: impl Fn(&mut AppState, &mut Context<AppState>) + 'static) -> Click {
+        let state = self.state.clone();
+        Box::new(move |_, _, cx| state.update(cx, |s, cx| f(s, cx)))
+    }
+
+    /// A click that needs the whole application, with the shared state at hand.
+    pub fn act_with_app(&self, f: impl Fn(&Entity<AppState>, &mut App) + 'static) -> Click {
+        let state = self.state.clone();
+        Box::new(move |_, _, cx| f(&state, cx))
+    }
+
+    /// A click that changes this window's view state.
+    pub fn local(&self, f: impl Fn(&mut Root, &mut Context<Root>) + 'static) -> Click {
+        let root = self.root.clone();
+        Box::new(move |_, _, cx| {
+            root.update(cx, |r, cx| {
+                f(r, cx);
+                cx.notify();
+            })
+        })
+    }
+
+    /// A click that asks first.
+    pub fn confirm(
+        &self,
+        title: SharedString,
+        body: SharedString,
+        confirm: SharedString,
+        danger: bool,
+        action: impl Fn(&mut App) + 'static,
+    ) -> Click {
+        let root = self.root.clone();
+        let action: Rc<dyn Fn(&mut App)> = Rc::new(action);
+        Box::new(move |_, window, cx| {
+            let action = action.clone();
+            let (title, body, confirm) = (title.clone(), body.clone(), confirm.clone());
+            root.update(cx, |r, cx| {
+                r.confirm = Some(Confirm { title, body, confirm, danger, action });
+                cx.notify();
+            });
+            window.focus_next(cx);
+        })
+    }
+
+    pub fn go(&self, screen: Screen) -> Click {
+        self.act(move |s, cx| {
+            s.screen = screen;
+            cx.notify();
+        })
+    }
+
+    pub fn show_path(&self, path: &std::path::Path) -> String {
+        self.data().map_or_else(|| path.display().to_string(), |d| d.show(path))
+    }
+}
+
+impl Root {
+    pub fn new(state: Entity<AppState>, onboarding: bool, window: &mut Window, cx: &mut Context<Root>) -> Root {
+        cx.observe(&state, |_, _, cx| cx.notify()).detach();
+        cx.observe_window_appearance(window, |root, window, cx| root.sync_theme(window, cx)).detach();
+        let search = cx.new(|cx| TextField::new(t(cx, "desk-search"), t(cx, "desk-search-placeholder"), cx));
+        let path_input = cx.new(|cx| TextField::new(t(cx, "desk-path"), t(cx, "desk-path-placeholder"), cx));
+        let pattern_input = cx.new(|cx| TextField::new(t(cx, "desk-pattern"), t(cx, "desk-pattern-placeholder"), cx));
+        let docker_input = cx.new(|cx| TextField::new(t(cx, "desk-docker-protect-input"), t(cx, "desk-docker-protect-placeholder"), cx));
+        cx.subscribe(&search, |_, _, _: &crate::input::Changed, cx| cx.notify()).detach();
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        let mut root = Root {
+            state,
+            focus,
+            ui: Ui::default(),
+            onboarding: onboarding.then(crate::onboarding::Onboarding::default),
+            confirm: None,
+            search,
+            path_input,
+            pattern_input,
+            docker_input,
+        };
+        root.sync_theme(window, cx);
+        root
+    }
+
+    /// Follow the configured theme, or the system's when it is "system".
+    pub fn sync_theme(&mut self, window: &mut Window, cx: &mut Context<Root>) {
+        let configured = self.state.read(cx).data.as_ref().map_or_else(|| "system".to_string(), |d| d.config.appearance.theme.clone());
+        let wanted = Theme::for_appearance(Mode::parse(&configured), window.appearance());
+        if wanted.dark != cx.global::<Theme>().dark {
+            cx.set_global(wanted);
+        }
+        cx.notify();
+    }
+
+    /// Switch the interface language right away; the caller saves the setting.
+    pub fn set_language(&mut self, tag: &str, cx: &mut Context<Root>) {
+        cx.set_global(crate::state::Tr(Arc::new(slimmy_i18n::I18n::new(tag))));
+        let texts = [
+            (&self.search, "desk-search", "desk-search-placeholder"),
+            (&self.path_input, "desk-path", "desk-path-placeholder"),
+            (&self.pattern_input, "desk-pattern", "desk-pattern-placeholder"),
+            (&self.docker_input, "desk-docker-protect-input", "desk-docker-protect-placeholder"),
+        ];
+        for (field, label, placeholder) in texts {
+            let (label, placeholder) = (t(cx, label), t(cx, placeholder));
+            field.update(cx, |f, cx| {
+                f.set_texts(label, placeholder);
+                cx.notify();
+            });
+        }
+        cx.refresh_windows();
+    }
+
+    fn go(&mut self, screen: Screen, cx: &mut Context<Root>) {
+        if self.onboarding.is_some() {
+            return;
+        }
+        self.state.update(cx, |s, cx| {
+            s.screen = screen;
+            cx.notify();
+        });
+    }
+}
+
+impl Focusable for Root {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl Render for Root {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (scale, mode) = self
+            .state
+            .read(cx)
+            .data
+            .as_ref()
+            .map_or((1.0, Mode::System), |d| (d.config.appearance.text_scale.clamp(0.8, 1.6), Mode::parse(&d.config.appearance.theme)));
+        window.set_rem_size(px(BASE_REM * scale));
+        let wanted_dark = mode.is_dark(window.appearance());
+        if wanted_dark != cx.global::<Theme>().dark {
+            cx.set_global(Theme::for_appearance(mode, window.appearance()));
+        }
+        let t_ = theme(cx).clone();
+        let view = View {
+            root: cx.entity(),
+            state: self.state.clone(),
+            s: self.state.read(cx),
+            ui: &self.ui,
+            search: &self.search,
+            path_input: &self.path_input,
+            pattern_input: &self.pattern_input,
+            docker_input: &self.docker_input,
+        };
+        let body: AnyElement = match &self.onboarding {
+            Some(onboarding) => crate::onboarding::render(onboarding, &view, cx),
+            None => div()
+                .flex()
+                .size_full()
+                .child(sidebar(&view, cx))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .h_full()
+                        .when_some(job_panel(&view, cx), |el, panel| el.child(panel))
+                        .when_some(flash(&view, cx), |el, flash| el.child(flash))
+                        .child(
+                            div()
+                                .id("content")
+                                .role(Role::Main)
+                                .flex_1()
+                                .min_h(px(0.))
+                                .overflow_y_scroll()
+                                .child(div().p(rems(1.6)).max_w(rems(78.)).w_full().child(crate::screens::render(&view, cx))),
+                        ),
+                )
+                .into_any_element(),
+        };
+        let confirm = self.confirm.as_ref().map(|c| confirm_dialog(c, &view, cx));
+        div()
+            .id("root")
+            .key_context(CONTEXT)
+            .track_focus(&self.focus)
+            .on_action(cx.listener(|_, _: &FocusNext, window, cx| window.focus_next(cx)))
+            .on_action(cx.listener(|_, _: &FocusPrevious, window, cx| window.focus_prev(cx)))
+            .on_action(cx.listener(|r, _: &GoDashboard, _, cx| r.go(Screen::Dashboard, cx)))
+            .on_action(cx.listener(|r, _: &GoProjects, _, cx| r.go(Screen::Projects, cx)))
+            .on_action(cx.listener(|r, _: &GoDocker, _, cx| r.go(Screen::Docker, cx)))
+            .on_action(cx.listener(|r, _: &GoStorage, _, cx| r.go(Screen::Storage, cx)))
+            .on_action(cx.listener(|r, _: &GoActivity, _, cx| r.go(Screen::Activity, cx)))
+            .on_action(cx.listener(|r, _: &GoSettings, _, cx| r.go(Screen::Settings, cx)))
+            .on_action(cx.listener(|r, _: &Refresh, _, cx| r.state.update(cx, |s, cx| s.refresh(cx))))
+            .on_action(cx.listener(|_, _: &CloseWindow, window, _| window.remove_window()))
+            .on_action(cx.listener(|r, _: &Dismiss, _, cx| {
+                if r.confirm.take().is_some() {
+                    cx.notify();
+                }
+            }))
+            .relative()
+            .size_full()
+            .bg(t_.bg)
+            .text_color(t_.text)
+            .text_size(rems(size::BODY))
+            .font_family(".SystemUIFont")
+            .child(body)
+            .when_some(confirm, |el, c| el.child(c))
+    }
+}
+
+pub fn open(state: Entity<AppState>, onboarding: bool, cx: &mut App) {
+    if let Some(handle) = cx.windows().into_iter().find_map(|w| w.downcast::<Root>()) {
+        let _ = handle.update(cx, |root, window, cx| {
+            if onboarding && root.onboarding.is_none() {
+                root.onboarding = Some(crate::onboarding::Onboarding::default());
+            }
+            window.activate_window();
+            cx.notify();
+        });
+        return;
+    }
+    let bounds = Bounds::centered(None, gsize(px(1180.), px(800.)), cx);
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        titlebar: Some(TitlebarOptions { title: Some("Slimmy".into()), ..Default::default() }),
+        app_id: Some("slimmy".to_string()),
+        window_min_size: Some(gsize(px(860.), px(560.))),
+        icon: crate::assets::rasterize(crate::assets::APP_ICON, 256).and_then(|px| image::RgbaImage::from_raw(256, 256, px)).map(Arc::new),
+        ..Default::default()
+    };
+    cx.open_window(options, move |window, cx| cx.new(|cx| Root::new(state, onboarding, window, cx))).detach();
+}
+
+// -- Sidebar ------------------------------------------------------------------------------------
+
+fn sidebar(view: &View, cx: &App) -> impl IntoElement {
+    let t_ = theme(cx).clone();
+    let current = view.s.screen;
+    let nav = div().id("nav").role(Role::Navigation).aria_label(t(cx, "desk-nav")).flex().flex_col().gap(px(2.)).children(
+        Screen::ALL.iter().enumerate().map(|(i, &screen)| {
+            let on = screen == current;
+            let label = t(cx, &format!("desk-nav-{}", screen.key()));
+            let shortcut = if cfg!(target_os = "macos") { format!("Cmd+{}", i + 1) } else { format!("Ctrl+{}", i + 1) };
+            let go = view.go(screen);
+            div()
+                .id(SharedString::from(format!("nav-{}", screen.key())))
+                .role(Role::Tab)
+                .aria_label(label.clone())
+                .aria_selected(on)
+                .aria_keyshortcuts(shortcut)
+                .focusable()
+                .tab_stop(true)
+                .flex()
+                .items_center()
+                .gap(rems(0.6))
+                .px(rems(0.65))
+                .h(rems(2.2))
+                .rounded(px(7.))
+                .border_2()
+                .border_color(gpui::transparent_black())
+                .cursor_pointer()
+                .focus_visible(|s| s.border_color(t_.focus))
+                .when(on, |el| el.bg(t_.surface).text_color(t_.text).font_weight(FontWeight::SEMIBOLD))
+                .when(!on, |el| el.text_color(t_.text_muted).hover(|s| s.bg(t_.hover)))
+                .child(icon(screen.icon(), 1.05, if on { t_.accent_text } else { t_.text_muted }))
+                .child(div().flex_1().truncate().child(label))
+                .on_click(move |e, w, cx| go(e, w, cx))
+        }),
+    );
+    div()
+        .flex()
+        .flex_col()
+        .flex_none()
+        .w(rems(14.5))
+        .h_full()
+        .bg(t_.surface_alt)
+        .border_r_1()
+        .border_color(t_.border)
+        .p(rems(0.8))
+        .gap(rems(1.2))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(rems(0.55))
+                .px(rems(0.4))
+                .pt(rems(0.3))
+                .child(img("brand/mark.svg").size(rems(1.7)).flex_none())
+                .child(div().text_size(rems(size::LEAD + 0.1)).font_weight(FontWeight::BOLD).text_color(t_.text).child("Slimmy")),
+        )
+        .child(nav)
+        .child(div().flex_1())
+        .child(daemon_card(view, cx))
+}
+
+/// The daemon's state, in words, with the one action that makes sense now.
+fn daemon_card(view: &View, cx: &App) -> impl IntoElement {
+    let t_ = theme(cx).clone();
+    let i18n = i18n(cx);
+    let Some(data) = view.data() else {
+        return div().child(ui::small(t(cx, "desk-loading"), cx)).into_any_element();
+    };
+    let (tone, glyph, title, detail): (_, _, SharedString, Option<SharedString>) = match &data.daemon {
+        Daemon::Running(status) if status.paused => (
+            t_.warning,
+            "pause",
+            t(cx, "desk-daemon-paused"),
+            Some(match status.paused_until {
+                Some(until) => f(cx, "desk-until", &[("time", i18n.date_time(until).as_str().into())]),
+                None => t(cx, "desk-until-resumed"),
+            }),
+        ),
+        Daemon::Running(status) => match (&status.job, &status.holding) {
+            (Some(job), _) => (t_.info, "bolt", t(cx, "desk-daemon-working"), Some(i18n.id("job", &job.kind).into())),
+            (None, Some(holding)) => (t_.warning, "clock", t(cx, "desk-daemon-holding"), Some(i18n.id("holding", holding).into())),
+            (None, None) if !status.automation => (t_.neutral, "circle", t(cx, "desk-daemon-manual"), None),
+            (None, None) => (
+                t_.success,
+                "check",
+                t(cx, "desk-daemon-active"),
+                status.next_cycle_at.map(|at| f(cx, "desk-next-cycle", &[("time", i18n.date_time(at).as_str().into())])),
+            ),
+        },
+        Daemon::NotRunning => (t_.neutral, "dot", t(cx, "desk-daemon-off"), Some(t(cx, &format!("desk-service-{}", data.service)))),
+    };
+    let running = matches!(data.daemon, Daemon::Running(_));
+    let paused = data.paused();
+    let action: Option<AnyElement> = if !running && matches!(data.service, "installed" | "not-installed") {
+        let args: &'static [&'static str] = if data.service == "installed" { &["daemon", "start"] } else { &["daemon", "install"] };
+        let act = view.act(move |s, cx| s.daemon_command(args, cx));
+        Some(button("daemon-start", t(cx, "desk-daemon-start")).icon("play").on_click(act).into_any_element())
+    } else if paused {
+        let act = view.act(|s, cx| s.resume_automation(cx));
+        Some(button("daemon-resume", t(cx, "desk-resume")).icon("play").on_click(act).into_any_element())
+    } else if running {
+        let act = view.act(|s, cx| s.pause_automation(Some(60), cx));
+        Some(button("daemon-pause", t(cx, "desk-pause-hour")).icon("pause").ghost().on_click(act).into_any_element())
+    } else {
+        None
+    };
+    div()
+        .id("daemon-status")
+        .role(Role::Status)
+        .aria_label(SharedString::from(format!("{title}. {}", detail.clone().unwrap_or_default())))
+        .flex()
+        .flex_col()
+        .gap(rems(0.5))
+        .p(rems(0.75))
+        .rounded(px(9.))
+        .bg(t_.surface)
+        .border_1()
+        .border_color(t_.border)
+        .child(ui::small(t(cx, "desk-daemon"), cx))
+        .child(ui::badge(tone, glyph, title))
+        .when_some(detail, |el, d| el.child(div().text_size(rems(size::SMALL)).text_color(t_.text_muted).child(d)))
+        .when_some(action, |el, a| el.child(a))
+        .into_any_element()
+}
+
+// -- Job progress -------------------------------------------------------------------------------
+
+/// The running job, with the real figures the engine reports, and pause and cancel when the
+/// job can stop at a safe point.
+fn job_panel(view: &View, cx: &App) -> Option<AnyElement> {
+    let job = view.s.job.as_ref()?;
+    Some(job_progress(job, view, cx).into_any_element())
+}
+
+pub fn job_progress(job: &Job, view: &View, cx: &App) -> impl IntoElement {
+    let t_ = theme(cx).clone();
+    let i18n = i18n(cx);
+    let title = t(cx, &format!("desk-job-{}", job.kind.key()));
+    let paused = job.cancel.is_paused();
+    let cancelling = job.cancel.is_cancelled();
+    let mut facts: Vec<SharedString> = Vec::new();
+    let mut phase: Option<SharedString> = None;
+    let mut current: Option<String> = None;
+    let fraction = job.progress.as_ref().and_then(|p| p.percent()).map(|p| p / 100.0);
+    if let Some(p) = &job.progress {
+        phase = Some(i18n.id("phase", &p.phase.replace('.', "-")).into());
+        if p.files_scanned > 0 {
+            facts.push(f(cx, "desk-files-scanned", &[("count", p.files_scanned.into())]));
+        }
+        if p.files_processed > 0 {
+            facts.push(f(cx, "desk-files-processed", &[("count", p.files_processed.into())]));
+        }
+        if p.bytes_processed > 0 {
+            let amount = match p.bytes_total {
+                Some(total) => format!("{} / {}", i18n.bytes(p.bytes_processed), i18n.bytes(total)),
+                None => i18n.bytes(p.bytes_processed),
+            };
+            facts.push(amount.into());
+        }
+        if let Some(rate) = p.rate().filter(|r| *r > 0.0) {
+            facts.push(f(cx, "desk-rate", &[("size", i18n.bytes(rate as u64).as_str().into())]));
+        }
+        if p.bytes_saved > 0 {
+            facts.push(f(cx, "desk-saved-so-far", &[("size", i18n.bytes(p.bytes_saved).as_str().into())]));
+        }
+        if let Some(eta) = p.eta() {
+            facts.push(f(cx, "progress-remaining", &[("time", i18n.duration(eta).as_str().into())]));
+        }
+        if p.warnings > 0 {
+            facts.push(i18n.get("count-warnings", &[("count", p.warnings.into())]).into());
+        }
+        if p.errors > 0 {
+            facts.push(f(cx, "desk-errors", &[("count", p.errors.into())]));
+        }
+        current = p.current.clone();
+    }
+    let status: SharedString = if cancelling {
+        t(cx, "desk-cancelling")
+    } else if paused {
+        t(cx, "desk-job-paused")
+    } else {
+        phase.clone().unwrap_or_else(|| t(cx, "desk-starting"))
+    };
+    let bar = ui::progress(fraction, title.clone(), cx);
+    let bar: AnyElement = if fraction.is_none() && !paused {
+        bar.with_animation("job-pulse", Animation::new(Duration::from_millis(1400)).repeat().with_easing(pulsating_between(0.35, 0.9)), |el, v| {
+            el.opacity(v)
+        })
+        .into_any_element()
+    } else {
+        bar.into_any_element()
+    };
+    let interruptible = job.kind.interruptible() && !cancelling;
+    let pause = view.act(|s, cx| s.toggle_job_pause(cx));
+    let cancel = view.act(|s, cx| s.cancel_job(cx));
+    div()
+        .id("job")
+        .role(Role::Status)
+        .aria_label(SharedString::from(format!("{title}: {status}")))
+        .flex()
+        .flex_col()
+        .gap(rems(0.5))
+        .px(rems(1.6))
+        .py(rems(0.9))
+        .bg(t_.surface)
+        .border_b_1()
+        .border_color(t_.border)
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(rems(0.75))
+                .child(icon(if paused { "pause" } else { "bolt" }, 1.1, t_.accent_text))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
+                        .child(div().text_size(rems(size::SMALL)).text_color(t_.text_muted).child(status)),
+                )
+                .when_some(fraction, |el, fr| el.child(div().font_weight(FontWeight::SEMIBOLD).child(i18n.percent(fr * 100.0))))
+                .when(interruptible, |el| {
+                    el.child(
+                        button("job-pause", t(cx, if paused { "desk-continue" } else { "desk-pause" }))
+                            .icon(if paused { "play" } else { "pause" })
+                            .on_click(pause),
+                    )
+                    .child(button("job-cancel", t(cx, "desk-cancel")).icon("close").ghost().on_click(cancel))
+                }),
+        )
+        .child(bar)
+        .when(!facts.is_empty(), |el| {
+            el.child(
+                div().flex().flex_wrap().gap_x(rems(1.2)).gap_y(rems(0.2)).text_size(rems(size::SMALL)).text_color(t_.text_muted).children(facts),
+            )
+        })
+        .when_some(current, |el, c| el.child(div().text_size(rems(size::SMALL)).text_color(t_.text_faint).truncate().child(c)))
+}
+
+fn flash(view: &View, cx: &App) -> Option<AnyElement> {
+    let (message, ok) = view.s.flash.clone()?;
+    let t_ = theme(cx).clone();
+    let dismiss = view.act(|s, cx| {
+        s.flash = None;
+        cx.notify();
+    });
+    Some(
+        div()
+            .id("flash")
+            .role(Role::Alert)
+            .aria_label(message.clone())
+            .flex()
+            .items_center()
+            .gap(rems(0.6))
+            .px(rems(1.6))
+            .py(rems(0.55))
+            .bg(if ok { t_.success.bg } else { t_.danger.bg })
+            .border_b_1()
+            .border_color(t_.border)
+            .child(icon(if ok { "check" } else { "alert" }, 1.0, if ok { t_.success.fg } else { t_.danger.fg }))
+            .child(div().flex_1().text_color(t_.text).child(message))
+            .child(button("flash-close", t(cx, "desk-dismiss")).ghost().on_click(dismiss))
+            .into_any_element(),
+    )
+}
+
+fn confirm_dialog(c: &Confirm, view: &View, cx: &App) -> AnyElement {
+    let t_ = theme(cx).clone();
+    let action = c.action.clone();
+    let root = view.root.clone();
+    let root2 = view.root.clone();
+    let go = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+        root.update(cx, |r, cx| {
+            r.confirm = None;
+            cx.notify();
+        });
+        action(cx);
+    };
+    let close = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+        root2.update(cx, |r, cx| {
+            r.confirm = None;
+            cx.notify();
+        })
+    };
+    let confirm = button("confirm-yes", c.confirm.clone()).on_click(go);
+    let confirm = if c.danger { confirm.danger() } else { confirm.primary() };
+    div()
+        .id("confirm-overlay")
+        .absolute()
+        .inset_0()
+        .occlude()
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(gpui::black().opacity(0.45))
+        .child(
+            div()
+                .id("confirm")
+                .role(Role::AlertDialog)
+                .aria_label(c.title.clone())
+                .aria_description(c.body.clone())
+                .flex()
+                .flex_col()
+                .gap(rems(0.9))
+                .w(rems(30.))
+                .max_w(relative(0.9))
+                .p(rems(1.4))
+                .rounded(px(12.))
+                .bg(t_.surface)
+                .border_1()
+                .border_color(t_.border_strong)
+                .shadow_lg()
+                .child(ui::heading(c.title.clone(), 2, cx))
+                .child(ui::muted(c.body.clone(), cx))
+                .child(div().flex().justify_end().gap(rems(0.5)).child(button("confirm-no", t(cx, "desk-cancel")).on_click(close)).child(confirm)),
+        )
+        .into_any_element()
+}
+
+/// A finished job's outcome, in words, for the dashboard and the onboarding.
+pub fn outcome(view: &View, cx: &App) -> Option<AnyElement> {
+    let last = view.s.last.as_ref()?;
+    let t_ = theme(cx).clone();
+    let i18n = i18n(cx);
+    let took = i18n.duration(last.duration);
+    let (tone, glyph, title, body): (_, _, SharedString, Option<SharedString>) = match &last.finished {
+        Finished::Scan(report, _) => (
+            if report.completed { t_.success } else { t_.warning },
+            if report.completed { "check" } else { "alert" },
+            t(cx, if report.completed { "desk-scan-done" } else { "desk-scan-partial" }),
+            Some(f(
+                cx,
+                "desk-scan-done-detail",
+                &[
+                    ("projects", (report.projects.len() as u64).into()),
+                    ("size", i18n.bytes(report.totals.physical).as_str().into()),
+                    ("time", took.as_str().into()),
+                ],
+            )),
+        ),
+        Finished::Plan(_) => return None,
+        Finished::Optimize(report) => {
+            let saved = report.saved_compression + report.saved_dedup;
+            let failed = report.failed();
+            (
+                if failed == 0 { t_.success } else { t_.warning },
+                if failed == 0 { "check" } else { "alert" },
+                if failed == 0 { t(cx, "desk-optimize-done") } else { t(cx, "desk-optimize-partial") },
+                Some(f(
+                    cx,
+                    "desk-optimize-done-detail",
+                    &[
+                        ("saved", i18n.bytes(saved).as_str().into()),
+                        ("freed", i18n.bytes(report.freed_cleanup).as_str().into()),
+                        ("failed", (failed as u64).into()),
+                        ("time", took.as_str().into()),
+                    ],
+                )),
+            )
+        }
+        Finished::Restore(results) => {
+            let failed = results.iter().filter(|(_, r)| r.is_err()).count();
+            let errors: Vec<String> = results.iter().filter_map(|(p, r)| r.as_ref().err().map(|e| format!("{}: {e}", view.show_path(p)))).collect();
+            (
+                if failed == 0 { t_.success } else { t_.danger },
+                if failed == 0 { "undo" } else { "alert" },
+                f(cx, "desk-restore-done", &[("count", ((results.len() - failed) as u64).into())]),
+                (!errors.is_empty()).then(|| errors.join("\n").into()),
+            )
+        }
+        Finished::Repair(results) => {
+            let failed: Vec<String> = results.iter().filter_map(|(p, r)| r.as_ref().err().map(|e| format!("{}: {e}", view.show_path(p)))).collect();
+            let fine = results.len() - failed.len();
+            (
+                if failed.is_empty() { t_.success } else { t_.danger },
+                if failed.is_empty() { "check" } else { "alert" },
+                if results.is_empty() { t(cx, "repair-nothing") } else { f(cx, "desk-repair-done", &[("count", (fine as u64).into())]) },
+                (!failed.is_empty()).then(|| failed.join("\n").into()),
+            )
+        }
+        Finished::Verify(results) => {
+            let damaged: Vec<String> = results
+                .iter()
+                .filter_map(|(p, r)| match r {
+                    Ok(files) if files.is_empty() => None,
+                    Ok(files) => Some(format!("{}: {}", view.show_path(p), files.join(", "))),
+                    Err(e) => Some(format!("{}: {e}", view.show_path(p))),
+                })
+                .collect();
+            (
+                if damaged.is_empty() { t_.success } else { t_.danger },
+                if damaged.is_empty() { "shield" } else { "alert" },
+                if damaged.is_empty() { f(cx, "desk-verify-ok", &[("count", (results.len() as u64).into())]) } else { t(cx, "desk-verify-damaged") },
+                (!damaged.is_empty()).then(|| damaged.join("\n").into()),
+            )
+        }
+        Finished::Docker(_) => return None,
+        Finished::DockerCleanup { removed, refused, freed } => (
+            t_.success,
+            "check",
+            f(cx, "desk-docker-cleaned", &[("count", (*removed as u64).into()), ("size", i18n.bytes(*freed).as_str().into())]),
+            (*refused > 0).then(|| f(cx, "desk-docker-refused", &[("count", (*refused as u64).into())])),
+        ),
+        Finished::DockerCachePrune { freed } => {
+            (t_.success, "check", f(cx, "desk-docker-cache-pruned", &[("size", i18n.bytes(*freed).as_str().into())]), None)
+        }
+        Finished::Cancelled => (t_.neutral, "close", t(cx, "desk-cancelled"), Some(t(cx, "desk-cancelled-detail"))),
+        Finished::Failed(e) => (t_.danger, "alert", t(cx, &format!("desk-job-{}-failed", last.kind.key())), Some(error_text(e, cx))),
+    };
+    Some(div().id("outcome").role(Role::Status).aria_label(title.clone()).child(ui::notice(tone, glyph, title, body, cx)).into_any_element())
+}
+
+/// An error in words, with its hint when there is one.
+pub fn error_text(e: &slimmy_core::Error, cx: &App) -> SharedString {
+    let i18n = i18n(cx);
+    let code = e.code();
+    let mut text = format!("{} {e}", i18n.id("error", code));
+    if i18n.has(&format!("hint-{code}")) {
+        text.push('\n');
+        text.push_str(&i18n.t(&format!("hint-{code}")));
+    }
+    text.into()
+}
+
+/// The toggled state for a boolean, for accessible checkable rows.
+pub fn toggled(on: bool) -> Toggled {
+    if on { Toggled::True } else { Toggled::False }
+}

@@ -621,3 +621,554 @@ rescue-warnings = Non riprodotto esattamente: { $count }
 rescue-store-untouched = L'archivio è stato solo letto; non è cambiato nulla.
 rescue-move-hint = Controllare il risultato, poi spostarlo in { $path } se è lì che deve stare.
 rescue-verify-ok = Ogni blocco di { $files } è stato letto e corrisponde al suo checksum ({ $size }).
+
+## Desktop application (slimmy-desktop)
+
+desk-on = Attivo
+desk-off = Disattivo
+desk-loading = Caricamento…
+desk-loading-detail = Lettura dello stato di Slimmy su questo computer.
+desk-load-failed = Impossibile leggere lo stato di Slimmy
+desk-starting = Avvio…
+desk-saved = Salvato.
+desk-done = Fatto.
+desk-dismiss = Chiudi
+desk-cancel = Annulla
+desk-continue = Continua
+desk-pause = Pausa
+desk-resume = Riprendi
+desk-retry = Riprova
+desk-refresh = Aggiorna
+desk-enable = Attiva
+desk-remove = Rimuovi
+desk-remove-item = Rimuovi { $item }
+desk-add = Aggiungi
+desk-add-to = Aggiungi a { $list }
+desk-browse = Scegli una cartella…
+desk-back = Indietro
+desk-next = Avanti
+desk-skip = Salta la configurazione
+desk-finish = Fine
+desk-get-started = Inizia
+desk-none = Nessuno
+desk-auto = Automatico
+desk-never = Mai
+desk-unlimited = Nessun limite
+desk-available = disponibile
+desk-unavailable = non disponibile
+desk-idle = inattivo
+desk-estimate = stima
+desk-list-empty = Ancora niente.
+desk-search = Cerca progetti
+desk-search-placeholder = Nome o percorso
+desk-path = Cartella
+desk-path-placeholder = ~/Progetti
+desk-pattern = Modello
+desk-pattern-placeholder = **/vendor/**
+desk-docker-protect-input = Etichetta, immagine o progetto Compose
+desk-docker-protect-placeholder = com.example.keep o postgres:*
+desk-filter = Filtro
+desk-sort = Ordina per
+desk-reveal = Mostra nel gestore file
+desk-see-all = Vedi tutto
+desk-version = Versione
+
+desk-nav = Sezioni
+desk-nav-dashboard = Panoramica
+desk-nav-projects = Progetti
+desk-nav-docker = Docker
+desk-nav-storage = Archiviazione
+desk-nav-activity = Attività
+desk-nav-settings = Impostazioni
+
+desk-daemon = Servizio in background
+desk-daemon-active = Attivo
+desk-daemon-working = Al lavoro
+desk-daemon-paused = In pausa
+desk-daemon-holding = In attesa
+desk-daemon-manual = Automazione disattiva
+desk-daemon-off = Non in esecuzione
+desk-daemon-off-detail = Il servizio in background non è in esecuzione: non accade nulla automaticamente.
+desk-daemon-start = Avvialo
+desk-daemon-job = { $job }, avviato { $time } da { $origin }
+desk-origin-schedule = la pianificazione
+desk-origin-cli = la riga di comando
+desk-origin-desktop = questa applicazione
+desk-until = fino a { $time }
+desk-until-resumed = finché non riprendi
+desk-next-cycle = prossimo controllo { $time }
+desk-pause-hour = Pausa di un'ora
+desk-pause-automation = Metti in pausa l'automazione
+desk-paused-for = { $minutes ->
+    [one] Il lavoro automatico è in pausa per { $minutes } minuto.
+   *[other] Il lavoro automatico è in pausa per { $minutes } minuti.
+}
+desk-service = Avvio con la sessione
+desk-service-running = Avviato dalla tua sessione
+desk-service-installed = Si avvia con la tua sessione
+desk-service-not-installed = Non si avvia con la tua sessione
+desk-service-unavailable = Nessun gestore di servizi qui
+desk-service-install = Avvia con la mia sessione
+desk-service-uninstall = Non avviare più con la mia sessione
+
+desk-job-scan = Analisi in corso
+desk-job-plan = Preparazione del piano
+desk-job-optimize = Ottimizzazione in corso
+desk-job-restore = Ripristino in corso
+desk-job-repair = Riparazione in corso
+desk-job-verify = Verifica in corso
+desk-job-docker = Analisi di Docker
+desk-job-docker-cleanup = Pulizia di Docker
+desk-job-docker-cache-prune = Sfoltimento della cache di build
+desk-job-scan-failed = L'analisi non è riuscita
+desk-job-plan-failed = Impossibile preparare il piano
+desk-job-optimize-failed = L'ottimizzazione non è riuscita
+desk-job-restore-failed = Il ripristino non è riuscito
+desk-job-repair-failed = La riparazione non è riuscita
+desk-job-verify-failed = La verifica non è riuscita
+desk-job-docker-failed = Impossibile analizzare Docker
+desk-job-docker-cleanup-failed = La pulizia di Docker non è riuscita
+desk-job-docker-cache-prune-failed = Impossibile sfoltire la cache di build
+desk-job-paused = In pausa in un punto sicuro
+desk-cancelling = Arresto al prossimo punto sicuro…
+desk-files-scanned = { $count ->
+    [one] { $count } file esaminato
+   *[other] { $count } file esaminati
+}
+desk-files-processed = { $count ->
+    [one] { $count } file elaborato
+   *[other] { $count } file elaborati
+}
+desk-rate = { $size }/s
+desk-saved-so-far = { $size } risparmiati finora
+desk-errors = { $count ->
+    [one] { $count } errore
+   *[other] { $count } errori
+}
+
+desk-scan-done = Analisi completata
+desk-scan-partial = Analisi interrotta prima: dati parziali
+desk-scan-done-detail = { $projects ->
+    [one] { $projects } progetto, { $size } di dipendenze, build e cache, in { $time }.
+   *[other] { $projects } progetti, { $size } di dipendenze, build e cache, in { $time }.
+}
+desk-optimize-done = Ottimizzazione completata
+desk-optimize-partial = Ottimizzazione terminata con errori
+desk-optimize-done-detail = { $failed ->
+    [0] { $saved } risparmiati e { $freed } liberati, misurati su disco, in { $time }.
+    [one] { $saved } risparmiati e { $freed } liberati, misurati su disco, in { $time }. { $failed } azione non è riuscita; non si è perso nulla.
+   *[other] { $saved } risparmiati e { $freed } liberati, misurati su disco, in { $time }. { $failed } azioni non sono riuscite; non si è perso nulla.
+}
+desk-restore-done = { $count ->
+    [one] { $count } cartella ripristinata
+   *[other] { $count } cartelle ripristinate
+}
+desk-repair-done = { $count ->
+    [one] { $count } cartella controllata e servita
+   *[other] { $count } cartelle controllate e servite
+}
+desk-verify-ok = { $count ->
+    [one] { $count } cartella verificata: ogni blocco corrisponde
+   *[other] { $count } cartelle verificate: ogni blocco corrisponde
+}
+desk-verify-damaged = Sono stati trovati danni
+desk-cancelled = Interrotto
+desk-cancelled-detail = Interrotto in un punto sicuro. Tutto è com'era prima del passaggio in corso.
+desk-docker-cleaned = { $count ->
+    [one] { $count } risorsa Docker rimossa, { $size } liberati (misurati)
+   *[other] { $count } risorse Docker rimosse, { $size } liberati (misurati)
+}
+desk-docker-refused = { $count ->
+    [one] { $count } è stata mantenuta: Docker ha rifiutato o è diventata in uso.
+   *[other] { $count } sono state mantenute: Docker ha rifiutato o sono diventate in uso.
+}
+desk-docker-cache-pruned = Cache di build sfoltita: { $size } liberati (misurati)
+desk-notice-scanned = Analisi completata: circa { $size } potrebbero essere risparmiati senza eliminare nulla.
+
+desk-scan = Analizza
+desk-scan-my-computer = Analizza il mio computer
+desk-preview = Anteprima
+desk-preview-detail = Prepara un piano dall'ultima analisi senza cambiare nulla.
+desk-review-optimize = Rivedi e ottimizza
+desk-review-title = Rivedi il piano
+desk-review-detail = Non è ancora cambiato nulla. Scegli cosa può fare Slimmy, controlla l'elenco, poi ottimizza.
+desk-last-scan = Ultima analisi { $time }
+desk-no-scan-yet = Nessuna analisi finora
+desk-first-scan = Scopri cosa si può risparmiare
+desk-first-scan-detail = Un'analisi si limita a leggere: misura dipendenze, build e cache e stima quanto farebbero risparmiare compressione e condivisione.
+desk-rule-warnings = { $count ->
+    [0] Tutte le regole caricate
+    [one] Impossibile leggere { $count } file di regole; vedi «slimmy config rules».
+   *[other] Impossibile leggere { $count } file di regole; vedi «slimmy config rules».
+}
+
+desk-stat-storage = Archiviazione
+desk-stat-free = { $size } liberi
+desk-stat-managed = Gestito da Slimmy
+desk-stat-managed-detail = { $count ->
+    [one] { $count } cartella con { $size }
+   *[other] { $count } cartelle con { $size }
+}
+desk-stat-saved = Risparmiato
+desk-stat-saved-detail = compressione { $compression }, condivisione { $dedup }, misurati
+desk-stat-freed = Liberato eliminando
+desk-stat-freed-detail = contenuto rigenerabile che hai scelto di eliminare
+desk-stat-remaining = Ancora risparmiabile
+desk-stat-remaining-detail = stimato dall'ultima analisi
+desk-stat-sizes = Dimensione su disco
+desk-stat-sizes-detail = { $logical } di contenuto
+desk-stat-projects = Progetti
+desk-stat-projects-detail = { $count } ottimizzati
+
+desk-chart-title = Spazio nel tempo
+desk-chart-label = Spazio risparmiato e liberato nel tempo, misurato: { $size } in totale
+desk-chart-empty = La curva compare dopo le prime ottimizzazioni.
+desk-ecosystems-title = Per ecosistema
+desk-ecosystems-legend = Su disco · risparmiabile (stima)
+desk-ecosystems-empty = Esegui un'analisi per vedere dove va lo spazio.
+desk-health-title = Stato dell'archiviazione
+desk-health-nothing = Ancora nulla di gestito
+desk-health-ok = { $count ->
+    [one] { $count } cartella servita normalmente
+   *[other] { $count } cartelle servite normalmente
+}
+desk-health-problems = { $count ->
+    [one] { $count } cartella richiede attenzione
+   *[other] { $count } cartelle richiedono attenzione
+}
+desk-native-compression = Compressione del file system
+desk-repair = Ripara
+desk-repair-detail = Completa o annulla le operazioni interrotte e servi di nuovo ogni cartella gestita.
+desk-recent-title = Attività recente
+
+desk-allow-compression = Comprimi
+desk-allow-compression-detail = I file restano dove sono e si leggono allo stesso modo; occupano meno spazio. Reversibile.
+desk-allow-dedup = Condividi i file identici
+desk-allow-dedup-detail = I file identici condividono lo spazio e restano indipendenti. Reversibile.
+desk-allow-cleanup = Elimina contenuto rigenerabile
+desk-allow-cleanup-detail = Solo ciò che i tuoi strumenti ricostruiscono (dipendenze, build). Irreversibile; scelto uno per uno.
+desk-category-compression = { $count ->
+    [one] Compressione · { $count } cartella
+   *[other] Compressione · { $count } cartelle
+}
+desk-category-dedup = { $count ->
+    [one] Condivisione · { $count } gruppo
+   *[other] Condivisione · { $count } gruppi
+}
+desk-category-cleanup = { $count ->
+    [one] Eliminazione · { $count } cartella
+   *[other] Eliminazione · { $count } cartelle
+}
+desk-category-docker = { $count ->
+    [one] Docker · { $count } azione
+   *[other] Docker · { $count } azioni
+}
+desk-category-not-allowed = Non consentito sopra: restano intatti.
+desk-undo = Annullabile: { $value }
+desk-irreversible = Irreversibile
+desk-no-plan = Ancora nessun piano
+desk-no-plan-detail = Esegui un'analisi o prepara un'anteprima dall'ultima.
+desk-plan-empty-detail = Tutto ciò che è stato trovato è già ottimizzato, in uso, protetto o troppo piccolo per valerne la pena.
+desk-plan-total = { $count ->
+    [one] { $count } azione, circa { $size }
+   *[other] { $count } azioni, circa { $size }
+}
+desk-optimize-now = Ottimizza ora
+desk-cleanup-warning = Alcune azioni selezionate eliminano contenuto
+desk-ack-first = Conferma prima le eliminazioni.
+
+desk-projects-empty = Ancora nessun progetto
+desk-projects-subtitle = { $count ->
+    [one] { $count } progetto trovato dall'analisi del { $time }
+   *[other] { $count } progetti trovati dall'analisi del { $time }
+}
+desk-filter-all = Tutti
+desk-filter-optimized = Ottimizzati
+desk-filter-savable = Risparmiabili
+desk-filter-protected = Protetti
+desk-sort-size = Dimensione
+desk-sort-savings = Risparmio
+desk-sort-name = Nome
+desk-sort-activity = Attività
+desk-state-protected = protetto
+desk-state-optimized = ottimizzato
+desk-state-approved = approvato
+desk-no-match = Nessun progetto corrisponde
+desk-no-match-detail = Cambia la ricerca o il filtro.
+desk-logical = { $size } di contenuto
+desk-before-after = Prima → dopo
+desk-saved-measured = { $size } risparmiati, misurati
+desk-directories = Cartelle
+desk-approve = Approva per l'automazione
+desk-unapprove = Togli dall'automazione
+desk-approve-detail = Il servizio in background potrà comprimere e condividere file qui, mai eliminare.
+desk-protect = Non toccare mai
+desk-unprotect = Consenti di nuovo
+desk-protect-detail = Slimmy non cambierà mai nulla in questa cartella.
+desk-restore-confirm-title = Ripristinare { $path }?
+desk-restore-confirm-body = Torna a essere una cartella normale, con esattamente gli stessi file. Resta brevemente non disponibile durante lo spostamento e richiede tutta la sua dimensione libera su disco.
+desk-tech-target = Regola { $rule } · { $ecosystem } · rigenerabile: { $regenerable } · contenuto { $logical } · condiviso { $shared } · { $files } file · indizio { $evidence }
+desk-tech-project = Git: { $git } · worktree: { $worktree } · monorepo: { $monorepo } · manifest: { $manifests }
+desk-tech-managed = Archiviato in { $location } · { $codec } livello { $level } · { $files } file · dal { $created }
+
+desk-docker-off = Il supporto Docker è disattivato
+desk-docker-subtitle = Immagini, container, volumi e cache di build, in sola lettura fino alla pulizia.
+desk-docker-analyze = Analizza Docker
+desk-docker-analyze-title = Analizza lo spazio usato da Docker
+desk-docker-analyze-detail = Slimmy legge cosa contiene Docker e cosa lo usa. Nulla viene rimosso senza la tua conferma, e i volumi mai.
+desk-docker-failed = Impossibile leggere Docker
+desk-docker-header = Docker { $version } · contesto { $context } · letto { $time }
+desk-docker-tab-overview = Panoramica
+desk-docker-tab-images = Immagini
+desk-docker-tab-containers = Container
+desk-docker-tab-volumes = Volumi
+desk-docker-tab-build-cache = Cache di build
+desk-docker-tab-builders = Builder
+desk-docker-tab-policies = Conservazione
+desk-docker-tab-protected = Protetti
+desk-docker-tab-cleanup = Anteprima della pulizia
+desk-docker-images-detail = { $count } immagini, { $unused } solo in quelle inutilizzate
+desk-docker-containers-detail = { $count } container, { $stopped } fermati
+desk-docker-volumes-detail = { $count } volumi, { $unused } inutilizzati
+desk-docker-cache-detail = { $size } in uso
+desk-docker-engine = Motore
+desk-docker-kind = Tipo
+desk-docker-desktop = Docker Desktop
+desk-docker-rootless = Docker senza root
+desk-docker-engine-kind = Docker Engine
+desk-storage-driver = Driver di archiviazione
+desk-root-dir = Cartella dei dati
+desk-log-driver = Driver dei log
+desk-endpoint = Endpoint
+desk-exclusive = Solo propria
+desk-writable = Scritto
+desk-compose = Progetto Compose
+desk-current = Attuale
+desk-configured = configurato
+desk-not-configured = nessuno
+desk-buildx-missing = Docker Buildx non è installato: impossibile elencare i builder.
+desk-docker-cache-prune = Sfoltisci la cache di build
+desk-docker-clean = Pulisci
+desk-docker-opt-images = Immagini inutilizzate
+desk-docker-opt-containers = Container fermati
+desk-docker-opt-networks = Reti inutilizzate
+desk-docker-opt-build-cache = Cache di build oltre il budget o più vecchia del limite
+desk-cfg-docker-image-min-age-hours = Mantieni le immagini più recenti di
+desk-cfg-docker-keep-versions-per-repository = Versioni mantenute per repository
+desk-cfg-docker-build-cache-budget-bytes = Budget della cache di build
+desk-cfg-docker-build-cache-min-age-hours = Mantieni la cache di build più recente di
+desk-cfg-docker-prune-stopped-containers = Rimuovi i container fermati
+desk-cfg-docker-prune-unused-networks = Rimuovi le reti inutilizzate
+desk-remote-contexts = Contesti remoti che Slimmy può pulire
+
+desk-storage-subtitle = I dischi, cosa sanno fare i loro file system e ogni cartella gestita da Slimmy.
+desk-volume-usage = { $used } usati su { $total } · { $free } liberi
+desk-read-only = sola lettura
+desk-removable = rimovibile
+desk-network = rete
+desk-cap-compression = compressione
+desk-cap-reflink = copy-on-write
+desk-cap-fuse = FUSE
+desk-cap-sparse = file sparsi
+desk-cap-dedupe-range = condivisione di extent
+desk-cap-hardlinks = collegamenti fisici
+desk-cap-per-directory = compressione per cartella
+desk-backends = Metodi
+desk-stability-validated = pronto
+desk-stability-experimental = sperimentale
+desk-stability-unavailable = non qui
+desk-backend-reason-not-btrfs = non è un file system Btrfs
+desk-backend-reason-volume-not-writable = sola lettura o remoto
+desk-backend-reason-dataset-wide-setting = un'impostazione dell'intero dataset, lasciata a te
+desk-backend-reason-not-ntfs = non è un volume NTFS su Windows
+desk-backend-reason-linux-only = solo Linux
+desk-backend-reason-fuse-not-available = FUSE non è disponibile
+desk-backend-reason-native-compression-preferred = il file system comprime da sé
+desk-backend-reason-no-atomic-extent-sharing = nessuna condivisione sicura di extent
+desk-backend-reason-no-copy-on-write = nessun copy-on-write
+desk-no-volumes = Nessun disco trovato
+desk-no-volumes-detail = Slimmy non è riuscito a elencare i file system montati.
+desk-managed-title = Cartelle gestite
+desk-content = Contenuto
+desk-verify = Verifica
+desk-restore-all = Ripristina tutto
+desk-restore-all-body = Ogni cartella gestita torna a essere una cartella normale. Ognuna richiede tutta la sua dimensione libera su disco; le cartelle in uso vengono saltate.
+desk-fuse-missing = FUSE non è disponibile: le cartelle compresse non possono essere servite su questo computer.
+
+desk-activity-subtitle = Cosa è in corso, cosa è previsto e ogni risultato, misurato.
+desk-export-csv = Esporta CSV
+desk-now-title = Adesso
+desk-no-job = Non c'è nulla in corso in questa applicazione.
+desk-scheduled = Previsto
+desk-last-cycle = Ultimo controllo automatico
+desk-interrupted-title = Operazioni interrotte
+desk-interrupted-detail = Queste cartelle erano in fase di spostamento quando qualcosa si è fermato. I dati sono al sicuro; la riparazione completa o annulla ogni operazione.
+desk-history-all = Tutto
+desk-history-done = Completato
+desk-history-failed = Non riuscito
+desk-history-cancelled = Interrotto
+desk-failures = { $count } non riuscite su { $total } operazioni
+desk-diagnostics = Diagnostica
+desk-config-file = File di configurazione
+desk-data-dir = Dati
+desk-rules-dir = Regole
+desk-rules = Regole
+desk-fuse = FUSE
+desk-open-logs = Apri la cartella dei log
+desk-open-data = Apri la cartella dei dati
+desk-logs-journal = Quando la sessione avvia il servizio in background, il suo log è nel journal di sistema (journalctl --user -u slimmy).
+desk-log-tail = Ultime righe del log
+
+desk-settings-subtitle = Le modifiche si applicano subito e raggiungono il servizio in background.
+desk-settings-general = Generale
+desk-settings-automation = Automazione
+desk-settings-locations = Percorsi analizzati
+desk-settings-exclusions = Esclusioni
+desk-settings-backends = Metodi di archiviazione
+desk-settings-compression = Compressione
+desk-settings-dedup = Deduplicazione
+desk-settings-docker = Docker
+desk-settings-performance = Prestazioni
+desk-settings-notifications = Notifiche
+desk-settings-appearance = Aspetto
+desk-settings-language = Lingua
+desk-settings-privacy = Privacy
+desk-settings-advanced = Avanzate
+desk-settings-recovery = Ripristino
+desk-settings-general-detail = Il servizio in background svolge il lavoro automatico; questa applicazione si limita a mostrarlo e a dargli ordini. Chiudere l'applicazione non lo ferma mai.
+desk-settings-automation-detail = Il lavoro automatico comprime e condivide solo file, solo nelle cartelle approvate, e non elimina mai nulla.
+desk-settings-locations-detail = Dove le analisi cercano progetti e cache.
+desk-settings-exclusions-detail = Le cartelle protette non vengono mai modificate. I modelli nascondono del tutto i percorsi alle analisi.
+desk-settings-backends-detail = Come Slimmy comprime dipende dal file system. I metodi pronti sono coperti da test end-to-end; quelli sperimentali vanno attivati da te.
+desk-settings-compression-detail = Livelli più alti risparmiano di più e costano più CPU in scrittura. La lettura resta veloce a ogni livello.
+desk-settings-performance-detail = Il lavoro automatico si fa da parte quando il computer è occupato, a batteria o con poca memoria.
+desk-settings-language-detail = L'interfaccia cambia subito. «Automatico» segue il sistema.
+desk-settings-advanced-detail = Tutto questo è anche nel file di configurazione e tramite «slimmy config».
+desk-settings-recovery-detail = Se qualcosa è andato storto (un crash, un disco pieno), queste azioni riportano ogni cartella gestita a uno stato noto.
+desk-show-onboarding = Rivedi la guida di benvenuto
+desk-scan-roots = Cartelle da analizzare
+desk-exclude-patterns = Modelli esclusi dalle analisi
+desk-experimental-warning = I metodi sperimentali non sono ancora collaudati su carichi reali. Conserva copie di ciò che conta.
+desk-see-storage = Vedi i metodi di ogni disco
+desk-codec-zstd = Zstandard (bilanciato)
+desk-codec-lz4 = LZ4 (il più veloce)
+desk-codec-none = Nessuno
+desk-theme-auto = Come il sistema
+desk-theme-light = Chiaro
+desk-theme-dark = Scuro
+desk-language-auto = Automatica
+desk-privacy-title = Nessuna telemetria
+desk-privacy-detail = Slimmy non invia nulla da nessuna parte. Analisi, piani e cronologia restano su questo computer.
+desk-clear-history = Cancella la cronologia
+desk-open-config = Apri il file di configurazione
+desk-open-rules = Apri la cartella delle regole
+desk-cli-hint = Ogni impostazione è disponibile anche dalla riga di comando: «slimmy config set chiave valore».
+desk-rescue-title = Se Slimmy stesso non si avvia
+desk-rescue-detail = Lo strumento autonomo «slimmy-rescue» legge direttamente un archivio ed estrae i suoi file, senza demone, database o FUSE.
+desk-tray-unavailable = Nessuna icona nell'area di notifica in questa sessione
+desk-tray-unavailable-detail = Questo desktop non mostra icone nell'area di notifica. Su GNOME le aggiunge l'estensione AppIndicator; Slimmy non la installa mai al posto tuo. Chiudere la finestra chiude l'applicazione; il servizio in background continua.
+
+desk-cfg-automation-enabled = Ottimizzazione automatica
+desk-cfg-automation-enabled-detail = Comprimi e condividi file nelle cartelle approvate quando il computer è inattivo.
+desk-cfg-automation-compress = Comprimi
+desk-cfg-automation-dedup = Condividi i file identici
+desk-cfg-automation-adopt-cold = Comprimi anche le build dei progetti inattivi
+desk-cfg-automation-adopt-cold-detail = Le cartelle inutilizzate da tempo passano in un archivio compresso; restano nello stesso posto.
+desk-cfg-automation-scan-interval-minutes = Controlla ogni
+desk-cfg-automation-disk-pressure-percent = Avvisa quando lo spazio libero scende sotto
+desk-cfg-automation-managed-quota-bytes = Spazio massimo gestito da Slimmy
+desk-cfg-scan-estimate-compression = Stima la compressione durante le analisi
+desk-cfg-scan-estimate-compression-detail = Legge campioni di file per stimare il risparmio. Analisi più lente, stime migliori.
+desk-cfg-scan-hot-window-secs = Considera in uso se modificato da meno di
+desk-cfg-scan-cold-after-secs = Considera inattivo dopo
+desk-cfg-compression-experimental-backends = Consenti metodi sperimentali
+desk-cfg-compression-experimental-backends-detail = Ad esempio la compressione Btrfs e la condivisione copy-on-write.
+desk-cfg-compression-codec = Metodo
+desk-cfg-compression-level-hot = Livello per progetti attivi
+desk-cfg-compression-level-warm = Livello per progetti recenti
+desk-cfg-compression-level-cold = Livello per progetti inattivi
+desk-cfg-compression-min-gain-percent = Salta se il guadagno è inferiore a
+desk-cfg-compression-block-size-kib = Dimensione del blocco
+desk-cfg-compression-cache-mib = Cache di lettura
+desk-cfg-dedup-enabled = Condividi i file identici
+desk-cfg-dedup-min-file-size = Ignora i file più piccoli di
+desk-cfg-docker-enabled = Supporto Docker
+desk-cfg-docker-enabled-detail = Analizza Docker e proponi pulizie. Se disattivato, Slimmy non contatta mai Docker.
+desk-cfg-performance-workers = Lavori in parallelo
+desk-cfg-performance-pause-above-load-percent = Pausa quando il processore è occupato oltre
+desk-cfg-performance-pause-on-battery = Pausa a batteria
+desk-cfg-performance-min-available-memory-mib = Pausa quando la memoria libera scende sotto
+desk-cfg-performance-daemon-memory-mib = Budget di memoria del servizio in background
+desk-cfg-notifications-enabled = Notifiche
+desk-cfg-notifications-on-completion = Quando un'operazione termina
+desk-cfg-notifications-on-error = Quando qualcosa non riesce
+desk-cfg-notifications-on-disk-pressure = Quando un disco è quasi pieno
+desk-cfg-appearance-theme = Tema
+desk-cfg-appearance-text-scale = Dimensione del testo
+desk-cfg-appearance-reduce-motion = Riduci il movimento
+desk-cfg-appearance-reduce-motion-detail = Nessuna animazione.
+desk-cfg-appearance-tray-icon = Icona nell'area di notifica
+desk-cfg-appearance-tray-icon-detail = Accesso rapido a Slimmy dall'area di notifica. Ha effetto al prossimo avvio.
+desk-cfg-appearance-show-technical-details = Mostra dettagli tecnici
+desk-cfg-appearance-show-technical-details-detail = Regole, codec, identificatori e percorsi utili per capire o segnalare un problema.
+
+desk-onb-step = Passo { $step } di { $total }
+desk-onb-0-title = Benvenuto in Slimmy
+desk-onb-0-body = Slimmy recupera lo spazio su disco occupato da dipendenze, build e cache, senza rompere i tuoi progetti.
+desk-onb-point-compress-title = Comprimere dove stanno le cose
+desk-onb-point-compress-body = Le cartelle restano nello stesso posto e si leggono allo stesso modo; occupano solo meno spazio.
+desk-onb-point-dedup-title = Archiviare una sola volta i file identici
+desk-onb-point-dedup-body = Le copie dello stesso file condividono lo spazio e restano indipendenti.
+desk-onb-point-undo-title = Tutto si può annullare
+desk-onb-point-undo-body = Ripristina qualsiasi cartella come cartella normale in qualsiasi momento. L'eliminazione non è mai automatica.
+desk-onb-point-safe-title = Nulla cambia senza di te
+desk-onb-point-safe-body = Prima vedi il piano. Slimmy agisce solo nelle cartelle che approvi.
+desk-onb-1-title = Scegli la lingua
+desk-onb-1-body = Potrai cambiarla più tardi nelle impostazioni.
+desk-onb-2-title = I tuoi dischi
+desk-onb-2-body = Slimmy ha verificato cosa sa fare ogni file system. Non serve capirne i dettagli.
+desk-onb-volume-ok = Può comprimere ({ $method })
+desk-onb-volume-native = Il file system può comprimere
+desk-onb-volume-none = Solo analisi
+desk-onb-3-title = Cerca spazio da recuperare
+desk-onb-3-body = L'analisi si limita a leggere. Richiede da pochi secondi a qualche minuto.
+desk-onb-scan-note = Un'analisi non cambia nulla. Puoi fermarla in qualsiasi momento.
+desk-onb-4-title = Analisi in corso…
+desk-onb-4-body = Questi numeri arrivano direttamente dall'analisi in corso.
+desk-onb-5-title = Cosa si potrebbe risparmiare
+desk-onb-5-body = Stimato da campioni dei tuoi file. Il risparmio reale viene misurato dopo.
+desk-onb-found = Trovato
+desk-onb-regenerable = Rigenerabile
+desk-onb-regenerable-detail = potrebbe essere eliminato e ricostruito dai tuoi strumenti, solo se lo chiedi
+desk-onb-6-title = Cosa è stato trovato
+desk-onb-6-body = I tipi di contenuto e gli ecosistemi da cui provengono.
+desk-onb-kinds = Tipi di contenuto
+desk-onb-7-title = Cosa può fare Slimmy?
+desk-onb-7-body = Compressione e condivisione sono reversibili. L'eliminazione resta disattivata a meno che tu non la attivi.
+desk-onb-allowed-note = Puoi cambiare queste scelte in qualsiasi momento.
+desk-onb-8-title = Il piano
+desk-onb-8-body = Ogni riga dice cosa accadrebbe, perché, quanto dovrebbe far risparmiare e se si può annullare. Deseleziona ciò che vuoi lasciare com'è.
+desk-onb-9-title = Pronto
+desk-onb-9-body = Slimmy eseguirà ora le azioni selezionate, una cartella alla volta.
+desk-onb-optimize-note = Le cartelle in uso vengono saltate e lasciate per dopo. Puoi mettere in pausa o fermarti in un punto sicuro.
+desk-onb-10-title = Ottimizzazione in corso…
+desk-onb-10-body = Ogni cartella viene copiata, verificata e poi scambiata. I tuoi file non sono mai a rischio.
+desk-onb-11-title = Risultati
+desk-onb-11-body = Misurati su disco, prima e dopo ogni azione.
+desk-onb-12-title = Restare leggeri automaticamente
+desk-onb-12-body = Il servizio in background può farlo per te quando il computer è inattivo, solo nelle cartelle che approvi.
+desk-onb-automation = Ottimizzazione automatica
+desk-onb-automation-detail = Lavora quando il computer è inattivo; si ferma a batteria o quando è occupato.
+desk-onb-compress = Comprimi
+desk-onb-compress-detail = Reversibile.
+desk-onb-dedup = Condividi i file identici
+desk-onb-dedup-detail = Reversibile.
+desk-onb-no-folders = Nessuna cartella di progetti trovata. Aggiungi cartelle più tardi nelle impostazioni.
+desk-onb-cleanup-never = Il lavoro automatico non elimina mai nulla.
+
+desk-tray-open = Apri Slimmy
+desk-tray-saved = Risparmiato: { $size }
+desk-tray-scan = Analizza ora
+desk-tray-pause-job = Metti in pausa l'operazione
+desk-tray-resume-job = Riprendi l'operazione
+desk-tray-quit = Esci da Slimmy (il servizio in background continua)

@@ -1,0 +1,910 @@
+//! What the desktop knows and what it is doing.
+//!
+//! The engine is used in-process, as the command line uses it: every operation runs on its own
+//! thread with a fresh `Engine`, takes the machine-wide job lock like the CLI and the daemon,
+//! and reports real progress through a channel. Nothing here invents a number: what is shown
+//! comes from the engine, the state database or the daemon.
+
+use futures::StreamExt;
+use futures::channel::mpsc::{UnboundedSender, unbounded};
+use gpui::{AppContext, Context, Global, SharedString};
+use slimmy_core::model::{ScanMode, ScanReport, Volume};
+use slimmy_core::plan::{ActionKind, ApplyReport, Plan};
+use slimmy_core::{CancelToken, Config, Error, Progress, ProgressSink, Result};
+use slimmy_docker::{CleanupOptions, CleanupPlan, DockerReport};
+use slimmy_engine::{Engine, HistoryEntry, Layout, ManagedStatus, PlanOptions, Totals};
+use slimmy_i18n::{Arg, I18n};
+use slimmy_ipc::{Client, DaemonStatus, Request, Response};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+/// The translations, shared by every view.
+pub struct Tr(pub Arc<I18n>);
+
+impl Global for Tr {}
+
+pub fn t(cx: &gpui::App, key: &str) -> SharedString {
+    cx.global::<Tr>().0.t(key).into()
+}
+
+pub fn f(cx: &gpui::App, key: &str, args: &[(&str, Arg<'_>)]) -> SharedString {
+    cx.global::<Tr>().0.get(key, args).into()
+}
+
+pub fn i18n(cx: &gpui::App) -> Arc<I18n> {
+    cx.global::<Tr>().0.clone()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Screen {
+    Dashboard,
+    Projects,
+    Docker,
+    Storage,
+    Activity,
+    Settings,
+}
+
+impl Screen {
+    pub const ALL: [Screen; 6] = [Screen::Dashboard, Screen::Projects, Screen::Docker, Screen::Storage, Screen::Activity, Screen::Settings];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Screen::Dashboard => "dashboard",
+            Screen::Projects => "projects",
+            Screen::Docker => "docker",
+            Screen::Storage => "storage",
+            Screen::Activity => "activity",
+            Screen::Settings => "settings",
+        }
+    }
+
+    pub fn icon(self) -> &'static str {
+        match self {
+            Screen::Dashboard => "dashboard",
+            Screen::Projects => "projects",
+            Screen::Docker => "docker",
+            Screen::Storage => "storage",
+            Screen::Activity => "activity",
+            Screen::Settings => "settings",
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum Daemon {
+    NotRunning,
+    Running(Box<DaemonStatus>),
+}
+
+/// A snapshot of everything the screens show, read on a worker thread.
+#[derive(Clone)]
+pub struct Data {
+    pub volumes: Vec<Volume>,
+    pub managed: Vec<ManagedStatus>,
+    pub totals: Totals,
+    pub history: Vec<HistoryEntry>,
+    pub last_scan: Option<Arc<ScanReport>>,
+    pub daemon: Daemon,
+    /// `daemon.paused` as stored when the daemon is not running.
+    pub paused_setting: String,
+    pub config: Config,
+    pub layout: Layout,
+    pub home: PathBuf,
+    pub fuse: bool,
+    pub service: &'static str,
+    pub rule_warnings: usize,
+    /// The end of the daemon's log file, when it writes one (started without a service
+    /// manager). Under systemd or launchd, logs go to the system journal instead.
+    pub log_tail: Vec<String>,
+}
+
+impl Data {
+    pub fn paused(&self) -> bool {
+        match &self.daemon {
+            Daemon::Running(status) => status.paused,
+            Daemon::NotRunning => !self.paused_setting.is_empty(),
+        }
+    }
+
+    /// A path for people: the home directory is shown as `~`.
+    pub fn show(&self, path: &Path) -> String {
+        match path.strip_prefix(&self.home) {
+            Ok(rest) if rest.as_os_str().is_empty() => "~".to_string(),
+            Ok(rest) => format!("~/{}", rest.display()),
+            Err(_) => path.display().to_string(),
+        }
+    }
+
+    pub fn saved(&self) -> u64 {
+        self.totals.saved_compression + self.totals.saved_dedup
+    }
+}
+
+fn service_state() -> &'static str {
+    use slimmy_platform::service::ServiceState;
+    match slimmy_platform::service::state() {
+        ServiceState::Running => "running",
+        ServiceState::Installed => "installed",
+        ServiceState::NotInstalled => "not-installed",
+        _ => "unavailable",
+    }
+}
+
+pub fn socket(layout: &Layout) -> PathBuf {
+    layout.runtime_dir.join("daemon.sock")
+}
+
+pub fn daemon_status(layout: &Layout) -> Daemon {
+    match Client::connect(&socket(layout), "desktop").and_then(|mut c| c.ask(&Request::Status)) {
+        Ok(Response::Status(status)) => Daemon::Running(status),
+        _ => Daemon::NotRunning,
+    }
+}
+
+/// The last `lines` lines of a text file, reading at most its last 64 KiB.
+fn log_tail(path: &Path, lines: usize) -> Vec<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut file) = std::fs::File::open(path) else { return Vec::new() };
+    let len = file.metadata().map(|m| m.len()).unwrap_or(0);
+    let start = len.saturating_sub(64 * 1024);
+    if file.seek(SeekFrom::Start(start)).is_err() {
+        return Vec::new();
+    }
+    let mut bytes = Vec::new();
+    if file.read_to_end(&mut bytes).is_err() {
+        return Vec::new();
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    let mut all: Vec<&str> = text.lines().collect();
+    if start > 0 && !all.is_empty() {
+        all.remove(0); // Probably cut in the middle.
+    }
+    all.iter().rev().take(lines).rev().map(|l| l.to_string()).collect()
+}
+
+pub fn load() -> Result<Data> {
+    let engine = Engine::open(Layout::user())?;
+    let daemon = daemon_status(&engine.layout);
+    Ok(Data {
+        volumes: engine.volumes(),
+        managed: engine.managed(),
+        totals: engine.totals()?,
+        history: engine.history(500, 0)?,
+        last_scan: engine.last_scan().map(Arc::new),
+        daemon,
+        paused_setting: engine.setting("daemon.paused").unwrap_or_default(),
+        config: engine.config.clone(),
+        home: engine.env.home.clone(),
+        fuse: slimmy_platform::volumes::fuse_available(),
+        service: service_state(),
+        rule_warnings: engine.rule_warnings.len(),
+        log_tail: log_tail(&engine.layout.log_dir().join("daemon.log"), 60),
+        layout: engine.layout.clone(),
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum JobKind {
+    Scan,
+    Plan,
+    Optimize,
+    Restore(PathBuf),
+    RestoreAll,
+    Repair,
+    Verify,
+    Docker,
+    DockerCleanup,
+    DockerCachePrune,
+}
+
+impl JobKind {
+    pub fn key(&self) -> &'static str {
+        match self {
+            JobKind::Scan => "scan",
+            JobKind::Plan => "plan",
+            JobKind::Optimize => "optimize",
+            JobKind::Restore(_) | JobKind::RestoreAll => "restore",
+            JobKind::Repair => "repair",
+            JobKind::Verify => "verify",
+            JobKind::Docker => "docker",
+            JobKind::DockerCleanup => "docker-cleanup",
+            JobKind::DockerCachePrune => "docker-cache-prune",
+        }
+    }
+
+    /// Whether it can be paused and cancelled from the interface.
+    pub fn interruptible(&self) -> bool {
+        matches!(self, JobKind::Scan | JobKind::Optimize | JobKind::Restore(_) | JobKind::RestoreAll | JobKind::Verify)
+    }
+}
+
+pub struct Job {
+    pub kind: JobKind,
+    pub progress: Option<Progress>,
+    pub cancel: CancelToken,
+    pub started: Instant,
+}
+
+/// How a job ended.
+pub enum Finished {
+    Scan(Box<ScanReport>, Box<Plan>),
+    Plan(Box<Plan>),
+    Optimize(Box<ApplyReport>),
+    Restore(Vec<(PathBuf, std::result::Result<u64, String>)>),
+    Repair(Vec<(PathBuf, std::result::Result<&'static str, String>)>),
+    Verify(Vec<(PathBuf, std::result::Result<Vec<String>, String>)>),
+    Docker(Box<DockerReport>),
+    DockerCleanup { removed: usize, refused: usize, freed: u64 },
+    DockerCachePrune { freed: u64 },
+    Cancelled,
+    Failed(Error),
+}
+
+pub struct Last {
+    pub kind: JobKind,
+    pub finished: Finished,
+    pub duration: Duration,
+}
+
+enum Msg {
+    Progress(Progress),
+    Finished(Finished),
+}
+
+struct Sink(UnboundedSender<Msg>);
+
+impl ProgressSink for Sink {
+    fn update(&self, progress: &Progress) {
+        let _ = self.0.unbounded_send(Msg::Progress(progress.clone()));
+    }
+}
+
+/// What the onboarding and the review screen let the user choose.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Allowed {
+    pub compression: bool,
+    pub dedup: bool,
+    pub cleanup: bool,
+}
+
+impl Default for Allowed {
+    fn default() -> Self {
+        Allowed { compression: true, dedup: true, cleanup: false }
+    }
+}
+
+pub fn category(kind: &ActionKind) -> &'static str {
+    match kind {
+        ActionKind::CompressNative { .. } | ActionKind::AdoptIntoStore { .. } => "compression",
+        ActionKind::DedupFiles { .. } => "dedup",
+        ActionKind::CleanDirectory { .. } => "cleanup",
+        ActionKind::DockerRemove { .. } | ActionKind::DockerBuildCachePrune { .. } => "docker",
+    }
+}
+
+pub struct DockerView {
+    pub report: Option<Box<DockerReport>>,
+    pub error: Option<SharedString>,
+    pub options: CleanupOptions,
+    pub preview: Option<CleanupPlan>,
+}
+
+pub struct AppState {
+    pub data: Option<Data>,
+    pub load_error: Option<Error>,
+    pub job: Option<Job>,
+    pub last: Option<Last>,
+    /// The plan under review, with the user's selection.
+    pub plan: Option<Plan>,
+    /// Which actions the planner itself selected, to restore them when a category is re-enabled.
+    pub planner_selected: Vec<u32>,
+    pub allowed: Allowed,
+    /// The user confirmed, for this plan, that the listed deletions cannot be undone.
+    pub cleanup_acknowledged: bool,
+    pub docker: DockerView,
+    pub screen: Screen,
+    /// A short message from the last quick action (pause, settings change...).
+    pub flash: Option<(SharedString, bool)>,
+    pub refreshing: bool,
+}
+
+impl AppState {
+    pub fn new(cx: &mut Context<Self>) -> AppState {
+        let state = AppState {
+            data: None,
+            load_error: None,
+            job: None,
+            last: None,
+            plan: None,
+            planner_selected: Vec::new(),
+            allowed: Allowed::default(),
+            cleanup_acknowledged: false,
+            docker: DockerView { report: None, error: None, options: CleanupOptions::from_config(&Config::default().docker), preview: None },
+            screen: Screen::Dashboard,
+            flash: None,
+            refreshing: false,
+        };
+        // Keep the snapshot fresh: often enough for the daemon's state to look live, rarely
+        // enough to cost nothing measurable.
+        cx.spawn(async move |this, cx| {
+            loop {
+                if this.update(cx, |state, cx| state.refresh(cx)).is_err() {
+                    break;
+                }
+                cx.background_executor().timer(Duration::from_secs(5)).await;
+            }
+        })
+        .detach();
+        state
+    }
+
+    pub fn busy(&self) -> bool {
+        self.job.is_some()
+    }
+
+    /// Re-read the snapshot on a worker thread, unless a job is changing it right now.
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        if self.refreshing || self.busy() {
+            return;
+        }
+        self.refreshing = true;
+        let (tx, rx) = futures::channel::oneshot::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(load());
+        });
+        cx.spawn(async move |this, cx| {
+            let loaded = rx.await.unwrap_or(Err(Error::Cancelled));
+            let _ = this.update(cx, |state, cx| {
+                state.refreshing = false;
+                match loaded {
+                    Ok(data) => {
+                        if state.data.is_none() {
+                            state.docker.options = CleanupOptions::from_config(&data.config.docker);
+                        }
+                        state.data = Some(data);
+                        state.load_error = None;
+                    }
+                    Err(e) => state.load_error = Some(e),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Run `work` on its own thread with a fresh engine. One job at a time.
+    fn run(
+        &mut self,
+        kind: JobKind,
+        cx: &mut Context<Self>,
+        work: impl FnOnce(&Engine, &dyn ProgressSink, &CancelToken) -> Finished + Send + 'static,
+    ) {
+        if self.busy() {
+            return;
+        }
+        let cancel = CancelToken::new();
+        let (tx, mut rx) = unbounded::<Msg>();
+        let token = cancel.clone();
+        std::thread::Builder::new()
+            .name(format!("slimmy-{}", kind.key()))
+            .spawn(move || {
+                let sink = Sink(tx.clone());
+                let finished = match Engine::open(Layout::user()) {
+                    Ok(engine) => work(&engine, &sink, &token),
+                    Err(e) => Finished::Failed(e),
+                };
+                let _ = tx.unbounded_send(Msg::Finished(finished));
+            })
+            .ok();
+        self.job = Some(Job { kind, progress: None, cancel, started: Instant::now() });
+        self.flash = None;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            while let Some(msg) = rx.next().await {
+                let done = matches!(msg, Msg::Finished(_));
+                if this.update(cx, |state, cx| state.receive(msg, cx)).is_err() || done {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn receive(&mut self, msg: Msg, cx: &mut Context<Self>) {
+        match msg {
+            Msg::Progress(progress) => {
+                if let Some(job) = &mut self.job {
+                    job.progress = Some(progress);
+                }
+            }
+            Msg::Finished(finished) => {
+                let Some(job) = self.job.take() else { return };
+                match &finished {
+                    Finished::Scan(_, plan) | Finished::Plan(plan) => self.set_plan((**plan).clone()),
+                    Finished::Optimize(_) => {
+                        self.plan = None;
+                        self.cleanup_acknowledged = false;
+                    }
+                    Finished::Docker(report) => {
+                        self.docker.report = Some(report.clone());
+                        self.docker.error = None;
+                        self.update_docker_preview();
+                    }
+                    Finished::DockerCleanup { .. } | Finished::DockerCachePrune { .. } => {
+                        self.docker.preview = None;
+                    }
+                    Finished::Failed(e) if job.kind == JobKind::Docker => self.docker.error = Some(crate::app::error_text(e, cx)),
+                    _ => {}
+                }
+                let follow_docker = matches!(finished, Finished::DockerCleanup { .. } | Finished::DockerCachePrune { .. });
+                crate::notify::finished(&job.kind, &finished, self.data.as_ref().map(|d| &d.config), cx);
+                self.last = Some(Last { kind: job.kind, finished, duration: job.started.elapsed() });
+                self.refresh(cx);
+                if follow_docker {
+                    self.docker_scan(cx);
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn set_plan(&mut self, plan: Plan) {
+        self.planner_selected = plan.actions.iter().filter(|a| a.selected).map(|a| a.id).collect();
+        self.plan = Some(plan);
+        self.cleanup_acknowledged = false;
+        self.apply_allowed();
+    }
+
+    /// Select what the planner proposed within the allowed categories. Deletions are never
+    /// selected by default: the user picks them one by one.
+    pub fn apply_allowed(&mut self) {
+        let allowed = self.allowed;
+        let planner = self.planner_selected.clone();
+        if let Some(plan) = &mut self.plan {
+            for action in &mut plan.actions {
+                let on = match category(&action.kind) {
+                    "compression" => allowed.compression,
+                    "dedup" => allowed.dedup,
+                    "cleanup" => false,
+                    _ => false,
+                };
+                action.selected = on && planner.contains(&action.id);
+            }
+        }
+    }
+
+    pub fn toggle_action(&mut self, id: u32, cx: &mut Context<Self>) {
+        let allowed = self.allowed;
+        if let Some(plan) = &mut self.plan
+            && let Some(action) = plan.actions.iter_mut().find(|a| a.id == id)
+        {
+            // A category the user did not allow stays out of the plan, one action at a time too.
+            let permitted = match category(&action.kind) {
+                "compression" => allowed.compression,
+                "dedup" => allowed.dedup,
+                "cleanup" => allowed.cleanup,
+                _ => true,
+            };
+            if !permitted && !action.selected {
+                return;
+            }
+            action.selected = !action.selected;
+            if matches!(action.kind, ActionKind::CleanDirectory { .. }) {
+                self.cleanup_acknowledged = false;
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn needs_acknowledgement(&self) -> bool {
+        self.plan.as_ref().is_some_and(|p| p.actions.iter().any(|a| a.selected && matches!(a.kind, ActionKind::CleanDirectory { .. })))
+    }
+
+    pub fn scan(&mut self, mode: ScanMode, roots: Vec<PathBuf>, cx: &mut Context<Self>) {
+        let include_cleanup = true;
+        self.run(JobKind::Scan, cx, move |engine, sink, cancel| {
+            let _lock = match engine.job_lock("slimmy desktop: scan") {
+                Ok(lock) => lock,
+                Err(e) => return Finished::Failed(e),
+            };
+            match engine.scan(mode, roots, sink, cancel) {
+                Ok(report) => {
+                    let plan = engine.plan(&report, &PlanOptions { include_cleanup, ..PlanOptions::default() });
+                    Finished::Scan(Box::new(report), Box::new(plan))
+                }
+                Err(Error::Cancelled) => Finished::Cancelled,
+                Err(e) => Finished::Failed(e),
+            }
+        });
+    }
+
+    /// A plan from the last scan, for review.
+    pub fn plan_from_last_scan(&mut self, cx: &mut Context<Self>) {
+        self.run(JobKind::Plan, cx, move |engine, _, _| match engine.last_scan() {
+            Some(report) => Finished::Plan(Box::new(engine.plan(&report, &PlanOptions { include_cleanup: true, ..PlanOptions::default() }))),
+            None => Finished::Failed(Error::NotFound("no scan yet".into())),
+        });
+    }
+
+    pub fn optimize(&mut self, cx: &mut Context<Self>) {
+        let Some(plan) = self.plan.clone() else { return };
+        if plan.selected().count() == 0 || (self.needs_acknowledgement() && !self.cleanup_acknowledged) {
+            return;
+        }
+        self.run(JobKind::Optimize, cx, move |engine, sink, cancel| {
+            let _lock = match engine.job_lock("slimmy desktop: optimize") {
+                Ok(lock) => lock,
+                Err(e) => return Finished::Failed(e),
+            };
+            let report = engine.last_scan();
+            let docker = slimmy_docker::Executor::new(engine.config.docker.clone());
+            let applied = engine.apply(&plan, report.as_ref(), Some(&docker), sink, cancel);
+            Finished::Optimize(Box::new(applied))
+        });
+    }
+
+    pub fn restore(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let target = path.clone();
+        self.run(JobKind::Restore(path), cx, move |engine, sink, cancel| {
+            let _lock = match engine.job_lock("slimmy desktop: restore") {
+                Ok(lock) => lock,
+                Err(e) => return Finished::Failed(e),
+            };
+            match engine.restore(&target, false, sink, cancel) {
+                Ok(report) => Finished::Restore(vec![(target, Ok(report.physical_before))]),
+                Err(Error::Cancelled) => Finished::Cancelled,
+                Err(e) => Finished::Restore(vec![(target, Err(e.to_string()))]),
+            }
+        });
+    }
+
+    pub fn restore_all(&mut self, cx: &mut Context<Self>) {
+        self.run(JobKind::RestoreAll, cx, move |engine, sink, cancel| {
+            let _lock = match engine.job_lock("slimmy desktop: restore") {
+                Ok(lock) => lock,
+                Err(e) => return Finished::Failed(e),
+            };
+            let results = engine.restore_all(false, sink, cancel);
+            Finished::Restore(results.into_iter().map(|(p, r)| (p, r.map(|m| m.physical_before).map_err(|e| e.to_string()))).collect())
+        });
+    }
+
+    pub fn repair(&mut self, cx: &mut Context<Self>) {
+        self.run(JobKind::Repair, cx, move |engine, _, _| {
+            let _lock = match engine.job_lock("slimmy desktop: repair") {
+                Ok(lock) => lock,
+                Err(e) => return Finished::Failed(e),
+            };
+            let mut out: Vec<(PathBuf, std::result::Result<&'static str, String>)> =
+                engine.recover().into_iter().map(|(p, r)| (p, r.map(|r| r.outcome).map_err(|e| e.to_string()))).collect();
+            for (path, mounted) in engine.mount_all() {
+                out.push((path, mounted.map(|_| "mounted").map_err(|e| e.to_string())));
+            }
+            Finished::Repair(out)
+        });
+    }
+
+    pub fn verify(&mut self, cx: &mut Context<Self>) {
+        self.run(JobKind::Verify, cx, move |engine, _, cancel| {
+            let _lock = match engine.job_lock("slimmy desktop: verify") {
+                Ok(lock) => lock,
+                Err(e) => return Finished::Failed(e),
+            };
+            let mut out = Vec::new();
+            for managed in engine.managed_brief() {
+                if cancel.is_cancelled() {
+                    return Finished::Cancelled;
+                }
+                let path = managed.origin.path.clone();
+                let result = engine.verify(&path, cancel).map(|r| r.damaged_files).map_err(|e| e.to_string());
+                out.push((path, result));
+            }
+            Finished::Verify(out)
+        });
+    }
+
+    pub fn cancel_job(&mut self, cx: &mut Context<Self>) {
+        if let Some(job) = &self.job {
+            job.cancel.cancel();
+        }
+        cx.notify();
+    }
+
+    pub fn toggle_job_pause(&mut self, cx: &mut Context<Self>) {
+        if let Some(job) = &self.job {
+            if job.cancel.is_paused() { job.cancel.resume() } else { job.cancel.pause() }
+        }
+        cx.notify();
+    }
+
+    // -- Docker --------------------------------------------------------------------------------
+
+    pub fn docker_scan(&mut self, cx: &mut Context<Self>) {
+        self.run(JobKind::Docker, cx, move |engine, _, _| {
+            if !engine.config.docker.enabled {
+                return Finished::Failed(Error::Refused("docker-disabled".into()));
+            }
+            let all = slimmy_docker::contexts();
+            let Some(context) = all.iter().find(|c| c.current).or(all.first()).cloned() else {
+                return Finished::Failed(Error::NotFound("docker".into()));
+            };
+            match slimmy_docker::analyze(&context, &engine.config.docker) {
+                Ok(report) => Finished::Docker(Box::new(report)),
+                Err(e) => Finished::Failed(e),
+            }
+        });
+    }
+
+    pub fn update_docker_preview(&mut self) {
+        let Some(data) = &self.data else { return };
+        self.docker.preview =
+            self.docker.report.as_deref().map(|report| slimmy_docker::plan_cleanup(report, &data.config.docker, self.docker.options));
+    }
+
+    pub fn docker_cleanup(&mut self, cx: &mut Context<Self>) {
+        let Some(preview) = self.docker.preview.clone() else { return };
+        if preview.is_empty() {
+            return;
+        }
+        self.run(JobKind::DockerCleanup, cx, move |engine, _, cancel| {
+            let _lock = match engine.job_lock("slimmy desktop: docker cleanup") {
+                Ok(lock) => lock,
+                Err(e) => return Finished::Failed(e),
+            };
+            let executor = slimmy_docker::Executor::new(engine.config.docker.clone());
+            let (mut removed, mut refused, mut freed) = (0, 0, 0);
+            if !preview.remove.is_empty() {
+                match executor.remove(&preview.context, &preview.remove, cancel) {
+                    Ok((outcomes, before, after)) => {
+                        removed = outcomes.iter().filter(|o| o.status == "removed").count();
+                        refused = outcomes.iter().filter(|o| o.status != "removed" && o.status != "gone").count();
+                        freed += before.saturating_sub(after);
+                    }
+                    Err(e) => return Finished::Failed(e),
+                }
+            }
+            if let Some(cache) = &preview.build_cache {
+                if cancel.is_cancelled() {
+                    return Finished::Cancelled;
+                }
+                match executor.prune_build_cache(&preview.context, None, cache.keep_bytes, cache.older_than_hours) {
+                    Ok((before, after)) => freed += before.saturating_sub(after),
+                    Err(e) => return Finished::Failed(e),
+                }
+            }
+            Finished::DockerCleanup { removed, refused, freed }
+        });
+    }
+
+    pub fn docker_cache_prune(&mut self, cx: &mut Context<Self>) {
+        let Some(report) = self.docker.report.clone() else { return };
+        self.run(JobKind::DockerCachePrune, cx, move |engine, _, _| {
+            let _lock = match engine.job_lock("slimmy desktop: build cache") {
+                Ok(lock) => lock,
+                Err(e) => return Finished::Failed(e),
+            };
+            let executor = slimmy_docker::Executor::new(engine.config.docker.clone());
+            let keep = Some(engine.config.docker.build_cache_budget_bytes).filter(|b| *b > 0);
+            let older = Some(engine.config.docker.build_cache_min_age_hours).filter(|h| *h > 0);
+            match executor.prune_build_cache(&report.context.name, None, keep, older) {
+                Ok((before, after)) => Finished::DockerCachePrune { freed: before.saturating_sub(after) },
+                Err(e) => Finished::Failed(e),
+            }
+        });
+    }
+
+    // -- Quick actions -------------------------------------------------------------------------
+
+    fn quick(&mut self, cx: &mut Context<Self>, work: impl FnOnce(&Engine) -> Result<SharedString> + Send + 'static) {
+        let (tx, rx) = futures::channel::oneshot::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(Engine::open(Layout::user()).and_then(|engine| work(&engine)));
+        });
+        cx.spawn(async move |this, cx| {
+            let result = rx.await.unwrap_or(Err(Error::Cancelled));
+            let _ = this.update(cx, |state, cx| {
+                state.flash = Some(match result {
+                    Ok(message) => (message, true),
+                    Err(e) => (e.to_string().into(), false),
+                });
+                state.refresh(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn pause_automation(&mut self, minutes: Option<u64>, cx: &mut Context<Self>) {
+        let message = match minutes {
+            Some(m) => crate::state::f(cx, "desk-paused-for", &[("minutes", m.into())]),
+            None => crate::state::t(cx, "daemon-paused"),
+        };
+        self.quick(cx, move |engine| {
+            let until = minutes.map(|m| slimmy_platform::now() + m as i64 * 60);
+            match Client::connect(&socket(&engine.layout), "desktop") {
+                Ok(mut client) => {
+                    client.ask(&Request::Pause { minutes })?;
+                }
+                Err(_) => engine.set_setting("daemon.paused", &until.map_or("forever".to_string(), |t| t.to_string()))?,
+            }
+            Ok(message)
+        });
+    }
+
+    pub fn resume_automation(&mut self, cx: &mut Context<Self>) {
+        let message = crate::state::t(cx, "daemon-resumed");
+        self.quick(cx, move |engine| {
+            match Client::connect(&socket(&engine.layout), "desktop") {
+                Ok(mut client) => {
+                    client.ask(&Request::Resume)?;
+                }
+                Err(_) => engine.set_setting("daemon.paused", "")?,
+            }
+            Ok(message)
+        });
+    }
+
+    /// Change the configuration through `Config::set` (validated), save it and tell the daemon.
+    pub fn set_config(&mut self, changes: Vec<(&'static str, String)>, cx: &mut Context<Self>) {
+        let message = crate::state::t(cx, "desk-saved");
+        // Apply locally right away so the interface answers immediately.
+        if let Some(data) = &mut self.data {
+            for (key, value) in &changes {
+                let _ = data.config.set(key, value);
+            }
+            if changes.iter().any(|(k, _)| k.starts_with("docker.")) {
+                self.docker.options = CleanupOptions::from_config(&data.config.docker);
+            }
+        }
+        self.update_docker_preview();
+        self.quick(cx, move |engine| {
+            change_config(engine, |config| {
+                for (key, value) in &changes {
+                    config.set(key, value)?;
+                }
+                Ok(())
+            })?;
+            Ok(message)
+        });
+        cx.notify();
+    }
+
+    /// Change a list setting (paths or patterns): add or remove one entry.
+    pub fn edit_list(&mut self, key: &'static str, value: String, add: bool, cx: &mut Context<Self>) {
+        let message = crate::state::t(cx, "desk-saved");
+        if let Some(data) = &mut self.data {
+            edit_config_list(&mut data.config, key, &value, add);
+        }
+        self.quick(cx, move |engine| {
+            change_config(engine, |config| {
+                edit_config_list(config, key, &value, add);
+                Ok(())
+            })?;
+            Ok(message)
+        });
+        cx.notify();
+    }
+
+    /// The last step of the onboarding, saved at once: automation, its policies, the approved
+    /// folders, and the fact that the onboarding was seen.
+    pub fn finish_onboarding(&mut self, automation: bool, compress: bool, dedup: bool, approve: Vec<PathBuf>, cx: &mut Context<Self>) {
+        let message = crate::state::t(cx, "desk-saved");
+        let apply = move |config: &mut Config| -> Result<()> {
+            config.set("general.onboarded", "true")?;
+            config.set("automation.enabled", &automation.to_string())?;
+            config.set("automation.compress", &compress.to_string())?;
+            config.set("automation.dedup", &dedup.to_string())?;
+            for path in &approve {
+                edit_config_list(config, "automation.approved_paths", &path.display().to_string(), true);
+            }
+            Ok(())
+        };
+        if let Some(data) = &mut self.data {
+            let _ = apply(&mut data.config);
+        }
+        self.quick(cx, move |engine| {
+            change_config(engine, apply)?;
+            Ok(message)
+        });
+        cx.notify();
+    }
+
+    /// Remember that the onboarding was seen, without changing anything else.
+    pub fn skip_onboarding(&mut self, cx: &mut Context<Self>) {
+        self.set_config(vec![("general.onboarded", "true".into())], cx);
+    }
+
+    /// Start, install or remove the background service through the `slimmy` command, so that
+    /// there is a single implementation of each.
+    pub fn daemon_command(&mut self, args: &'static [&'static str], cx: &mut Context<Self>) {
+        let message = crate::state::t(cx, "desk-done");
+        self.quick(cx, move |_| {
+            let program = crate::sibling("slimmy").ok_or_else(|| Error::NotFound("slimmy".into()))?;
+            let output = std::process::Command::new(&program)
+                .args(args)
+                .args(["--yes", "--no-input"])
+                .stdin(std::process::Stdio::null())
+                .output()
+                .map_err(|e| Error::io(program.display().to_string(), e))?;
+            if output.status.success() {
+                Ok(message)
+            } else {
+                let text = String::from_utf8_lossy(&output.stderr).trim().to_string();
+                Err(Error::Invalid(text))
+            }
+        });
+    }
+
+    pub fn clear_history(&mut self, cx: &mut Context<Self>) {
+        let i18n = i18n(cx);
+        self.quick(cx, move |engine| {
+            let removed = engine.clear_history()?;
+            Ok(i18n.get("history-cleared", &[("count", removed.into())]).into())
+        });
+    }
+
+    pub fn export_history(&mut self, cx: &mut Context<Self>) {
+        let i18n = i18n(cx);
+        self.quick(cx, move |engine| {
+            let csv = engine.export_history(true)?;
+            let dir = dirs_download(&engine.env.home);
+            let path = dir.join(format!("slimmy-history-{}.csv", slimmy_platform::now()));
+            std::fs::write(&path, csv).map_err(|e| Error::io(path.display().to_string(), e))?;
+            Ok(i18n.get("uninstall-history-exported", &[("path", path.display().to_string().as_str().into())]).into())
+        });
+    }
+}
+
+/// Configuration changes from this process are made one at a time, each on the file as it is
+/// now, so that two quick changes never overwrite each other.
+static CONFIG_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn change_config(engine: &Engine, change: impl FnOnce(&mut Config) -> Result<()>) -> Result<()> {
+    let _guard = CONFIG_WRITE.lock().unwrap_or_else(|e| e.into_inner());
+    let path = &engine.layout.config_file;
+    let mut config = Config::load_from(path)?;
+    change(&mut config)?;
+    config.validate()?;
+    config.save_to(path)?;
+    if let Ok(mut client) = Client::connect(&socket(&engine.layout), "desktop") {
+        let _ = client.ask(&Request::Reload);
+    }
+    Ok(())
+}
+
+fn dirs_download(home: &Path) -> PathBuf {
+    let downloads = home.join("Downloads");
+    if downloads.is_dir() { downloads } else { home.to_path_buf() }
+}
+
+fn edit_config_list(config: &mut Config, key: &str, value: &str, add: bool) {
+    fn edit<T: PartialEq + Clone>(list: &mut Vec<T>, value: T, add: bool) {
+        if add {
+            if !list.contains(&value) {
+                list.push(value);
+            }
+        } else {
+            list.retain(|v| *v != value);
+        }
+    }
+    match key {
+        "automation.approved_paths" => edit(&mut config.automation.approved_paths, PathBuf::from(value), add),
+        "scan.protected" => edit(&mut config.scan.protected, PathBuf::from(value), add),
+        "scan.roots" => edit(&mut config.scan.roots, PathBuf::from(value), add),
+        "scan.exclude" => edit(&mut config.scan.exclude, value.to_string(), add),
+        "docker.protect_labels" => edit(&mut config.docker.protect_labels, value.to_string(), add),
+        "docker.protect_images" => edit(&mut config.docker.protect_images, value.to_string(), add),
+        "docker.protect_compose_projects" => edit(&mut config.docker.protect_compose_projects, value.to_string(), add),
+        "docker.allowed_remote_contexts" => edit(&mut config.docker.allowed_remote_contexts, value.to_string(), add),
+        _ => {}
+    }
+}
+
+impl gpui::EventEmitter<()> for AppState {}
+
+/// Create the shared state entity.
+pub fn create(cx: &mut gpui::App) -> gpui::Entity<AppState> {
+    cx.new(AppState::new)
+}

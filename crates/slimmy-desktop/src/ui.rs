@@ -1,0 +1,590 @@
+//! Slimmy's components, drawn with GPUI primitives only.
+//!
+//! Every interactive component is focusable, reachable with Tab, activated with Enter or
+//! Space, has a visible focus ring for keyboard users and an accessible role and label. A
+//! state is always shown with a word and an icon, never by colour alone.
+
+use crate::theme::{Theme, Tone};
+use gpui::{
+    AnyElement, App, ClickEvent, Div, ElementId, FontWeight, Hsla, IntoElement, ParentElement, PathBuilder, Pixels, Role, SharedString, Stateful,
+    Styled, Svg, Toggled, Window, canvas, div, point, prelude::*, px, relative, rems, svg,
+};
+use std::rc::Rc;
+
+pub type Handler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+pub fn theme(cx: &App) -> &Theme {
+    cx.global::<Theme>()
+}
+
+/// A monochrome icon from `assets/icons`, tinted with `color`.
+pub fn icon(name: &str, size: f32, color: Hsla) -> Svg {
+    svg().path(SharedString::from(format!("icons/{name}.svg"))).size(rems(size)).flex_none().text_color(color)
+}
+
+/// Text sizes, in rems of the user's text scale.
+pub mod size {
+    pub const SMALL: f32 = 0.8;
+    pub const BODY: f32 = 0.93;
+    pub const LEAD: f32 = 1.07;
+    pub const TITLE: f32 = 1.33;
+}
+
+pub fn heading(text: impl Into<SharedString>, level: usize, cx: &App) -> Stateful<Div> {
+    let text = text.into();
+    let size = match level {
+        1 => size::TITLE + 0.2,
+        2 => size::TITLE - 0.13,
+        _ => size::LEAD,
+    };
+    div()
+        .id(ElementId::Name(SharedString::from(format!("heading-{level}-{text}"))))
+        .role(Role::Heading)
+        .aria_level(level)
+        .aria_label(text.clone())
+        .text_size(rems(size))
+        .font_weight(if level == 1 { FontWeight::BOLD } else { FontWeight::SEMIBOLD })
+        .text_color(theme(cx).text)
+        .child(text)
+}
+
+pub fn muted(text: impl Into<SharedString>, cx: &App) -> Div {
+    div().text_size(rems(size::BODY)).text_color(theme(cx).text_muted).line_height(relative(1.45)).child(text.into())
+}
+
+pub fn small(text: impl Into<SharedString>, cx: &App) -> Div {
+    div().text_size(rems(size::SMALL)).text_color(theme(cx).text_faint).child(text.into())
+}
+
+pub fn card(cx: &App) -> Div {
+    let t = theme(cx);
+    div().flex().flex_col().gap(rems(0.75)).p(rems(1.1)).rounded(px(10.)).bg(t.surface).border_1().border_color(t.border)
+}
+
+/// A label above a large number, and an optional line of context below.
+pub fn stat(label: impl Into<SharedString>, value: impl Into<SharedString>, detail: Option<SharedString>, cx: &App) -> Div {
+    let t = theme(cx);
+    div()
+        .flex()
+        .flex_col()
+        .gap(rems(0.25))
+        .min_w(rems(9.))
+        .flex_1()
+        .child(div().text_size(rems(size::SMALL)).text_color(t.text_muted).child(label.into()))
+        .child(div().text_size(rems(size::TITLE + 0.2)).font_weight(FontWeight::SEMIBOLD).text_color(t.text).child(value.into()))
+        .when_some(detail, |el, detail| el.child(div().text_size(rems(size::SMALL)).text_color(t.text_faint).child(detail)))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Variant {
+    Primary,
+    Secondary,
+    Ghost,
+    Danger,
+}
+
+/// A button. Disabled buttons stay focusable so screen readers can explain why.
+#[derive(IntoElement)]
+pub struct Button {
+    id: ElementId,
+    label: SharedString,
+    icon: Option<&'static str>,
+    variant: Variant,
+    disabled: bool,
+    large: bool,
+    description: Option<SharedString>,
+    on_click: Option<Handler>,
+}
+
+pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Button {
+    Button {
+        id: id.into(),
+        label: label.into(),
+        icon: None,
+        variant: Variant::Secondary,
+        disabled: false,
+        large: false,
+        description: None,
+        on_click: None,
+    }
+}
+
+impl Button {
+    pub fn primary(mut self) -> Self {
+        self.variant = Variant::Primary;
+        self
+    }
+
+    pub fn ghost(mut self) -> Self {
+        self.variant = Variant::Ghost;
+        self
+    }
+
+    pub fn danger(mut self) -> Self {
+        self.variant = Variant::Danger;
+        self
+    }
+
+    pub fn large(mut self) -> Self {
+        self.large = true;
+        self
+    }
+
+    pub fn icon(mut self, name: &'static str) -> Self {
+        self.icon = Some(name);
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn description(mut self, text: impl Into<SharedString>) -> Self {
+        self.description = Some(text.into());
+        self
+    }
+
+    pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
+        self.on_click = Some(Rc::new(f));
+        self
+    }
+}
+
+impl RenderOnce for Button {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let t = theme(cx).clone();
+        let (bg, fg, hover, border) = match self.variant {
+            Variant::Primary => (t.accent, t.on_accent, t.accent_hover, t.accent),
+            Variant::Secondary => (t.surface, t.text, t.hover, t.border_strong),
+            Variant::Ghost => (gpui::transparent_black(), t.text_muted, t.hover, gpui::transparent_black()),
+            Variant::Danger => (t.surface, t.danger.fg, t.danger.bg, t.danger.fg),
+        };
+        let disabled = self.disabled;
+        div()
+            .id(self.id)
+            .role(Role::Button)
+            .aria_label(self.label.clone())
+            .when_some(self.description, |el, d| el.aria_description(d))
+            .focusable()
+            .tab_stop(true)
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .gap(rems(0.45))
+            .px(rems(if self.large { 1.4 } else { 0.85 }))
+            .h(rems(if self.large { 2.75 } else { 2.15 }))
+            .rounded(px(8.))
+            .border_1()
+            .border_color(border)
+            .bg(bg)
+            .text_color(fg)
+            .text_size(rems(if self.large { size::LEAD } else { size::BODY }))
+            .font_weight(FontWeight::MEDIUM)
+            .whitespace_nowrap()
+            .focus_visible(|s| s.border_2().border_color(t.focus))
+            .when(disabled, |el| el.opacity(0.5))
+            .when(!disabled, |el| el.cursor_pointer().hover(|s| s.bg(hover)))
+            .when_some(self.icon, |el, name| el.child(icon(name, 1.0, fg)))
+            .child(self.label)
+            .when_some(self.on_click.filter(|_| !disabled), |el, f| el.on_click(move |e, w, cx| f(e, w, cx)))
+    }
+}
+
+/// A status pill: icon and word, on a soft background of the state's colour.
+pub fn badge(tone: Tone, icon_name: &str, text: impl Into<SharedString>) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(rems(0.3))
+        .px(rems(0.5))
+        .py(rems(0.12))
+        .rounded(px(999.))
+        .bg(tone.bg)
+        .text_color(tone.fg)
+        .text_size(rems(size::SMALL))
+        .font_weight(FontWeight::MEDIUM)
+        .whitespace_nowrap()
+        .child(icon(icon_name, 0.85, tone.fg))
+        .child(text.into())
+}
+
+/// A switch with its label. The whole row toggles.
+pub fn toggle(
+    id: impl Into<ElementId>,
+    on: bool,
+    label: impl Into<SharedString>,
+    description: Option<SharedString>,
+    f: Handler,
+    cx: &App,
+) -> Stateful<Div> {
+    let t = theme(cx).clone();
+    let label = label.into();
+    div()
+        .id(id)
+        .role(Role::Switch)
+        .aria_label(label.clone())
+        .aria_toggled(if on { Toggled::True } else { Toggled::False })
+        .when_some(description.clone(), |el, d| el.aria_description(d))
+        .focusable()
+        .tab_stop(true)
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(rems(1.))
+        .py(rems(0.55))
+        .px(rems(0.4))
+        .rounded(px(8.))
+        .border_2()
+        .border_color(gpui::transparent_black())
+        .cursor_pointer()
+        .hover(|s| s.bg(t.hover))
+        .focus_visible(|s| s.border_color(t.focus))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(rems(0.15))
+                .flex_1()
+                .child(div().text_size(rems(size::BODY)).text_color(t.text).child(label))
+                .when_some(description, |el, d| el.child(div().text_size(rems(size::SMALL)).text_color(t.text_faint).child(d))),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(rems(0.4))
+                .child(
+                    div().text_size(rems(size::SMALL)).text_color(t.text_muted).child(crate::state::t(cx, if on { "desk-on" } else { "desk-off" })),
+                )
+                .child(
+                    div()
+                        .w(rems(2.4))
+                        .h(rems(1.35))
+                        .rounded(px(999.))
+                        .p(px(2.))
+                        .bg(if on { t.accent } else { t.border_strong })
+                        .flex()
+                        .when(on, |el| el.justify_end())
+                        .child(div().size(rems(1.35)).h_full().w(rems(1.1)).rounded(px(999.)).bg(if on { t.on_accent } else { t.surface })),
+                ),
+        )
+        .on_click(move |e, w, cx| f(e, w, cx))
+}
+
+/// A checkbox row with a label and an optional description and trailing text.
+pub fn checkbox(
+    id: impl Into<ElementId>,
+    checked: bool,
+    label: impl Into<SharedString>,
+    description: Option<SharedString>,
+    trailing: Option<SharedString>,
+    f: Handler,
+    cx: &App,
+) -> Stateful<Div> {
+    let t = theme(cx).clone();
+    let label = label.into();
+    div()
+        .id(id)
+        .role(Role::CheckBox)
+        .aria_label(label.clone())
+        .aria_toggled(if checked { Toggled::True } else { Toggled::False })
+        .when_some(description.clone(), |el, d| el.aria_description(d))
+        .focusable()
+        .tab_stop(true)
+        .flex()
+        .items_start()
+        .gap(rems(0.7))
+        .py(rems(0.55))
+        .px(rems(0.5))
+        .rounded(px(8.))
+        .border_2()
+        .border_color(gpui::transparent_black())
+        .cursor_pointer()
+        .hover(|s| s.bg(t.hover))
+        .focus_visible(|s| s.border_color(t.focus))
+        .child(
+            div()
+                .mt(rems(0.1))
+                .size(rems(1.1))
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(4.))
+                .border_1()
+                .border_color(if checked { t.accent } else { t.border_strong })
+                .bg(if checked { t.accent } else { t.surface })
+                .when(checked, |el| el.child(icon("check", 0.8, t.on_accent))),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(rems(0.15))
+                .flex_1()
+                .min_w(px(0.))
+                .child(div().text_size(rems(size::BODY)).text_color(t.text).child(label))
+                .when_some(description, |el, d| el.child(div().text_size(rems(size::SMALL)).text_color(t.text_faint).child(d))),
+        )
+        .when_some(trailing, |el, text| {
+            el.child(div().flex_none().text_size(rems(size::BODY)).font_weight(FontWeight::MEDIUM).text_color(t.text).child(text))
+        })
+        .on_click(move |e, w, cx| f(e, w, cx))
+}
+
+/// A choice among a few options, as a row of buttons where the chosen one is marked.
+pub fn segmented(
+    id: &str,
+    options: Vec<(SharedString, SharedString, Handler)>,
+    selected: &str,
+    label: impl Into<SharedString>,
+    cx: &App,
+) -> Stateful<Div> {
+    let t = theme(cx).clone();
+    let group = div()
+        .id(SharedString::from(id.to_string()))
+        .role(Role::RadioGroup)
+        .aria_label(label.into())
+        .flex()
+        .flex_wrap()
+        .gap(px(2.))
+        .p(px(3.))
+        .rounded(px(9.))
+        .bg(t.surface_alt)
+        .border_1()
+        .border_color(t.border);
+    group.children(options.into_iter().map(|(value, text, f)| {
+        let on = value.as_ref() == selected;
+        div()
+            .id(SharedString::from(format!("{id}-{value}")))
+            .role(Role::RadioButton)
+            .aria_label(text.clone())
+            .aria_toggled(if on { Toggled::True } else { Toggled::False })
+            .focusable()
+            .tab_stop(true)
+            .px(rems(0.75))
+            .py(rems(0.3))
+            .rounded(px(7.))
+            .border_2()
+            .border_color(gpui::transparent_black())
+            .text_size(rems(size::BODY))
+            .cursor_pointer()
+            .focus_visible(|s| s.border_color(t.focus))
+            .when(on, |el| el.bg(t.surface).text_color(t.text).font_weight(FontWeight::SEMIBOLD))
+            .when(!on, |el| el.text_color(t.text_muted).hover(|s| s.bg(t.hover)))
+            .flex()
+            .items_center()
+            .gap(rems(0.3))
+            .when(on, |el| el.child(icon("check", 0.8, t.accent_text)))
+            .child(text)
+            .on_click(move |e, w, cx| f(e, w, cx))
+    }))
+}
+
+/// A determinate progress bar, or an honest "in progress" bar when no total is known.
+pub fn progress(fraction: Option<f64>, label: impl Into<SharedString>, cx: &App) -> Stateful<Div> {
+    let t = theme(cx).clone();
+    let label = label.into();
+    let bar = div().h(rems(0.5)).rounded(px(999.)).bg(t.track).overflow_hidden().w_full();
+    let filled = match fraction {
+        Some(f) => div().h_full().rounded(px(999.)).bg(t.accent).w(relative(f.clamp(0.0, 1.0) as f32)),
+        // Without a total, a short static segment marks activity without inventing a percentage.
+        None => div().h_full().rounded(px(999.)).bg(t.data_soft).w(relative(1.)),
+    };
+    div()
+        .id(SharedString::from(format!("progress-{label}")))
+        .role(Role::ProgressIndicator)
+        .aria_label(label)
+        .when_some(fraction, |el, f| el.aria_numeric_value(f * 100.0).aria_min_numeric_value(0.0).aria_max_numeric_value(100.0))
+        .w_full()
+        .child(bar.child(filled))
+}
+
+/// A thin horizontal meter, for shares of a whole (disk usage, an ecosystem's part).
+pub fn meter(fraction: f64, color: Hsla, cx: &App) -> Div {
+    let t = theme(cx);
+    div()
+        .h(rems(0.42))
+        .w_full()
+        .rounded(px(999.))
+        .bg(t.track)
+        .overflow_hidden()
+        .child(div().h_full().rounded(px(999.)).bg(color).w(relative(fraction.clamp(0.0, 1.0) as f32)))
+}
+
+/// A notice: icon, title and text on the soft colour of its state.
+pub fn notice(tone: Tone, icon_name: &str, title: impl Into<SharedString>, body: Option<SharedString>, cx: &App) -> Div {
+    let t = theme(cx);
+    div()
+        .flex()
+        .gap(rems(0.7))
+        .p(rems(0.85))
+        .rounded(px(9.))
+        .bg(tone.bg)
+        .border_1()
+        .border_color(t.border)
+        .child(div().mt(rems(0.1)).child(icon(icon_name, 1.1, tone.fg)))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(rems(0.2))
+                .flex_1()
+                .min_w(px(0.))
+                .child(div().text_size(rems(size::BODY)).font_weight(FontWeight::SEMIBOLD).text_color(tone.fg).child(title.into()))
+                .when_some(body, |el, b| el.child(div().text_size(rems(size::BODY)).text_color(t.text).line_height(relative(1.45)).child(b))),
+        )
+}
+
+/// An empty, loading, error or unsupported state: one icon, a title, a sentence, an action.
+pub fn state_view(icon_name: &str, title: impl Into<SharedString>, body: impl Into<SharedString>, action: Option<AnyElement>, cx: &App) -> Div {
+    let t = theme(cx);
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap(rems(0.6))
+        .py(rems(2.5))
+        .px(rems(1.5))
+        .child(div().p(rems(0.7)).rounded(px(999.)).bg(t.surface_alt).child(icon(icon_name, 1.6, t.text_muted)))
+        .child(div().text_size(rems(size::LEAD)).font_weight(FontWeight::SEMIBOLD).text_color(t.text).child(title.into()))
+        .child(div().max_w(rems(30.)).text_size(rems(size::BODY)).text_color(t.text_muted).line_height(relative(1.45)).child(body.into()))
+        .when_some(action, |el, a| el.child(div().mt(rems(0.5)).child(a)))
+}
+
+/// A table row: cells laid out with the given relative widths.
+pub fn row(cells: Vec<AnyElement>, widths: &[f32], cx: &App) -> Div {
+    let t = theme(cx);
+    div().flex().items_center().gap(rems(0.75)).px(rems(0.75)).py(rems(0.55)).border_b_1().border_color(t.border).children(
+        cells.into_iter().zip(widths.iter()).map(|(cell, w)| div().flex_basis(px(0.)).flex_grow(*w).min_w(px(0.)).overflow_hidden().child(cell)),
+    )
+}
+
+pub fn header_row(labels: Vec<SharedString>, widths: &[f32], cx: &App) -> Div {
+    let t = theme(cx);
+    div()
+        .flex()
+        .items_center()
+        .gap(rems(0.75))
+        .px(rems(0.75))
+        .py(rems(0.45))
+        .bg(t.surface_alt)
+        .border_b_1()
+        .border_color(t.border)
+        .text_size(rems(size::SMALL))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(t.text_muted)
+        .children(
+            labels.into_iter().zip(widths.iter()).map(|(label, w)| div().flex_basis(px(0.)).flex_grow(*w).min_w(px(0.)).truncate().child(label)),
+        )
+}
+
+pub fn cell(text: impl Into<SharedString>, cx: &App) -> AnyElement {
+    div().text_size(rems(size::BODY)).text_color(theme(cx).text).truncate().child(text.into()).into_any_element()
+}
+
+pub fn cell_muted(text: impl Into<SharedString>, cx: &App) -> AnyElement {
+    div().text_size(rems(size::BODY)).text_color(theme(cx).text_muted).truncate().child(text.into()).into_any_element()
+}
+
+/// A single-series area chart of a running total over time, with its first and last values
+/// labelled. Points are `(unix seconds, value)`, sorted by time.
+pub fn area_chart(points: Vec<(i64, f64)>, label: impl Into<SharedString>, height: f32, cx: &App) -> Stateful<Div> {
+    let t = theme(cx).clone();
+    let label = label.into();
+    let line = t.data;
+    let fill = t.data_soft;
+    let grid = t.border;
+    div().id(SharedString::from(format!("chart-{label}"))).role(Role::Image).aria_label(label).w_full().h(rems(height)).child(
+        canvas(
+            move |_, _, _| (),
+            move |bounds, _, window, _| {
+                let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+                let origin = bounds.origin;
+                // Recessive baseline.
+                let mut base = PathBuilder::stroke(px(1.));
+                base.move_to(point(origin.x, origin.y + px(h - 0.5)));
+                base.line_to(point(origin.x + px(w), origin.y + px(h - 0.5)));
+                if let Ok(path) = base.build() {
+                    window.paint_path(path, grid);
+                }
+                if points.len() < 2 {
+                    return;
+                }
+                let (t0, t1) = (points[0].0 as f64, points[points.len() - 1].0 as f64);
+                let max = points.iter().map(|p| p.1).fold(0.0_f64, f64::max).max(1.0);
+                let span = (t1 - t0).max(1.0);
+                let at = |(time, value): (i64, f64)| -> gpui::Point<Pixels> {
+                    let x = ((time as f64 - t0) / span) as f32 * (w - 2.0) + 1.0;
+                    let y = h - 2.0 - (value / max) as f32 * (h - 6.0);
+                    point(origin.x + px(x), origin.y + px(y))
+                };
+                let mut area = PathBuilder::fill();
+                area.move_to(point(origin.x + px(1.0), origin.y + px(h - 1.0)));
+                for p in &points {
+                    area.line_to(at(*p));
+                }
+                area.line_to(point(origin.x + px(w - 1.0), origin.y + px(h - 1.0)));
+                area.close();
+                if let Ok(path) = area.build() {
+                    window.paint_path(path, fill);
+                }
+                let mut stroke = PathBuilder::stroke(px(2.));
+                stroke.move_to(at(points[0]));
+                for p in &points[1..] {
+                    stroke.line_to(at(*p));
+                }
+                if let Ok(path) = stroke.build() {
+                    window.paint_path(path, line);
+                }
+            },
+        )
+        .size_full(),
+    )
+}
+
+/// A horizontal bar with a label on the left and a value on the right, for one category's
+/// share. All bars of a chart share one colour: they are one series.
+pub fn labelled_bar(label: impl Into<SharedString>, value: impl Into<SharedString>, fraction: f64, cx: &App) -> Div {
+    let t = theme(cx);
+    div()
+        .flex()
+        .flex_col()
+        .gap(rems(0.25))
+        .child(
+            div()
+                .flex()
+                .justify_between()
+                .gap(rems(0.5))
+                .text_size(rems(size::BODY))
+                .child(div().text_color(t.text).truncate().child(label.into()))
+                .child(div().flex_none().text_color(t.text_muted).child(value.into())),
+        )
+        .child(meter(fraction, t.data, cx))
+}
+
+/// Section title inside a card.
+pub fn section(title: impl Into<SharedString>, cx: &App) -> Div {
+    div().text_size(rems(size::SMALL)).font_weight(FontWeight::SEMIBOLD).text_color(theme(cx).text_muted).child(title.into())
+}
+
+pub fn divider(cx: &App) -> Div {
+    div().h(px(1.)).w_full().bg(theme(cx).border)
+}
+
+/// A key and its value on one line, for details panels.
+pub fn field(key: impl Into<SharedString>, value: impl Into<SharedString>, cx: &App) -> Div {
+    let t = theme(cx);
+    div()
+        .flex()
+        .gap(rems(1.))
+        .py(rems(0.3))
+        .text_size(rems(size::BODY))
+        .child(div().w(rems(11.)).flex_none().text_color(t.text_muted).child(key.into()))
+        .child(div().flex_1().min_w(px(0.)).text_color(t.text).child(value.into()))
+}

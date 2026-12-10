@@ -537,3 +537,554 @@ rescue-warnings = Birebir yeniden oluşturulamayanlar: { $count }
 rescue-store-untouched = Depo yalnızca okundu; içinde hiçbir şey değişmedi.
 rescue-move-hint = Sonucu denetleyin, ardından yeri orasıysa { $path } konumuna taşıyın.
 rescue-verify-ok = { $files } içindeki her blok okundu ve sağlama toplamıyla eşleşti ({ $size }).
+
+## Desktop application (slimmy-desktop)
+
+desk-on = Açık
+desk-off = Kapalı
+desk-loading = Yükleniyor…
+desk-loading-detail = Bu bilgisayardaki Slimmy durumu okunuyor.
+desk-load-failed = Slimmy durumu okunamadı
+desk-starting = Başlatılıyor…
+desk-saved = Kaydedildi.
+desk-done = Tamam.
+desk-dismiss = Kapat
+desk-cancel = İptal
+desk-continue = Devam et
+desk-pause = Duraklat
+desk-resume = Sürdür
+desk-retry = Yeniden dene
+desk-refresh = Yenile
+desk-enable = Etkinleştir
+desk-remove = Kaldır
+desk-remove-item = { $item } öğesini kaldır
+desk-add = Ekle
+desk-add-to = { $list } listesine ekle
+desk-browse = Klasör seç…
+desk-back = Geri
+desk-next = İleri
+desk-skip = Kurulumu atla
+desk-finish = Bitir
+desk-get-started = Başla
+desk-none = Yok
+desk-auto = Otomatik
+desk-never = Asla
+desk-unlimited = Sınırsız
+desk-available = kullanılabilir
+desk-unavailable = kullanılamaz
+desk-idle = boşta
+desk-estimate = tahmin
+desk-list-empty = Henüz bir şey yok.
+desk-search = Projelerde ara
+desk-search-placeholder = Ad veya yol
+desk-path = Klasör
+desk-path-placeholder = ~/Projeler
+desk-pattern = Desen
+desk-pattern-placeholder = **/vendor/**
+desk-docker-protect-input = Etiket, imaj veya Compose projesi
+desk-docker-protect-placeholder = com.example.keep veya postgres:*
+desk-filter = Filtre
+desk-sort = Sırala
+desk-reveal = Dosya yöneticisinde göster
+desk-see-all = Tümünü gör
+desk-version = Sürüm
+
+desk-nav = Bölümler
+desk-nav-dashboard = Genel bakış
+desk-nav-projects = Projeler
+desk-nav-docker = Docker
+desk-nav-storage = Depolama
+desk-nav-activity = Etkinlik
+desk-nav-settings = Ayarlar
+
+desk-daemon = Arka plan hizmeti
+desk-daemon-active = Etkin
+desk-daemon-working = Çalışıyor
+desk-daemon-paused = Duraklatıldı
+desk-daemon-holding = Bekliyor
+desk-daemon-manual = Otomasyon kapalı
+desk-daemon-off = Çalışmıyor
+desk-daemon-off-detail = Arka plan hizmeti çalışmıyor: hiçbir şey otomatik olarak yapılmıyor.
+desk-daemon-start = Başlat
+desk-daemon-job = { $job }, { $time } başladı, başlatan: { $origin }
+desk-origin-schedule = zamanlama
+desk-origin-cli = komut satırı
+desk-origin-desktop = bu uygulama
+desk-until = { $time } saatine kadar
+desk-until-resumed = siz sürdürene kadar
+desk-next-cycle = sonraki kontrol { $time }
+desk-pause-hour = Bir saat duraklat
+desk-pause-automation = Otomasyonu duraklat
+desk-paused-for = { $minutes ->
+    [one] Otomatik iş { $minutes } dakika duraklatıldı.
+   *[other] Otomatik iş { $minutes } dakika duraklatıldı.
+}
+desk-service = Oturumla başlat
+desk-service-running = Oturumunuz tarafından başlatıldı
+desk-service-installed = Oturumunuzla başlar
+desk-service-not-installed = Oturumunuzla başlamaz
+desk-service-unavailable = Burada hizmet yöneticisi yok
+desk-service-install = Oturumumla başlat
+desk-service-uninstall = Oturumumla artık başlatma
+
+desk-job-scan = Taranıyor
+desk-job-plan = Plan hazırlanıyor
+desk-job-optimize = İyileştiriliyor
+desk-job-restore = Geri yükleniyor
+desk-job-repair = Onarılıyor
+desk-job-verify = Doğrulanıyor
+desk-job-docker = Docker analiz ediliyor
+desk-job-docker-cleanup = Docker temizleniyor
+desk-job-docker-cache-prune = Derleme önbelleği küçültülüyor
+desk-job-scan-failed = Tarama başarısız oldu
+desk-job-plan-failed = Plan hazırlanamadı
+desk-job-optimize-failed = İyileştirme başarısız oldu
+desk-job-restore-failed = Geri yükleme başarısız oldu
+desk-job-repair-failed = Onarım başarısız oldu
+desk-job-verify-failed = Doğrulama başarısız oldu
+desk-job-docker-failed = Docker analiz edilemedi
+desk-job-docker-cleanup-failed = Docker temizliği başarısız oldu
+desk-job-docker-cache-prune-failed = Derleme önbelleği küçültülemedi
+desk-job-paused = Güvenli bir noktada duraklatıldı
+desk-cancelling = Sonraki güvenli noktada duruluyor…
+desk-files-scanned = { $count ->
+    [one] { $count } dosya incelendi
+   *[other] { $count } dosya incelendi
+}
+desk-files-processed = { $count ->
+    [one] { $count } dosya işlendi
+   *[other] { $count } dosya işlendi
+}
+desk-rate = { $size }/sn
+desk-saved-so-far = Şimdiye kadar { $size } kazanıldı
+desk-errors = { $count ->
+    [one] { $count } hata
+   *[other] { $count } hata
+}
+
+desk-scan-done = Tarama tamamlandı
+desk-scan-partial = Tarama erken durduruldu: kısmi veri
+desk-scan-done-detail = { $projects ->
+    [one] { $projects } proje, { $size } bağımlılık, derleme ve önbellek, { $time } içinde.
+   *[other] { $projects } proje, { $size } bağımlılık, derleme ve önbellek, { $time } içinde.
+}
+desk-optimize-done = İyileştirme tamamlandı
+desk-optimize-partial = İyileştirme hatalarla bitti
+desk-optimize-done-detail = { $failed ->
+    [0] { $saved } kazanıldı ve { $freed } boşaltıldı, diskte ölçüldü, { $time } içinde.
+    [one] { $saved } kazanıldı ve { $freed } boşaltıldı, diskte ölçüldü, { $time } içinde. { $failed } işlem başarısız oldu; hiçbir şey kaybolmadı.
+   *[other] { $saved } kazanıldı ve { $freed } boşaltıldı, diskte ölçüldü, { $time } içinde. { $failed } işlem başarısız oldu; hiçbir şey kaybolmadı.
+}
+desk-restore-done = { $count ->
+    [one] { $count } klasör geri yüklendi
+   *[other] { $count } klasör geri yüklendi
+}
+desk-repair-done = { $count ->
+    [one] { $count } klasör kontrol edildi ve sunuluyor
+   *[other] { $count } klasör kontrol edildi ve sunuluyor
+}
+desk-verify-ok = { $count ->
+    [one] { $count } klasör doğrulandı: her blok eşleşiyor
+   *[other] { $count } klasör doğrulandı: her blok eşleşiyor
+}
+desk-verify-damaged = Hasar bulundu
+desk-cancelled = Durduruldu
+desk-cancelled-detail = Güvenli bir noktada durduruldu. Her şey, devam eden adımdan önceki gibi.
+desk-docker-cleaned = { $count ->
+    [one] { $count } Docker kaynağı kaldırıldı, { $size } boşaltıldı (ölçüldü)
+   *[other] { $count } Docker kaynağı kaldırıldı, { $size } boşaltıldı (ölçüldü)
+}
+desk-docker-refused = { $count ->
+    [one] { $count } öğe tutuldu: Docker reddetti veya kullanıma girdi.
+   *[other] { $count } öğe tutuldu: Docker reddetti veya kullanıma girdiler.
+}
+desk-docker-cache-pruned = Derleme önbelleği küçültüldü: { $size } boşaltıldı (ölçüldü)
+desk-notice-scanned = Tarama tamamlandı: hiçbir şey silmeden yaklaşık { $size } kazanılabilir.
+
+desk-scan = Tara
+desk-scan-my-computer = Bilgisayarımı tara
+desk-preview = Önizle
+desk-preview-detail = Hiçbir şeyi değiştirmeden son taramadan bir plan hazırlar.
+desk-review-optimize = İncele ve iyileştir
+desk-review-title = Planı incele
+desk-review-detail = Henüz hiçbir şey değişmedi. Slimmy'nin neler yapabileceğini seçin, listeyi kontrol edin, sonra iyileştirin.
+desk-last-scan = Son tarama { $time }
+desk-no-scan-yet = Henüz tarama yok
+desk-first-scan = Nelerin kazanılabileceğini görün
+desk-first-scan-detail = Tarama yalnızca okur: bağımlılıkları, derlemeleri ve önbellekleri ölçer ve sıkıştırma ile paylaşımın ne kadar kazandıracağını tahmin eder.
+desk-rule-warnings = { $count ->
+    [0] Tüm kurallar yüklendi
+    [one] { $count } kural dosyası okunamadı; «slimmy config rules» komutuna bakın.
+   *[other] { $count } kural dosyası okunamadı; «slimmy config rules» komutuna bakın.
+}
+
+desk-stat-storage = Depolama
+desk-stat-free = { $size } boş
+desk-stat-managed = Slimmy tarafından yönetilen
+desk-stat-managed-detail = { $count ->
+    [one] { $size } içeren { $count } klasör
+   *[other] { $size } içeren { $count } klasör
+}
+desk-stat-saved = Kazanılan
+desk-stat-saved-detail = sıkıştırma { $compression }, paylaşım { $dedup }, ölçüldü
+desk-stat-freed = Silinerek boşaltılan
+desk-stat-freed-detail = silmeyi seçtiğiniz yeniden üretilebilir içerik
+desk-stat-remaining = Hâlâ kazanılabilir
+desk-stat-remaining-detail = son taramadan tahmin edildi
+desk-stat-sizes = Diskteki boyut
+desk-stat-sizes-detail = { $logical } içerik
+desk-stat-projects = Projeler
+desk-stat-projects-detail = { $count } iyileştirildi
+
+desk-chart-title = Zaman içinde alan
+desk-chart-label = Zaman içinde kazanılan ve boşaltılan alan, ölçüldü: toplam { $size }
+desk-chart-empty = Eğri ilk iyileştirmelerden sonra görünür.
+desk-ecosystems-title = Ekosisteme göre
+desk-ecosystems-legend = Diskte · kazanılabilir (tahmin)
+desk-ecosystems-empty = Alanın nereye gittiğini görmek için bir tarama yapın.
+desk-health-title = Depolama durumu
+desk-health-nothing = Henüz yönetilen bir şey yok
+desk-health-ok = { $count ->
+    [one] { $count } klasör normal sunuluyor
+   *[other] { $count } klasör normal sunuluyor
+}
+desk-health-problems = { $count ->
+    [one] { $count } klasör ilgi gerektiriyor
+   *[other] { $count } klasör ilgi gerektiriyor
+}
+desk-native-compression = Dosya sistemi sıkıştırması
+desk-repair = Onar
+desk-repair-detail = Yarıda kalan işlemleri tamamlar veya geri alır ve her yönetilen klasörü yeniden sunar.
+desk-recent-title = Son etkinlik
+
+desk-allow-compression = Sıkıştır
+desk-allow-compression-detail = Dosyalar yerinde kalır ve aynı şekilde okunur; daha az yer kaplar. Geri alınabilir.
+desk-allow-dedup = Aynı dosyaları paylaştır
+desk-allow-dedup-detail = Aynı dosyalar alanı paylaşır ve bağımsız kalır. Geri alınabilir.
+desk-allow-cleanup = Yeniden üretilebilir içeriği sil
+desk-allow-cleanup-detail = Yalnızca araçlarınızın yeniden oluşturduğu içerik (bağımlılıklar, derlemeler). Geri alınamaz; tek tek seçilir.
+desk-category-compression = { $count ->
+    [one] Sıkıştırma · { $count } klasör
+   *[other] Sıkıştırma · { $count } klasör
+}
+desk-category-dedup = { $count ->
+    [one] Paylaşım · { $count } grup
+   *[other] Paylaşım · { $count } grup
+}
+desk-category-cleanup = { $count ->
+    [one] Silme · { $count } klasör
+   *[other] Silme · { $count } klasör
+}
+desk-category-docker = { $count ->
+    [one] Docker · { $count } işlem
+   *[other] Docker · { $count } işlem
+}
+desk-category-not-allowed = Yukarıda izin verilmedi: dokunulmadan kalırlar.
+desk-undo = Geri alınabilir: { $value }
+desk-irreversible = Geri alınamaz
+desk-no-plan = Henüz plan yok
+desk-no-plan-detail = Bir tarama yapın veya sonuncusundan bir önizleme hazırlayın.
+desk-plan-empty-detail = Bulunan her şey zaten iyileştirilmiş, kullanımda, korumalı veya uğraşmaya değmeyecek kadar küçük.
+desk-plan-total = { $count ->
+    [one] { $count } işlem, yaklaşık { $size }
+   *[other] { $count } işlem, yaklaşık { $size }
+}
+desk-optimize-now = Şimdi iyileştir
+desk-cleanup-warning = Seçilen bazı işlemler içerik siliyor
+desk-ack-first = Önce silmeleri onaylayın.
+
+desk-projects-empty = Henüz proje yok
+desk-projects-subtitle = { $count ->
+    [one] { $time } taramasında { $count } proje bulundu
+   *[other] { $time } taramasında { $count } proje bulundu
+}
+desk-filter-all = Tümü
+desk-filter-optimized = İyileştirilmiş
+desk-filter-savable = Kazanılabilir
+desk-filter-protected = Korumalı
+desk-sort-size = Boyut
+desk-sort-savings = Kazanç
+desk-sort-name = Ad
+desk-sort-activity = Etkinlik
+desk-state-protected = korumalı
+desk-state-optimized = iyileştirilmiş
+desk-state-approved = onaylı
+desk-no-match = Eşleşen proje yok
+desk-no-match-detail = Aramayı veya filtreyi değiştirin.
+desk-logical = { $size } içerik
+desk-before-after = Önce → sonra
+desk-saved-measured = { $size } kazanıldı, ölçüldü
+desk-directories = Klasörler
+desk-approve = Otomasyon için onayla
+desk-unapprove = Otomasyondan çıkar
+desk-approve-detail = Arka plan hizmeti burada dosyaları sıkıştırıp paylaştırabilir, asla silemez.
+desk-protect = Asla dokunma
+desk-unprotect = Yeniden izin ver
+desk-protect-detail = Slimmy bu klasörde hiçbir şeyi asla değiştirmez.
+desk-restore-confirm-title = { $path } geri yüklensin mi?
+desk-restore-confirm-body = Tamamen aynı dosyalarla yeniden normal bir klasör olur. Taşıma sırasında kısa süre kullanılamaz ve diskte kendi boyutu kadar boş alan gerektirir.
+desk-tech-target = Kural { $rule } · { $ecosystem } · yeniden üretilebilir: { $regenerable } · içerik { $logical } · paylaşılan { $shared } · { $files } dosya · kanıt { $evidence }
+desk-tech-project = Git: { $git } · worktree: { $worktree } · monorepo: { $monorepo } · manifestler: { $manifests }
+desk-tech-managed = { $location } içinde depolanıyor · { $codec } seviye { $level } · { $files } dosya · { $created } tarihinden beri
+
+desk-docker-off = Docker desteği kapalı
+desk-docker-subtitle = İmajlar, konteynerler, birimler ve derleme önbelleği; temizliğe kadar salt okunur.
+desk-docker-analyze = Docker'ı analiz et
+desk-docker-analyze-title = Docker'ın kullandığı alanı analiz et
+desk-docker-analyze-detail = Slimmy, Docker'ın neleri tuttuğunu ve onları neyin kullandığını okur. Onayınız olmadan hiçbir şey kaldırılmaz, birimler ise asla.
+desk-docker-failed = Docker okunamadı
+desk-docker-header = Docker { $version } · bağlam { $context } · okundu { $time }
+desk-docker-tab-overview = Genel bakış
+desk-docker-tab-images = İmajlar
+desk-docker-tab-containers = Konteynerler
+desk-docker-tab-volumes = Birimler
+desk-docker-tab-build-cache = Derleme önbelleği
+desk-docker-tab-builders = Builder'lar
+desk-docker-tab-policies = Saklama
+desk-docker-tab-protected = Korumalı
+desk-docker-tab-cleanup = Temizlik önizlemesi
+desk-docker-images-detail = { $count } imaj, { $unused } yalnızca kullanılmayanlarda
+desk-docker-containers-detail = { $count } konteyner, { $stopped } durdurulmuş
+desk-docker-volumes-detail = { $count } birim, { $unused } kullanılmıyor
+desk-docker-cache-detail = { $size } kullanımda
+desk-docker-engine = Motor
+desk-docker-kind = Tür
+desk-docker-desktop = Docker Desktop
+desk-docker-rootless = Root'suz Docker
+desk-docker-engine-kind = Docker Engine
+desk-storage-driver = Depolama sürücüsü
+desk-root-dir = Veri klasörü
+desk-log-driver = Günlük sürücüsü
+desk-endpoint = Uç nokta
+desk-exclusive = Yalnızca kendine ait
+desk-writable = Yazılan
+desk-compose = Compose projesi
+desk-current = Geçerli
+desk-configured = yapılandırıldı
+desk-not-configured = yok
+desk-buildx-missing = Docker Buildx kurulu değil: builder'lar listelenemiyor.
+desk-docker-cache-prune = Derleme önbelleğini küçült
+desk-docker-clean = Temizle
+desk-docker-opt-images = Kullanılmayan imajlar
+desk-docker-opt-containers = Durdurulmuş konteynerler
+desk-docker-opt-networks = Kullanılmayan ağlar
+desk-docker-opt-build-cache = Bütçeyi aşan veya sınırdan eski derleme önbelleği
+desk-cfg-docker-image-min-age-hours = Şundan yeni imajları tut
+desk-cfg-docker-keep-versions-per-repository = Depo başına tutulan sürüm
+desk-cfg-docker-build-cache-budget-bytes = Derleme önbelleği bütçesi
+desk-cfg-docker-build-cache-min-age-hours = Şundan yeni derleme önbelleğini tut
+desk-cfg-docker-prune-stopped-containers = Durdurulmuş konteynerleri kaldır
+desk-cfg-docker-prune-unused-networks = Kullanılmayan ağları kaldır
+desk-remote-contexts = Slimmy'nin temizleyebileceği uzak bağlamlar
+
+desk-storage-subtitle = Diskler, dosya sistemlerinin yapabildikleri ve Slimmy'nin yönettiği her klasör.
+desk-volume-usage = { $total } alanın { $used } kadarı kullanılıyor · { $free } boş
+desk-read-only = salt okunur
+desk-removable = çıkarılabilir
+desk-network = ağ
+desk-cap-compression = sıkıştırma
+desk-cap-reflink = copy-on-write
+desk-cap-fuse = FUSE
+desk-cap-sparse = seyrek dosyalar
+desk-cap-dedupe-range = extent paylaşımı
+desk-cap-hardlinks = sabit bağlantılar
+desk-cap-per-directory = klasör başına sıkıştırma
+desk-backends = Yöntemler
+desk-stability-validated = hazır
+desk-stability-experimental = deneysel
+desk-stability-unavailable = burada yok
+desk-backend-reason-not-btrfs = Btrfs dosya sistemi değil
+desk-backend-reason-volume-not-writable = salt okunur veya uzak
+desk-backend-reason-dataset-wide-setting = tüm dataset'i etkileyen bir ayar, size bırakıldı
+desk-backend-reason-not-ntfs = Windows'ta NTFS birimi değil
+desk-backend-reason-linux-only = yalnızca Linux
+desk-backend-reason-fuse-not-available = FUSE kullanılamıyor
+desk-backend-reason-native-compression-preferred = dosya sistemi kendisi sıkıştırıyor
+desk-backend-reason-no-atomic-extent-sharing = güvenli extent paylaşımı yok
+desk-backend-reason-no-copy-on-write = copy-on-write yok
+desk-no-volumes = Disk bulunamadı
+desk-no-volumes-detail = Slimmy bağlı dosya sistemlerini listeleyemedi.
+desk-managed-title = Yönetilen klasörler
+desk-content = İçerik
+desk-verify = Doğrula
+desk-restore-all = Tümünü geri yükle
+desk-restore-all-body = Her yönetilen klasör yeniden normal bir klasör olur. Her biri diskte kendi boyutu kadar boş alan gerektirir; kullanımdaki klasörler atlanır.
+desk-fuse-missing = FUSE kullanılamıyor: sıkıştırılmış klasörler bu bilgisayarda sunulamaz.
+
+desk-activity-subtitle = Devam edenler, planlananlar ve ölçülmüş her sonuç.
+desk-export-csv = CSV olarak dışa aktar
+desk-now-title = Şimdi
+desk-no-job = Bu uygulamada devam eden bir şey yok.
+desk-scheduled = Planlanan
+desk-last-cycle = Son otomatik kontrol
+desk-interrupted-title = Yarıda kalan işlemler
+desk-interrupted-detail = Bir şey durduğunda bu klasörler taşınıyordu. Veriler güvende; onarım her işlemi tamamlar veya geri alır.
+desk-history-all = Tümü
+desk-history-done = Tamamlandı
+desk-history-failed = Başarısız
+desk-history-cancelled = Durduruldu
+desk-failures = { $total } işlemden { $count } başarısız
+desk-diagnostics = Tanılama
+desk-config-file = Yapılandırma dosyası
+desk-data-dir = Veriler
+desk-rules-dir = Kurallar
+desk-rules = Kurallar
+desk-fuse = FUSE
+desk-open-logs = Günlük klasörünü aç
+desk-open-data = Veri klasörünü aç
+desk-logs-journal = Oturum arka plan hizmetini başlattığında günlüğü sistem journal'ındadır (journalctl --user -u slimmy).
+desk-log-tail = Günlüğün son satırları
+
+desk-settings-subtitle = Değişiklikler hemen uygulanır ve arka plan hizmetine iletilir.
+desk-settings-general = Genel
+desk-settings-automation = Otomasyon
+desk-settings-locations = Taranan konumlar
+desk-settings-exclusions = Hariç tutulanlar
+desk-settings-backends = Depolama yöntemleri
+desk-settings-compression = Sıkıştırma
+desk-settings-dedup = Tekilleştirme
+desk-settings-docker = Docker
+desk-settings-performance = Performans
+desk-settings-notifications = Bildirimler
+desk-settings-appearance = Görünüm
+desk-settings-language = Dil
+desk-settings-privacy = Gizlilik
+desk-settings-advanced = Gelişmiş
+desk-settings-recovery = Kurtarma
+desk-settings-general-detail = Otomatik işi arka plan hizmeti yapar; bu uygulama yalnızca gösterir ve ona komut verir. Uygulamayı kapatmak onu asla durdurmaz.
+desk-settings-automation-detail = Otomatik iş yalnızca dosyaları sıkıştırır ve paylaştırır, yalnızca onaylı klasörlerde, ve asla bir şey silmez.
+desk-settings-locations-detail = Taramaların projeleri ve önbellekleri aradığı yerler.
+desk-settings-exclusions-detail = Korumalı klasörler asla değiştirilmez. Desenler yolları taramalardan tamamen gizler.
+desk-settings-backends-detail = Slimmy'nin nasıl sıkıştırdığı dosya sistemine bağlıdır. Hazır yöntemler uçtan uca testlerle doğrulanmıştır; deneysel olanları siz etkinleştirmelisiniz.
+desk-settings-compression-detail = Yüksek seviyeler daha çok kazandırır ve yazarken daha çok CPU harcar. Okuma her seviyede hızlı kalır.
+desk-settings-performance-detail = Bilgisayar meşgulken, pildeyken veya belleği azken otomatik iş geri çekilir.
+desk-settings-language-detail = Arayüz hemen değişir. «Otomatik» sistemi izler.
+desk-settings-advanced-detail = Bunların hepsi yapılandırma dosyasında ve «slimmy config» ile de bulunur.
+desk-settings-recovery-detail = Bir şeyler ters giderse (çökme, dolu disk), bu işlemler her yönetilen klasörü bilinen bir duruma getirir.
+desk-show-onboarding = Karşılama rehberini yeniden göster
+desk-scan-roots = Taranacak klasörler
+desk-exclude-patterns = Taramalardan hariç tutulan desenler
+desk-experimental-warning = Deneysel yöntemler gerçek iş yüklerinde henüz kanıtlanmadı. Önemli olanların kopyasını tutun.
+desk-see-storage = Her diskin yöntemlerini gör
+desk-codec-zstd = Zstandard (dengeli)
+desk-codec-lz4 = LZ4 (en hızlı)
+desk-codec-none = Yok
+desk-theme-auto = Sistemle aynı
+desk-theme-light = Açık
+desk-theme-dark = Koyu
+desk-language-auto = Otomatik
+desk-privacy-title = Telemetri yok
+desk-privacy-detail = Slimmy hiçbir yere hiçbir şey göndermez. Taramalar, planlar ve geçmiş bu bilgisayarda kalır.
+desk-clear-history = Geçmişi temizle
+desk-open-config = Yapılandırma dosyasını aç
+desk-open-rules = Kurallar klasörünü aç
+desk-cli-hint = Her ayar komut satırından da kullanılabilir: «slimmy config set anahtar değer».
+desk-rescue-title = Slimmy'nin kendisi başlamazsa
+desk-rescue-detail = Bağımsız «slimmy-rescue» aracı bir depoyu doğrudan okur ve dosyalarını çıkarır; daemon, veritabanı veya FUSE gerekmez.
+desk-tray-unavailable = Bu oturumda bildirim alanı simgesi yok
+desk-tray-unavailable-detail = Bu masaüstü bildirim alanı simgelerini göstermiyor. GNOME'da AppIndicator uzantısı bunları ekler; Slimmy onu sizin yerinize asla kurmaz. Pencereyi kapatmak uygulamayı kapatır; arka plan hizmeti devam eder.
+
+desk-cfg-automation-enabled = Otomatik iyileştirme
+desk-cfg-automation-enabled-detail = Bilgisayar boştayken onaylı klasörlerde dosyaları sıkıştır ve paylaştır.
+desk-cfg-automation-compress = Sıkıştır
+desk-cfg-automation-dedup = Aynı dosyaları paylaştır
+desk-cfg-automation-adopt-cold = Etkin olmayan projelerin derlemelerini de sıkıştır
+desk-cfg-automation-adopt-cold-detail = Uzun süredir kullanılmayan klasörler sıkıştırılmış bir depoya taşınır; aynı yerde kalırlar.
+desk-cfg-automation-scan-interval-minutes = Kontrol sıklığı
+desk-cfg-automation-disk-pressure-percent = Boş alan şunun altına düşünce uyar
+desk-cfg-automation-managed-quota-bytes = Slimmy'nin yönettiği en fazla alan
+desk-cfg-scan-estimate-compression = Taramalarda sıkıştırmayı tahmin et
+desk-cfg-scan-estimate-compression-detail = Kazancı tahmin etmek için dosya örnekleri okur. Daha yavaş taramalar, daha iyi tahminler.
+desk-cfg-scan-hot-window-secs = Şu süreden yakın değiştiyse kullanımda say
+desk-cfg-scan-cold-after-secs = Şu süreden sonra etkin değil say
+desk-cfg-compression-experimental-backends = Deneysel yöntemlere izin ver
+desk-cfg-compression-experimental-backends-detail = Örneğin Btrfs sıkıştırması ve copy-on-write paylaşımı.
+desk-cfg-compression-codec = Yöntem
+desk-cfg-compression-level-hot = Etkin projeler için seviye
+desk-cfg-compression-level-warm = Yeni projeler için seviye
+desk-cfg-compression-level-cold = Etkin olmayan projeler için seviye
+desk-cfg-compression-min-gain-percent = Kazanç şundan azsa atla
+desk-cfg-compression-block-size-kib = Blok boyutu
+desk-cfg-compression-cache-mib = Okuma önbelleği
+desk-cfg-dedup-enabled = Aynı dosyaları paylaştır
+desk-cfg-dedup-min-file-size = Şundan küçük dosyaları yok say
+desk-cfg-docker-enabled = Docker desteği
+desk-cfg-docker-enabled-detail = Docker'ı analiz et ve temizlik öner. Kapalıyken Slimmy Docker ile asla iletişim kurmaz.
+desk-cfg-performance-workers = Paralel işler
+desk-cfg-performance-pause-above-load-percent = İşlemci şunun üzerinde meşgulken duraklat
+desk-cfg-performance-pause-on-battery = Pildeyken duraklat
+desk-cfg-performance-min-available-memory-mib = Boş bellek şunun altına düşünce duraklat
+desk-cfg-performance-daemon-memory-mib = Arka plan hizmetinin bellek bütçesi
+desk-cfg-notifications-enabled = Bildirimler
+desk-cfg-notifications-on-completion = Bir işlem bittiğinde
+desk-cfg-notifications-on-error = Bir şey başarısız olduğunda
+desk-cfg-notifications-on-disk-pressure = Bir disk neredeyse dolduğunda
+desk-cfg-appearance-theme = Tema
+desk-cfg-appearance-text-scale = Metin boyutu
+desk-cfg-appearance-reduce-motion = Hareketi azalt
+desk-cfg-appearance-reduce-motion-detail = Animasyon yok.
+desk-cfg-appearance-tray-icon = Bildirim alanı simgesi
+desk-cfg-appearance-tray-icon-detail = Bildirim alanından Slimmy'ye hızlı erişim. Bir sonraki başlatmada geçerli olur.
+desk-cfg-appearance-show-technical-details = Teknik ayrıntıları göster
+desk-cfg-appearance-show-technical-details-detail = Bir sorunu anlamak veya bildirmek için yararlı kurallar, codec'ler, tanımlayıcılar ve yollar.
+
+desk-onb-step = Adım { $step } / { $total }
+desk-onb-0-title = Slimmy'ye hoş geldiniz
+desk-onb-0-body = Slimmy, bağımlılıkların, derlemelerin ve önbelleklerin kapladığı disk alanını projelerinizi bozmadan geri kazanır.
+desk-onb-point-compress-title = Her şeyi yerinde sıkıştırır
+desk-onb-point-compress-body = Klasörler aynı yerde kalır ve aynı şekilde okunur; yalnızca daha az yer kaplarlar.
+desk-onb-point-dedup-title = Aynı dosyaları bir kez saklar
+desk-onb-point-dedup-body = Aynı dosyanın kopyaları alanı paylaşır ve bağımsız kalır.
+desk-onb-point-undo-title = Her şey geri alınabilir
+desk-onb-point-undo-body = Herhangi bir klasörü istediğiniz an normal klasör olarak geri yükleyin. Silme asla otomatik değildir.
+desk-onb-point-safe-title = Siz olmadan hiçbir şey değişmez
+desk-onb-point-safe-body = Önce planı görürsünüz. Slimmy yalnızca onayladığınız klasörlerde işlem yapar.
+desk-onb-1-title = Dilinizi seçin
+desk-onb-1-body = Daha sonra ayarlardan değiştirebilirsiniz.
+desk-onb-2-title = Diskleriniz
+desk-onb-2-body = Slimmy her dosya sisteminin neler yapabildiğini kontrol etti. Ayrıntıları anlamanız gerekmez.
+desk-onb-volume-ok = Sıkıştırabilir ({ $method })
+desk-onb-volume-native = Dosya sistemi sıkıştırabilir
+desk-onb-volume-none = Yalnızca analiz
+desk-onb-3-title = Geri kazanılacak alanı arayın
+desk-onb-3-body = Tarama yalnızca okur. Birkaç saniye ile birkaç dakika arası sürer.
+desk-onb-scan-note = Tarama hiçbir şeyi değiştirmez. İstediğiniz an durdurabilirsiniz.
+desk-onb-4-title = Taranıyor…
+desk-onb-4-body = Bu sayılar doğrudan devam eden taramadan geliyor.
+desk-onb-5-title = Neler kazanılabilir
+desk-onb-5-body = Dosyalarınızdan alınan örneklerle tahmin edildi. Gerçek kazanç sonradan ölçülür.
+desk-onb-found = Bulunan
+desk-onb-regenerable = Yeniden üretilebilir
+desk-onb-regenerable-detail = araçlarınız tarafından silinip yeniden oluşturulabilir, yalnızca siz isterseniz
+desk-onb-6-title = Neler bulundu
+desk-onb-6-body = İçerik türleri ve geldikleri ekosistemler.
+desk-onb-kinds = İçerik türleri
+desk-onb-7-title = Slimmy neler yapabilir?
+desk-onb-7-body = Sıkıştırma ve paylaşım geri alınabilir. Siz açmadıkça silme kapalı kalır.
+desk-onb-allowed-note = Bu seçimleri istediğiniz zaman değiştirebilirsiniz.
+desk-onb-8-title = Plan
+desk-onb-8-body = Her satır ne olacağını, nedenini, ne kadar kazandıracağını ve geri alınıp alınamayacağını söyler. Olduğu gibi kalmasını istediklerinizin işaretini kaldırın.
+desk-onb-9-title = Hazır
+desk-onb-9-body = Slimmy şimdi seçilen işlemleri her seferinde bir klasör olmak üzere yürütecek.
+desk-onb-optimize-note = Kullanımdaki klasörler atlanır ve sonraya bırakılır. Duraklatabilir veya güvenli bir noktada durdurabilirsiniz.
+desk-onb-10-title = İyileştiriliyor…
+desk-onb-10-body = Her klasör kopyalanır, doğrulanır ve sonra yer değiştirilir. Dosyalarınız asla risk altında değildir.
+desk-onb-11-title = Sonuçlar
+desk-onb-11-body = Her işlemden önce ve sonra diskte ölçüldü.
+desk-onb-12-title = Otomatik olarak hafif kalın
+desk-onb-12-body = Arka plan hizmeti bunu bilgisayar boştayken, yalnızca onayladığınız klasörlerde sizin için yapabilir.
+desk-onb-automation = Otomatik iyileştirme
+desk-onb-automation-detail = Bilgisayar boştayken çalışır; pildeyken veya meşgulken durur.
+desk-onb-compress = Sıkıştır
+desk-onb-compress-detail = Geri alınabilir.
+desk-onb-dedup = Aynı dosyaları paylaştır
+desk-onb-dedup-detail = Geri alınabilir.
+desk-onb-no-folders = Proje klasörü bulunamadı. Klasörleri daha sonra ayarlardan ekleyin.
+desk-onb-cleanup-never = Otomatik iş asla bir şey silmez.
+
+desk-tray-open = Slimmy'yi aç
+desk-tray-saved = Kazanılan: { $size }
+desk-tray-scan = Şimdi tara
+desk-tray-pause-job = İşlemi duraklat
+desk-tray-resume-job = İşlemi sürdür
+desk-tray-quit = Slimmy'den çık (arka plan hizmeti devam eder)

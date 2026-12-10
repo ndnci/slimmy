@@ -1,0 +1,4 @@
+# Load fontconfig at run time instead of linking it, so that building the desktop application
+# does not need fontconfig's development files. Every Linux desktop has the library itself.
+[env]
+RUST_FONTCONFIG_DLOPEN = "1"

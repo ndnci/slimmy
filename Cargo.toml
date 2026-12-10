@@ -1,6 +1,9 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+# Every crate except the desktop application, which needs a windowing toolkit and its system
+# libraries (X11, xkbcommon) to build. `cargo build` and `cargo test` therefore work on a bare
+# machine or server; add `--workspace` or `-p slimmy-desktop` to include it.
 default-members = [
     "crates/slimmy-core",
     "crates/slimmy-i18n",
