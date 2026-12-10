@@ -6,7 +6,7 @@ use slimmy_storage::format::ROOT_INO;
 use slimmy_storage::transfer::{Batch, check_drainable, compare_tree, drain_tree, export_tree, import_tree};
 use slimmy_storage::{Store, StoreOptions};
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 fn opts() -> StoreOptions {
     StoreOptions { block_size: 64 * 1024, ..Default::default() }
@@ -176,6 +176,33 @@ fn a_cancelled_import_stops_and_reports_it() {
 fn reference(src: &Path, dst: &Path) {
     let status = std::process::Command::new("cp").arg("-a").arg(src).arg(dst).status().unwrap();
     assert!(status.success(), "cp -a");
+    // BSD `cp -a` (macOS) copies each name of a hard-linked file apart: link them again.
+    let mut first: std::collections::HashMap<(u64, u64), PathBuf> = std::collections::HashMap::new();
+    let mut stack = vec![src.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap().flatten() {
+            let md = entry.metadata().unwrap();
+            if md.is_dir() {
+                stack.push(entry.path());
+            } else if md.is_file() && md.nlink() > 1 {
+                let copy = dst.join(entry.path().strip_prefix(src).unwrap());
+                match first.get(&(md.dev(), md.ino())) {
+                    Some(target) if std::fs::metadata(target).unwrap().ino() != std::fs::metadata(&copy).unwrap().ino() => {
+                        std::fs::remove_file(&copy).unwrap();
+                        std::fs::hard_link(target, &copy).unwrap();
+                        // Relinking touched the directory: give it its time back.
+                        let parent = copy.parent().unwrap();
+                        let when = std::fs::metadata(entry.path().parent().unwrap()).unwrap().modified().unwrap();
+                        std::fs::File::open(parent).unwrap().set_modified(when).unwrap();
+                    }
+                    Some(_) => {}
+                    None => {
+                        first.insert((md.dev(), md.ino()), copy);
+                    }
+                }
+            }
+        }
+    }
 }
 
 fn files_left(root: &Path) -> Vec<String> {
