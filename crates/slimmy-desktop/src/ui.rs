@@ -259,6 +259,9 @@ pub fn toggle(
                 .flex_col()
                 .gap(rems(0.15))
                 .flex_1()
+                // Without it a long description keeps its one-line width and pushes the
+                // switch out of the card instead of wrapping.
+                .min_w_0()
                 .child(div().text_size(rems(size::BODY)).text_color(t.text).child(label))
                 .when_some(description, |el, d| el.child(div().text_size(rems(size::SMALL)).text_color(t.text_faint).child(d))),
         )
