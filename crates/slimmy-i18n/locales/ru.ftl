@@ -1123,6 +1123,7 @@ desk-migration-copy-impossible = Здесь невозможно: нужно { $
 desk-migration-in-place = Экономия места
 desk-migration-in-place-detail = Файлы переносятся небольшими пакетами, каждый проверяется до удаления оригиналов: место освобождается по ходу. Каждая папка недоступна, пока переносится.
 desk-migration-in-place-needs = Нужно около { $needs } свободного места. Отмена срабатывает, когда текущая папка закончена.
+desk-migration-reserve = В любом режиме Slimmy всегда оставляет на диске { $reserve } свободными.
 desk-migration-choice-auto = Автоматически
 desk-migration-choice-copy = Надёжная копия
 desk-migration-choice-in-place = Экономия места

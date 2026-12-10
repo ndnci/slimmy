@@ -764,7 +764,7 @@ fn disk_ring(after: f32, before: f32, t: &Theme) -> impl IntoElement {
         move |bounds, _, window, _| {
             let center = bounds.center();
             let outer = f32::from(bounds.size.width.min(bounds.size.height)) / 2.;
-            let inner = outer * 0.78;
+            let inner = outer * 0.86;
             let at = |radius: f32, turn: f32| {
                 let angle = std::f32::consts::TAU * turn - std::f32::consts::FRAC_PI_2;
                 point(center.x + px(radius * angle.cos()), center.y + px(radius * angle.sin()))
@@ -831,7 +831,7 @@ pub fn disk_effect(effect: &crate::state::DiskEffect, cx: &App) -> Stateful<Div>
             div()
                 .relative()
                 .flex_none()
-                .size(rems(5.6))
+                .size(rems(6.4))
                 .child(disk_ring(effect.after as f32 / total as f32, effect.before as f32 / total as f32, &t))
                 .child(
                     div()

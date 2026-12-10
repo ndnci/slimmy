@@ -351,5 +351,6 @@ pub fn mode_choice(view: &View, cx: &App) -> AnyElement {
             true,
             f(cx, "desk-migration-in-place-needs", &[("needs", batch.as_str().into())]),
         )))
+        .child(ui::small(f(cx, "desk-migration-reserve", &[("reserve", i18n.bytes(space.reserve).as_str().into())]), cx))
         .into_any_element()
 }

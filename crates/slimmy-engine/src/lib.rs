@@ -18,7 +18,9 @@ pub use fingerprint::{Fingerprint, fingerprint};
 pub use layout::Layout;
 pub use lock::JobLock;
 pub use managed::{Managed, Origin};
-pub use migrate::{AdoptOptions, Migration, MigrationReport, Recovered, choose as choose_migration, copy_needs, in_place_needs};
+pub use migrate::{
+    AdoptOptions, Migration, MigrationReport, Recovered, choose as choose_migration, copy_needs, in_place_needs, reserve as migration_reserve,
+};
 pub use plan::PlanOptions;
 pub use state::{HistoryEntry, State, Totals};
 

@@ -145,12 +145,12 @@ pub fn render(o: &Onboarding, view: &View, scroller: &ui::Scroller, cx: &App) ->
                     .icon("check")
                     .on_click(move |_, window, cx| {
                         let approve = approve.clone();
-                        crate::app::grow_to_main(window);
                         state.update(cx, |s, cx| s.finish_onboarding(automation, compress, dedup, approve, cx));
                         root.update(cx, |r, cx| {
                             r.onboarding = None;
                             cx.notify();
                         });
+                        crate::app::switch_to_main(state.clone(), window, cx);
                     })
                     .into_any_element(),
             )
@@ -168,12 +168,12 @@ pub fn render(o: &Onboarding, view: &View, scroller: &ui::Scroller, cx: &App) ->
         let state = view.state.clone();
         let root = view.root.clone();
         button("onb-skip", t(cx, "desk-skip")).ghost().on_click(move |_, window, cx| {
-            crate::app::grow_to_main(window);
             state.update(cx, |s, cx| s.skip_onboarding(cx));
             root.update(cx, |r, cx| {
                 r.onboarding = None;
                 cx.notify();
             });
+            crate::app::switch_to_main(state.clone(), window, cx);
         })
     });
 
@@ -433,8 +433,7 @@ fn step_content(o: &Onboarding, step: usize, view: &View, cx: &App) -> AnyElemen
                 "desk-plan-total",
                 &[("count", selected.into()), ("size", i18n.bytes(plan.estimated_savings()).as_str().into())],
             )));
-            card =
-                card.children(review::plan_effects(view, cx)).child(ui::muted(t(cx, "apply-downtime-note"), cx)).child(review::mode_choice(view, cx));
+            card = card.children(review::plan_effects(view, cx)).child(review::mode_choice(view, cx));
             if view.s.needs_acknowledgement() {
                 card = card.child(review::acknowledgement(view, cx));
             }

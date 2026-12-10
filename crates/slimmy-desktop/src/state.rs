@@ -274,6 +274,8 @@ pub struct MigrationSpace {
     pub available: u64,
     /// The free space a space-saving move needs.
     pub in_place_needs: u64,
+    /// The part of both that Slimmy keeps free on the volume whatever the mode.
+    pub reserve: u64,
 }
 
 /// What the onboarding and the review screen let the user choose.
@@ -315,9 +317,11 @@ pub struct DiskEffect {
 /// Group the space each folder gives back by disk, largest first. `measured`: the space is
 /// already given back, so the volumes as read now show the state after.
 pub fn disk_effects<'a>(volumes: &[Volume], items: impl IntoIterator<Item = (&'a Path, u64)>, measured: bool) -> Vec<DiskEffect> {
+    // A folder Slimmy serves from a store is a mount of its own: its disk is the one below.
+    let disks: Vec<Volume> = volumes.iter().filter(|v| !v.fs_type.starts_with("fuse")).cloned().collect();
     let mut by_volume: Vec<(&Volume, u64)> = Vec::new();
     for (path, bytes) in items {
-        let Some(volume) = slimmy_platform::volumes::volume_for(volumes, path) else { continue };
+        let Some(volume) = slimmy_platform::volumes::volume_for(&disks, path) else { continue };
         match by_volume.iter_mut().find(|(v, _)| v.mount_point == volume.mount_point) {
             Some((_, sum)) => *sum += bytes,
             None => by_volume.push((volume, bytes)),
@@ -665,14 +669,17 @@ impl AppState {
                 needs: 0,
                 available: volume.available,
                 in_place_needs: 0,
+                reserve: 0,
             });
-            space.in_place_needs = space.in_place_needs.max(slimmy_engine::in_place_needs(volume.total));
+            let reserve = slimmy_engine::migration_reserve(volume.total);
+            space.reserve = space.reserve.max(reserve);
+            space.in_place_needs = space.in_place_needs.max(slimmy_engine::in_place_needs(volume.total) - reserve);
             space.copy_fits &= fits;
             if recommended == Migration::InPlace {
                 space.recommended = Migration::InPlace;
             }
-            if needs > space.needs {
-                space.needs = needs;
+            if needs - reserve > space.needs {
+                space.needs = needs - reserve;
                 space.available = volume.available;
             }
         }
@@ -1232,6 +1239,11 @@ mod tests {
         // Measured: the volumes already show the state after.
         let measured = disk_effects(&volumes, [(Path::new("/srv/x"), 50)], true);
         assert_eq!((measured[0].before, measured[0].after, measured[0].estimated), (950, 900, false));
+        // A folder already served from a store counts on the disk below it.
+        let mut store = volume("/home/a/target", 500, 450);
+        store.fs_type = "fuse.slimmy".into();
+        let below = disk_effects(&[volumes[1].clone(), store], [(Path::new("/home/a/target"), 30)], true);
+        assert_eq!(below[0].mount_point, Path::new("/home"));
         // Never more than the disk.
         let full = disk_effects(&[volume("/", 1000, 0)], [(Path::new("/x"), 5000)], true);
         assert_eq!((full[0].before, full[0].after), (1000, 1000));

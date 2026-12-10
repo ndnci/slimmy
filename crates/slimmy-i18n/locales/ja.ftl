@@ -1088,6 +1088,7 @@ desk-migration-copy-impossible = ここでは使えません：{ $needs } の空
 desk-migration-in-place = 省スペース
 desk-migration-in-place-detail = ファイルを小さなまとまりごとに移し、元のファイルを消す前にそれぞれ検証します。容量は進むにつれて空きます。移動中のフォルダーは使用できません。
 desk-migration-in-place-needs = 約 { $needs } の空き容量が必要です。キャンセルは処理中のフォルダーが終わってから有効になります。
+desk-migration-reserve = どのモードでも、Slimmy はディスクに常に { $reserve } の空きを残します。
 desk-migration-choice-auto = 自動
 desk-migration-choice-copy = 安全なコピー
 desk-migration-choice-in-place = 省スペース

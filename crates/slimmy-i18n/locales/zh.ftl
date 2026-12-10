@@ -1088,6 +1088,7 @@ desk-migration-copy-impossible = 此处不可用：需要 { $needs } 可用空�
 desk-migration-in-place = 节省空间
 desk-migration-in-place-detail = 文件分小批移动，每批在删除原文件前都会校验，空间随之逐步释放。移动期间该文件夹不可用。
 desk-migration-in-place-needs = 大约需要 { $needs } 可用空间。取消会在当前文件夹完成后生效。
+desk-migration-reserve = 无论哪种模式，Slimmy 都会在磁盘上始终保留 { $reserve } 的可用空间。
 desk-migration-choice-auto = 自动
 desk-migration-choice-copy = 安全复制
 desk-migration-choice-in-place = 节省空间

@@ -402,11 +402,17 @@ const MAIN_SIZE: gpui::Size<gpui::Pixels> = gsize(px(1180.), px(800.));
 const ONBOARDING_SIZE: gpui::Size<gpui::Pixels> = gsize(px(860.), px(760.));
 
 /// Give the window the size of the full application, when the guide ends.
-pub fn grow_to_main(window: &mut Window) {
+/// The guide ended in its small window: the application continues in a window of its own size,
+/// centred, which replaces the guide's. Growing the guide's window instead would keep its
+/// corner where it was and push the rest past the edge of the screen.
+pub fn switch_to_main(state: Entity<AppState>, window: &mut Window, cx: &mut App) {
     let current = window.bounds().size;
-    if !window.is_maximized() && (current.width < MAIN_SIZE.width || current.height < MAIN_SIZE.height) {
-        window.resize(gsize(current.width.max(MAIN_SIZE.width), current.height.max(MAIN_SIZE.height)));
+    if window.is_maximized() || (current.width >= MAIN_SIZE.width && current.height >= MAIN_SIZE.height) {
+        return;
     }
+    // The new window exists before the old one goes, so the application never has none.
+    open_window(state, false, cx);
+    window.remove_window();
 }
 
 pub fn open(state: Entity<AppState>, onboarding: bool, cx: &mut App) {
@@ -420,8 +426,11 @@ pub fn open(state: Entity<AppState>, onboarding: bool, cx: &mut App) {
         });
         return;
     }
-    // The guide is a short column: it opens in a window its size, which grows to the full
-    // application when the guide ends.
+    open_window(state, onboarding, cx);
+}
+
+/// A new window, centred on the screen: the guide's size or the application's.
+fn open_window(state: Entity<AppState>, onboarding: bool, cx: &mut App) {
     let bounds = Bounds::centered(None, if onboarding { ONBOARDING_SIZE } else { MAIN_SIZE }, cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),

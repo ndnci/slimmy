@@ -1231,6 +1231,7 @@ desk-migration-copy-impossible = Non possibile qui: servirebbero { $needs } di s
 desk-migration-in-place = Risparmio di spazio
 desk-migration-in-place-detail = I file vengono spostati a piccoli blocchi, ciascuno verificato prima di eliminarne gli originali: lo spazio si libera man mano. Ogni cartella non è disponibile mentre viene spostata.
 desk-migration-in-place-needs = Richiede circa { $needs } di spazio libero. L'annullamento ha effetto quando la cartella in corso è terminata.
+desk-migration-reserve = Qualunque sia la modalità, Slimmy lascia sempre { $reserve } liberi sul disco.
 desk-migration-choice-auto = Automatico
 desk-migration-choice-copy = Copia sicura
 desk-migration-choice-in-place = Risparmio di spazio

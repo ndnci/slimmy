@@ -1147,6 +1147,7 @@ desk-migration-copy-impossible = Burada mümkün değil: { $needs } boş alan ge
 desk-migration-in-place = Alan tasarrufu
 desk-migration-in-place-detail = Dosyalar küçük partiler hâlinde taşınır, her parti orijinalleri silinmeden önce doğrulanır: alan ilerledikçe boşalır. Her klasör taşınırken kullanılamaz.
 desk-migration-in-place-needs = Yaklaşık { $needs } boş alan gerekir. İptal, geçerli klasör bitince etkili olur.
+desk-migration-reserve = Mod ne olursa olsun Slimmy diskte her zaman { $reserve } boş bırakır.
 desk-migration-choice-auto = Otomatik
 desk-migration-choice-copy = Güvenli kopya
 desk-migration-choice-in-place = Alan tasarrufu

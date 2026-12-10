@@ -98,7 +98,7 @@ press() { # name-for-errors [seconds]
 # Scroll the content down, where long steps continue.
 scroll() { # clicks
     xdotool mousemove --window "$wid" 900 900
-    for _ in $(seq "$1"); do xdotool click 5; done
+    xdotool click --repeat "$1" --delay 60 5
     sleep 1
 }
 
@@ -143,6 +143,9 @@ walk() { # theme, last step to reach (9 or 12)
         shot "onb-12-$theme"
         press "12-$theme"
         sleep 4
+        # The guide's window gave way to the application's.
+        import -window root -resize 50% "$out/screen-after-$theme.png"
+        wid=$(timeout 30 xdotool search --sync --onlyvisible --name '^Slimmy' | tail -n 1)
         shot "after-onboarding-$theme"
     fi
     quit

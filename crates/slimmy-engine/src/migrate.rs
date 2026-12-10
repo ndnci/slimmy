@@ -42,7 +42,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 /// Free space that must remain on the volume while a migration writes to it.
-fn reserve(volume_total: u64) -> u64 {
+/// Free space every move leaves on the volume: 1 % of it, between 64 MiB and 2 GiB.
+pub fn reserve(volume_total: u64) -> u64 {
     (volume_total / 100).clamp(64 << 20, 2 << 30)
 }
 
