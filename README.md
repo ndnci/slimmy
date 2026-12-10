@@ -127,6 +127,20 @@ and on Slimmy's backends. Every figure is measured — nothing is estimated or e
 comes with the machine it was measured on: see the
 [results page](https://ndnci.github.io/slimmy/benchmarks/results) and every raw file on the
 [`benchmark-results` branch](https://github.com/ndnci/slimmy/tree/benchmark-results).
+
+<p align="center">
+  <a href="https://ndnci.github.io/slimmy/benchmarks/results"><picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ndnci/slimmy/benchmark-results/latest/storage-dark.svg">
+    <img src="https://raw.githubusercontent.com/ndnci/slimmy/benchmark-results/latest/storage-light.svg" alt="Disk space of real development directories before and after Slimmy, as measured by the latest benchmark run" width="100%">
+  </picture></a>
+</p>
+
+<p align="center">
+  <a href="https://ndnci.github.io/slimmy/benchmarks/results"><picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ndnci/slimmy/benchmark-results/latest/build-performance-dark.svg">
+    <img src="https://raw.githubusercontent.com/ndnci/slimmy/benchmark-results/latest/build-performance-light.svg" alt="Build time with the managed directory on Slimmy, relative to the original filesystem, as measured by the latest benchmark run" width="100%">
+  </picture></a>
+</p>
 <!-- benchmarks:end -->
 
 ## Platforms
