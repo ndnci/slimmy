@@ -80,8 +80,10 @@ pub struct Automation {
     pub approved_paths: Vec<PathBuf>,
     pub compress: bool,
     pub dedup: bool,
-    /// Adopt cold build/dependency directories into compressed stores when the filesystem
-    /// cannot compress natively. Needs the directory to be idle.
+    /// Where the filesystem cannot compress natively, automation moves idle directories into
+    /// compressed stores. When true, only cold ones (untouched for `scan.cold_after_secs`) are
+    /// moved; when false, warm ones (past `scan.hot_window_secs`) are moved too. A directory
+    /// with activity is never moved unattended either way.
     pub adopt_cold: bool,
     /// Minutes between periodic scans of approved paths.
     pub scan_interval_minutes: u64,
