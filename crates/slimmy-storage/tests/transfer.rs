@@ -23,9 +23,11 @@ fn build_tree(root: &Path) {
     std::fs::hard_link(root.join("src/main.rs"), root.join("src/deep/hardlink.rs")).unwrap();
     symlink("../run.sh", root.join("src/link")).unwrap();
     symlink("/nonexistent/dangling", root.join("dangling")).unwrap();
-    // Non-UTF-8 file name.
-    let odd = std::ffi::OsStr::from_bytes(&[b'n', 0xff, 0xfe]);
-    std::fs::write(root.join(odd), b"odd name").unwrap();
+    // Non-UTF-8 file name, where the filesystem allows one (APFS and HFS+ require UTF-8).
+    if cfg!(not(target_os = "macos")) {
+        let odd = std::ffi::OsStr::from_bytes(&[b'n', 0xff, 0xfe]);
+        std::fs::write(root.join(odd), b"odd name").unwrap();
+    }
     // A sparse file: 1 MiB of nothing, then data.
     let sparse = std::fs::File::create(root.join("sparse.bin")).unwrap();
     sparse.set_len(1 << 20).unwrap();

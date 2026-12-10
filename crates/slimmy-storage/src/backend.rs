@@ -175,7 +175,8 @@ mod tests {
         assert_eq!(compression_backend(&v, false), None, "experimental backends are never picked by default");
         assert_eq!(compression_backend(&v, true), Some(BackendId::BtrfsCompression));
         let fuse = describe(&v).into_iter().find(|b| b.backend == BackendId::SlimstoreFuse).unwrap();
-        assert_eq!(fuse.reason.as_deref(), Some("native-compression-preferred"));
+        let reason = if cfg!(target_os = "linux") { "native-compression-preferred" } else { "linux-only" };
+        assert_eq!(fuse.reason.as_deref(), Some(reason));
     }
 
     #[test]
