@@ -21,6 +21,7 @@ pub struct Config {
     pub notifications: Notifications,
     pub appearance: Appearance,
     pub privacy: Privacy,
+    pub updates: Updates,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -267,6 +268,25 @@ pub struct Privacy {
     pub telemetry: bool,
 }
 
+/// Looking for new versions. The only network request Slimmy ever makes: it asks GitHub's
+/// public API for the list of releases, and sends nothing about the machine.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Updates {
+    /// Look for a new version once a day while the desktop application runs. Off unless the
+    /// user turns it on: without it, Slimmy makes no network request unless asked to.
+    pub check_automatically: bool,
+    /// `auto` (pre-releases only while the installed version is one), `stable` or
+    /// `pre-release`.
+    pub channel: String,
+}
+
+impl Default for Updates {
+    fn default() -> Self {
+        Updates { check_automatically: false, channel: "auto".into() }
+    }
+}
+
 impl Config {
     /// Load the user's configuration, or defaults when the file does not exist.
     pub fn load() -> Result<Config> {
@@ -318,6 +338,9 @@ impl Config {
         }
         if !(0.8..=1.6).contains(&self.appearance.text_scale) {
             return Err(Error::Config("appearance.text_scale must be between 0.8 and 1.6".into()));
+        }
+        if !["auto", "stable", "pre-release"].contains(&self.updates.channel.as_str()) {
+            return Err(Error::Config("updates.channel must be auto, stable or pre-release".into()));
         }
         if self.privacy.telemetry {
             return Err(Error::Config("privacy.telemetry cannot be enabled: Slimmy does not collect telemetry".into()));

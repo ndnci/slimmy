@@ -41,6 +41,8 @@ pub enum Error {
     Db(String),
     #[error("daemon is not running")]
     DaemonUnavailable,
+    #[error("network: {0}")]
+    Network(String),
 }
 
 impl Error {
@@ -67,6 +69,7 @@ impl Error {
             Error::Docker(_) => "docker",
             Error::Db(_) => "db",
             Error::DaemonUnavailable => "daemon-unavailable",
+            Error::Network(_) => "network",
         }
     }
 
@@ -83,6 +86,7 @@ impl Error {
             "cancelled" => 9,
             "refused" => 10,
             "daemon-unavailable" => 11,
+            "network" => 13,
             _ => 1,
         }
     }
