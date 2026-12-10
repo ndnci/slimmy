@@ -88,8 +88,13 @@ pub struct Automation {
     pub adopt_cold: bool,
     /// Minutes between periodic scans of approved paths.
     pub scan_interval_minutes: u64,
-    /// Start acting more eagerly when free space on a volume drops below this percentage.
+    /// A volume with less free space than this percentage is short of space: the daemon
+    /// notifies, and with `act_on_disk_pressure` it acts sooner there.
     pub disk_pressure_percent: u8,
+    /// On a volume short of space, run the automatic cycle more often and move folders into
+    /// stores once they have been quiet for a quarter of an hour, instead of waiting for the
+    /// usual window. Folders in use are still never moved.
+    pub act_on_disk_pressure: bool,
     /// Upper bound for the logical size Slimmy stores may reach. 0 means no quota.
     pub managed_quota_bytes: u64,
 }
@@ -104,6 +109,7 @@ impl Default for Automation {
             adopt_cold: false,
             scan_interval_minutes: 360,
             disk_pressure_percent: 10,
+            act_on_disk_pressure: true,
             managed_quota_bytes: 0,
         }
     }

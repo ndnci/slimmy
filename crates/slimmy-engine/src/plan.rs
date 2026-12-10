@@ -11,6 +11,10 @@ use std::path::Path;
 /// Below this, moving a directory into a store is not worth the disruption.
 pub const MIN_WORTHWHILE_SAVINGS: u64 = 16 << 20;
 
+/// On a volume short of space, how long a folder must have been left alone before the daemon
+/// moves it (instead of `scan.hot_window_secs`).
+pub const PRESSURE_QUIET_SECS: i64 = 15 * 60;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct PlanOptions {
@@ -110,8 +114,12 @@ pub fn build(report: &ScanReport, config: &Config, options: &PlanOptions) -> Pla
             Some(BackendId::SlimstoreFuse) if target.link_source => skip(&mut plan, path, "link-source"),
             Some(BackendId::SlimstoreFuse) if target.active => skip(&mut plan, path, "active"),
             Some(BackendId::SlimstoreFuse) => {
-                // Unattended, a directory is only moved once its project has gone quiet.
-                let quiet = target.tier == Tier::Cold || (target.tier == Tier::Warm && !config.automation.adopt_cold);
+                // Unattended, a directory is only moved once its project has gone quiet; sooner
+                // when its volume is short of space and the user lets Slimmy act on it.
+                let pressed = config.automation.act_on_disk_pressure
+                    && volume.is_some_and(|v| v.short_of_space(config.automation.disk_pressure_percent))
+                    && target.newest_mtime.is_some_and(|newest| report.started_at - newest >= PRESSURE_QUIET_SECS);
+                let quiet = pressed || target.tier == Tier::Cold || (target.tier == Tier::Warm && !config.automation.adopt_cold);
                 if options.automatic && !quiet {
                     skip(&mut plan, path, "recently-used");
                 } else {
@@ -379,6 +387,38 @@ mod tests {
         // With "cold only" off, warm directories are adopted too; hot ones never unattended.
         config.automation.adopt_cold = false;
         assert_eq!(build(&report, &config, &options).actions.len(), 2);
+    }
+
+    #[test]
+    fn a_volume_short_of_space_has_quiet_folders_moved_sooner_unless_turned_off() {
+        let now = 1_000_000;
+        let mut quiet = target("/home/dev/code/app/target", 1 << 30, Tier::Hot);
+        quiet.newest_mtime = Some(now - PRESSURE_QUIET_SECS - 1);
+        let mut building = target("/home/dev/code/app/fresh", 1 << 30, Tier::Hot);
+        building.newest_mtime = Some(now - 60);
+        let mut busy = target("/home/dev/code/app/busy", 1 << 30, Tier::Hot);
+        busy.newest_mtime = Some(now - PRESSURE_QUIET_SECS - 1);
+        busy.active = true;
+        let mut report = report(vec![quiet, building, busy]);
+        report.started_at = now;
+        let options = PlanOptions { automatic: true, ..Default::default() };
+        let mut config = Config::default();
+        config.automation.enabled = true;
+        config.automation.approved_paths = vec![PathBuf::from("/home/dev/code")];
+        // Plenty of room: a folder used within the last hours waits.
+        assert!(build(&report, &config, &options).actions.is_empty());
+        // 5 % free, below the 10 % threshold: what has been quiet for a quarter of an hour moves;
+        // what was written a minute ago and what is in use still wait.
+        report.volumes[0].available = report.volumes[0].total / 20;
+        let plan = build(&report, &config, &options);
+        assert_eq!(plan.actions.len(), 1, "{:?}", kinds(&plan));
+        assert!(matches!(&plan.actions[0].kind, ActionKind::AdoptIntoStore { path } if path.ends_with("app/target")));
+        let reasons = skipped(&plan);
+        assert!(reasons.contains(&("/home/dev/code/app/fresh".to_string(), "recently-used")));
+        assert!(reasons.contains(&("/home/dev/code/app/busy".to_string(), "active")));
+        // Turned off in the settings: the usual window again.
+        config.automation.act_on_disk_pressure = false;
+        assert!(build(&report, &config, &options).actions.is_empty());
     }
 
     #[test]

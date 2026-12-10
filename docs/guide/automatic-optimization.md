@@ -24,9 +24,11 @@ Automatic work is limited by design ([ADR 0012](../adr/0012-automation-never-del
   protected ones.
 * **It never moves a folder in use.** A folder with an open file, a mapped file or a process
   working inside is skipped and retried at a later run.
-* **It never moves a hot folder.** On volumes where compression means moving a folder into a
-  store, it waits until the folder has not been modified for two hours (warm). Set
-  `automation.adopt_cold = true` to wait until it is cold (30 days) instead.
+* **It waits for a folder to go quiet.** On volumes where compression means moving a folder
+  into a store, it waits until the folder has not been modified for two hours (warm). Set
+  `automation.adopt_cold = true` to wait until it is cold (30 days) instead. On a volume
+  short of space (see below), 15 minutes are enough, unless `automation.act_on_disk_pressure`
+  is off.
 * Each kind of work can be turned off: `automation.compress`, `automation.dedup`.
 * `automation.managed_quota_bytes` caps the size of all stores together; folders that would go
   over it are skipped.
@@ -40,7 +42,9 @@ Deduplication across files uses an [experimental backend](./backends.md) and onl
 * About ten minutes after a new folder appears in an approved place, so that a clone or an
   install can finish first.
 * Sooner when a volume holding an approved folder drops below `automation.disk_pressure_percent`
-  free space (10 % by default). You are notified at most once a day per volume.
+  free space (10 % by default), and then at least every 30 minutes while it stays short of
+  space (`automation.act_on_disk_pressure`, on by default; **Settings → Automation**). You are
+  notified at most once a day per volume.
 
 A run is held back — and a run in progress pauses at its next safe point — while:
 

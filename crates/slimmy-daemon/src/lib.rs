@@ -35,6 +35,8 @@ const LAST_CYCLE_KEY: &str = "daemon.last_cycle";
 /// for a clone or an install to finish first.
 const SETTLE_SECS: i64 = 600;
 /// How long a held-back cycle waits before looking at the machine again.
+/// Between automatic cycles while a volume holding approved folders is short of space.
+const PRESSURE_INTERVAL_SECS: i64 = 30 * 60;
 const RETRY_SECS: i64 = 120;
 
 #[derive(Default)]
@@ -253,16 +255,14 @@ impl Shared {
     fn check_disk_pressure(&self) {
         let engine = self.engine();
         let config = &engine.config;
-        let threshold = u64::from(config.automation.disk_pressure_percent);
+        let threshold = config.automation.disk_pressure_percent;
         let volumes = engine.volumes();
         let mut places = watch::existing(&config.automation.approved_paths);
         places.push(engine.env.home.clone());
         let mut tight: Vec<PathBuf> = Vec::new();
         for place in &places {
             if let Some(volume) = slimmy_platform::volumes::volume_for(&volumes, place)
-                && volume.total > 0
-                && !volume.read_only
-                && volume.available.saturating_mul(100) / volume.total < threshold
+                && volume.short_of_space(threshold)
                 && !tight.contains(&volume.mount_point)
             {
                 tight.push(volume.mount_point.clone());
@@ -279,7 +279,7 @@ impl Shared {
                 }
             }
             // Space is short: look for something to compress sooner than scheduled.
-            if !fresh.is_empty() && config.automation.enabled {
+            if !fresh.is_empty() && config.automation.enabled && config.automation.act_on_disk_pressure {
                 runtime.next_cycle_at = Some(runtime.next_cycle_at.map_or(now, |next| next.min(now + RETRY_SECS)));
             }
             runtime.disk_pressure = tight;
@@ -357,7 +357,10 @@ impl Shared {
             runtime.cycle = None;
             runtime.last_cycle_at = Some(now);
             runtime.forced = false;
-            schedule_next(&mut runtime, (config.automation.scan_interval_minutes as i64).max(1) * 60);
+            // Short of space: come back within half an hour for what has gone quiet since.
+            let interval = (config.automation.scan_interval_minutes as i64).max(1) * 60;
+            let pressed = config.automation.act_on_disk_pressure && !runtime.disk_pressure.is_empty();
+            schedule_next(&mut runtime, if pressed { interval.min(PRESSURE_INTERVAL_SECS) } else { interval });
         }
         let _ = engine.set_setting(LAST_CYCLE_KEY, &now.to_string());
         drop(job);

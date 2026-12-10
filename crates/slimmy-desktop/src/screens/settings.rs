@@ -287,6 +287,7 @@ fn section(view: &View, key: &str, cx: &App) -> Vec<AnyElement> {
                 [5u8, 10, 15, 20].iter().map(|&p| (p.to_string(), i18n.percent(p as f64).into())).collect(),
                 cx,
             ));
+            out.push(switch(view, "automation.act_on_disk_pressure", c.automation.act_on_disk_pressure, true, cx));
             out.push(choice(
                 view,
                 "automation.managed_quota_bytes",

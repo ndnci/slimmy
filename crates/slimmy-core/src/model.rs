@@ -266,6 +266,13 @@ pub struct Volume {
 }
 
 /// Capabilities are probed, never inferred from the operating system name.
+impl Volume {
+    /// Whether less than `percent` % of the volume is free.
+    pub fn short_of_space(&self, percent: u8) -> bool {
+        self.total > 0 && !self.read_only && self.available.saturating_mul(100) / self.total < u64::from(percent)
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Capabilities {
     /// The filesystem compresses file data itself (Btrfs, ZFS, NTFS, ...).
