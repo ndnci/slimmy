@@ -184,6 +184,9 @@ impl Root {
         cx.subscribe(&search, |_, _, _: &crate::input::Changed, cx| cx.notify()).detach();
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
+        // A button that goes away once used (Analyze, Apply…) takes the focus with it, and
+        // the shortcuts only reach a focused window: give the focus back to the root.
+        cx.on_focus_lost(window, |root, window, cx| window.focus(&root.focus, cx)).detach();
         let mut root = Root {
             state,
             focus,
