@@ -68,6 +68,9 @@ struct Shared {
     stop: AtomicBool,
     subscribers: Mutex<Vec<(u64, Responder)>>,
     next_subscriber: AtomicU64,
+    /// Jobs of this daemon waiting for the machine-wide lock: the mount check steps aside for
+    /// them, or a short tick could take the lock again every time it is released.
+    waiting: AtomicU64,
     notifier: Notifier,
     /// How often mounts and resources are looked at.
     tick: Duration,
@@ -131,11 +134,21 @@ impl Shared {
     }
 
     fn begin(&self, kind: &str, origin: &str) -> Result<Job<'_>> {
+        let busy = |job: &JobInfo| Error::Busy(format!("the daemon is busy ({})", job.kind));
+        if let Some(job) = &self.runtime().job {
+            return Err(busy(job));
+        }
+        // Wait for the machine-wide lock without holding the runtime: the mount check holds that
+        // lock and needs the runtime to finish, so holding both would leave each waiting for the
+        // other.
+        self.waiting.fetch_add(1, Ordering::SeqCst);
+        let lock = self.engine().job_lock(&format!("{kind} by the daemon"));
+        self.waiting.fetch_sub(1, Ordering::SeqCst);
+        let lock = lock?;
         let mut runtime = self.runtime();
         if let Some(job) = &runtime.job {
-            return Err(Error::Busy(format!("the daemon is busy ({})", job.kind)));
+            return Err(busy(job));
         }
-        let lock = self.engine().job_lock(&format!("{kind} by the daemon"))?;
         runtime.job = Some(JobInfo { kind: kind.to_string(), started_at: slimmy_platform::now(), origin: origin.to_string() });
         drop(runtime);
         self.broadcast_status();
@@ -228,6 +241,9 @@ impl Shared {
     /// Keep every managed directory served. A mount that died is started again; one that
     /// cannot be is reported once, and its path keeps refusing access meanwhile.
     fn supervise_mounts(&self) {
+        if self.waiting.load(Ordering::SeqCst) > 0 {
+            return;
+        }
         let engine = self.engine();
         // Never while a job runs, here or in another process: a restoration or a repair takes
         // its directory offline on purpose, and must not see it mounted again under its feet.
@@ -309,6 +325,7 @@ impl Shared {
                 return;
             }
         };
+        self.notify(config, config.notifications.on_cycle_start, "notice-cycle-started", None, None);
         let cancel = CancelToken::new();
         self.runtime().cycle = Some(cancel.clone());
         let done = AtomicBool::new(false);
@@ -342,16 +359,46 @@ impl Shared {
                 }
             });
             let outcome = (|| -> Result<_> {
+                // First, whatever an interruption left half done.
+                for (path, result) in engine.recover() {
+                    match result {
+                        Ok(recovered) => tracing::warn!(path = %path.display(), outcome = recovered.outcome, "finished an interrupted operation"),
+                        Err(error) => tracing::error!(path = %path.display(), %error, "an interrupted operation could not be repaired"),
+                    }
+                }
                 let report = engine.scan(ScanMode::Custom, roots, &sink, &cancel)?;
                 let mut plan = engine.plan(&report, &PlanOptions { include_cleanup: false, automatic: true, ..PlanOptions::default() });
+                skip_known_failures(&engine, &report, &mut plan);
                 self.enforce_quota(&engine, &report, &mut plan);
                 let applied = engine.apply(&plan, Some(&report), None, &sink, &cancel);
                 self.runtime().report = Some(Arc::new(report));
-                Ok(applied)
+                Ok((plan, applied))
             })();
             done.store(true, Ordering::SeqCst);
             outcome
         });
+        // Tell what happened before the cycle shows as finished, so that whoever waits for its
+        // end also sees its notices.
+        match applied {
+            Ok((applied_plan, applied)) => {
+                let saved = applied.saved_compression + applied.saved_dedup;
+                tracing::info!(actions = applied.results.len(), saved, failed = applied.failed(), "automatic cycle finished");
+                if saved > 0 {
+                    self.notify(config, config.notifications.on_completion, "notice-optimized", None, Some(saved));
+                }
+                if let Some(failed) = applied.results.iter().find(|r| matches!(r.outcome, Outcome::Failed { .. })) {
+                    tracing::warn!(action = failed.action, "an automatic action failed");
+                    let path = applied_plan.actions.iter().find(|a| a.id == failed.action).and_then(|a| action_path(&a.kind));
+                    let key = if path.is_some() { "notice-action-failed" } else { "notice-cycle-failed" };
+                    self.notify(config, config.notifications.on_error, key, path.as_deref(), None);
+                }
+            }
+            Err(error) if error.is_cancelled() => tracing::info!("automatic cycle cancelled"),
+            Err(error) => {
+                tracing::error!(%error, "automatic cycle failed");
+                self.notify(config, config.notifications.on_error, "notice-cycle-failed", None, None);
+            }
+        }
         {
             let mut runtime = self.runtime();
             runtime.cycle = None;
@@ -364,24 +411,6 @@ impl Shared {
         }
         let _ = engine.set_setting(LAST_CYCLE_KEY, &now.to_string());
         drop(job);
-        match applied {
-            Ok(applied) => {
-                let saved = applied.saved_compression + applied.saved_dedup;
-                tracing::info!(actions = applied.results.len(), saved, failed = applied.failed(), "automatic cycle finished");
-                if saved > 0 {
-                    self.notify(config, config.notifications.on_completion, "notice-optimized", None, Some(saved));
-                }
-                if let Some(failed) = applied.results.iter().find(|r| matches!(r.outcome, Outcome::Failed { .. })) {
-                    tracing::warn!(action = failed.action, "an automatic action failed");
-                    self.notify(config, config.notifications.on_error, "notice-action-failed", None, None);
-                }
-            }
-            Err(error) if error.is_cancelled() => tracing::info!("automatic cycle cancelled"),
-            Err(error) => {
-                tracing::error!(%error, "automatic cycle failed");
-                self.notify(config, config.notifications.on_error, "notice-action-failed", None, None);
-            }
-        }
     }
 
     /// Stop adopting once the stores would outgrow the space the user gave them.
@@ -633,6 +662,7 @@ impl Daemon {
                 stop: AtomicBool::new(false),
                 subscribers: Mutex::default(),
                 next_subscriber: AtomicU64::new(1),
+                waiting: AtomicU64::new(0),
                 notifier: Box::new(|title, body| {
                     slimmy_platform::notify::send(title, body);
                 }),
@@ -672,5 +702,82 @@ impl Daemon {
         });
         tracing::info!("daemon stopped; managed directories stay mounted");
         Ok(())
+    }
+}
+
+/// The directory an action works on, when it works on one.
+fn action_path(kind: &ActionKind) -> Option<PathBuf> {
+    match kind {
+        ActionKind::CompressNative { path, .. }
+        | ActionKind::AdoptIntoStore { path }
+        | ActionKind::CleanDirectory { path }
+        | ActionKind::PruneCache { path }
+        | ActionKind::FixAccess { path } => Some(path.clone()),
+        ActionKind::DedupFiles { paths, .. } => paths.first().cloned(),
+        ActionKind::DockerRemove { .. } | ActionKind::DockerBuildCachePrune { .. } => None,
+    }
+}
+
+/// Errors that come back the same way every time until something changes in the directory.
+const LASTING_FAILURES: [&str; 3] = ["permission-denied", "refused", "unsupported"];
+
+/// Leave out what failed for a lasting reason last time and has not changed since: trying
+/// again every cycle only repeats the failure and its notification.
+fn skip_known_failures(engine: &Engine, report: &ScanReport, plan: &mut slimmy_core::plan::Plan) {
+    for action in plan.actions.iter_mut().filter(|a| a.selected) {
+        let Some(path) = action_path(&action.kind) else { continue };
+        let Some(last) = engine.last_entry(action.kind.id(), &path) else { continue };
+        if last.outcome != "failed" || !LASTING_FAILURES.contains(&last.code()) {
+            continue;
+        }
+        let newest = report.targets().find(|t| t.path == path).and_then(|t| t.newest_mtime).unwrap_or(0);
+        // Giving the files back to the user is the change that matters most, and it leaves
+        // modification times as they were.
+        let fixed = engine.last_entry("fix-access", &path).is_some_and(|fix| fix.outcome == "done" && fix.at >= last.at);
+        if newest <= last.at && !fixed {
+            action.selected = false;
+            plan.skipped.push(Skipped { path, reason: "failed-before".into() });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use slimmy_core::progress::NoProgress;
+    use slimmy_ecosystems::{Env, Os, Registry};
+    use slimmy_engine::{AdoptOptions, Layout};
+
+    /// An adoption refused for a lasting reason is not tried again every cycle; once the
+    /// directory changes, it is.
+    #[test]
+    fn a_lasting_failure_is_not_repeated_until_the_directory_changes() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let home = root.path().join("home");
+        let modules = home.join("code/app/node_modules");
+        std::fs::create_dir_all(modules.join(".git")).expect("dirs");
+        std::fs::write(home.join("code/app/package.json"), "{}").expect("manifest");
+        let text = "module.exports = function () { return require('left-pad') }\n".repeat(400_000);
+        std::fs::write(modules.join("index.js"), &text).expect("content");
+        let engine = Engine::with(Layout::under(&root.path().join("slimmy")), Config::default(), Registry::builtin(), Env::new(&home, Os::Linux))
+            .expect("engine");
+        let refused = engine.adopt(&modules, &AdoptOptions::default(), &NoProgress, &CancelToken::new());
+        assert!(matches!(refused, Err(Error::Refused(_))), "{refused:?}");
+
+        let plan_now = || {
+            let report = engine.scan(ScanMode::Custom, vec![home.clone()], &NoProgress, &CancelToken::new()).expect("scan");
+            let mut plan = engine.plan(&report, &PlanOptions::default());
+            assert!(plan.actions.iter().any(|a| a.kind == ActionKind::AdoptIntoStore { path: modules.clone() } && a.selected), "{plan:?}");
+            skip_known_failures(&engine, &report, &mut plan);
+            plan
+        };
+        let plan = plan_now();
+        assert!(plan.actions.iter().all(|a| !a.selected));
+        assert!(plan.skipped.iter().any(|s| s.path == modules && s.reason == "failed-before"));
+
+        let later = std::time::SystemTime::now() + Duration::from_secs(120);
+        std::fs::File::options().write(true).open(modules.join("index.js")).expect("open").set_modified(later).expect("touch");
+        let plan = plan_now();
+        assert!(plan.actions.iter().any(|a| a.selected), "changed since: tried again");
     }
 }
