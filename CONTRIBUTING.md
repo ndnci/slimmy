@@ -12,8 +12,8 @@ speed, features, polish — comes after that.
 
 ## Setting up
 
-You need Rust 1.89 or newer. The desktop application also needs the X11 and xkbcommon
-development files on Linux:
+You need Rust 1.89 or newer, and 1.95 for the desktop application, which also needs the
+X11 and xkbcommon development files on Linux:
 
 ```sh
 sudo apt install libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev   # Debian, Ubuntu

@@ -65,19 +65,23 @@ jobs:
           SLIMMY_LANG: en
 
   msrv:
-    name: Minimum Rust version
+    name: Minimum Rust versions
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES
-      - name: Install the version declared in Cargo.toml
+      - name: Everything but the desktop, with the version of the root Cargo.toml
         run: |
           msrv=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
-          rustup toolchain install "$msrv" --profile minimal && rustup default "$msrv"
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo check --workspace --all-targets --locked
+          rustup toolchain install "$msrv" --profile minimal
+          cargo +"$msrv" check --all-targets --locked
+      - name: The desktop, with its own
+        run: |
+          msrv=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' crates/slimmy-desktop/Cargo.toml)
+          rustup toolchain install "$msrv" --profile minimal
+          cargo +"$msrv" check -p slimmy-desktop --all-targets --locked
 
   filesystems:
     name: Native backends on Btrfs and XFS
