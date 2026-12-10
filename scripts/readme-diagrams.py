@@ -33,6 +33,14 @@ def icon(name: str, x: float, y: float, size: float, color: str) -> str:
             f'stroke-linecap="round" stroke-linejoin="round">{body}</g>')
 
 
+def mark(x: float, y: float, size: float) -> str:
+    """Slimmy's own mark (assets/brand/mark.svg), `size` pixels wide."""
+    svg = (ROOT / "assets/brand/mark.svg").read_text()
+    body = re.search(r"<svg[^>]*>(.*)</svg>", svg, re.S).group(1)
+    body = re.sub(r"<title>.*?</title>|<!--.*?-->", "", body, flags=re.S).strip()
+    return f'<g transform="translate({x} {y}) scale({size / 64})">{body}</g>'
+
+
 def text(x, y, s, size, color, weight=400, anchor="start") -> str:
     return f'<text x="{x}" y="{y}" font-size="{size}" font-weight="{weight}" fill="{color}" text-anchor="{anchor}">{s}</text>'
 
@@ -68,7 +76,7 @@ def diagram(c: dict) -> str:
     # Slimmy
     box_h = 190
     parts.append(f'<rect x="{pad}" y="{y}" width="{inner}" height="{box_h}" rx="14" fill="{c["bg"]}" stroke="{c["accent_line"]}" stroke-width="1.5"/>')
-    parts.append(icon("stack-2", pad + 20, y + 20, 24, c["accent"]))
+    parts.append(mark(pad + 18, y + 18, 28))
     parts.append(text(pad + 56, y + 32, "Slimmy", 17, c["text"], 700))
     parts.append(text(pad + 56, y + 52, "A background service, as your user, in the folders you approve", 13, c["muted"]))
     badge_w = 128
