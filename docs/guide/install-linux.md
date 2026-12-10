@@ -24,12 +24,15 @@ sh install.sh --edition headless          # desktop, headless or cli
 sh install.sh --version 0.1.0             # a specific release
 sh install.sh --prefix /opt/slimmy        # another prefix (you need write access)
 sh install.sh --archive slimmy-…tar.gz --checksums SHA256SUMS   # offline
+sh install.sh --no-launch                 # do not open the application afterwards
 ```
 
 The script downloads the archive and `SHA256SUMS`, **refuses to install if the checksum does
 not match**, copies the files and writes the list of what it installed to
 `~/.local/lib/slimmy/install-manifest.txt`, next to the uninstaller
-(`~/.local/lib/slimmy/uninstall.sh`). It starts nothing.
+(`~/.local/lib/slimmy/uninstall.sh`). The desktop edition adds Slimmy to the applications
+menu, with its icon. After a first installation in a graphical session the script opens the
+application, which starts with its guide; updates never open it. No service is started.
 
 ## Debian, Ubuntu
 

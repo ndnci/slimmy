@@ -27,8 +27,9 @@ sha256sum --check --ignore-missing SHA256SUMS
 gh attestation verify slimmy-headless-0.1.0-x86_64-unknown-linux-gnu.tar.gz --repo ndnci/slimmy
 ```
 
-::: warning No release yet
-Slimmy has not published a release yet. Until then, [build from source](../contributing/development.md).
+::: warning Pre-release
+Slimmy 0.x releases are pre-releases. Linux is the reference platform; the macOS and Windows
+packages pass the test suite on CI runners but have not been validated on a real machine yet.
 :::
 
 ## After installation
@@ -37,7 +38,9 @@ Slimmy has not published a release yet. Until then, [build from source](../contr
   plan.
 * **Headless / CLI**: run `slimmy doctor` to check FUSE, the filesystems and the
   installation, then `slimmy scan`.
-* Nothing starts on its own: the daemon runs only after `slimmy daemon install` (or from the
-  desktop application), and no graphical window is ever opened by an installer.
+* The daemon runs only after `slimmy daemon install` (or from the desktop application). The
+  only thing an installer opens is the application itself: the
+  [install script](./install-linux.md#install-script) does so after a first installation of
+  the desktop edition, unless you pass `--no-launch`.
 
 Platform guides: [Linux](./install-linux.md) · [macOS](./install-macos.md) · [Windows](./install-windows.md)

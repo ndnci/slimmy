@@ -10,7 +10,9 @@
 #   3. copies its files under the prefix (default ~/.local) and records every file it wrote
 #      in <prefix>/lib/slimmy/install-manifest.txt, which the uninstaller installed next to it
 #      (<prefix>/lib/slimmy/uninstall.sh) reads.
-# It starts nothing and changes no configuration. Read it before running it: it is short.
+# It changes no configuration. On a first installation of the desktop edition in a graphical
+# session it opens the application, unless --no-launch is given. Read it before running it:
+# it is short.
 set -eu
 
 REPO="ndnci/slimmy"
@@ -19,6 +21,7 @@ edition=""
 version="latest"
 archive=""
 checksums=""
+launch=1
 
 usage() {
     cat <<USAGE
@@ -31,6 +34,7 @@ Usage: install.sh [options]
   --prefix DIR       where to install (default: ~/.local; binaries go to DIR/bin)
   --archive FILE     install this local archive instead of downloading one
   --checksums FILE   SHA256SUMS to check a local archive against
+  --no-launch        do not open the application after a first installation
   -h, --help         show this help
 
 Editions: desktop = application + daemon + CLI; headless = daemon + CLI; cli = CLI only.
@@ -47,6 +51,7 @@ while [ $# -gt 0 ]; do
         --prefix) prefix="${2:?}"; shift 2 ;;
         --archive) archive="${2:?}"; shift 2 ;;
         --checksums) checksums="${2:?}"; shift 2 ;;
+        --no-launch) launch=0; shift ;;
         -h | --help) usage; exit 0 ;;
         *) usage >&2; fail "unknown option: $1" ;;
     esac
@@ -139,6 +144,10 @@ make_dir() {
     set +f
 }
 
+# An update runs this script too: only a first installation opens the application.
+first_install=1
+[ -f "$manifest" ] && first_install=0
+
 mkdir -p "$prefix"
 make_dir lib/slimmy
 (cd "$root" && find . -type f | sed 's|^\./||') | while IFS= read -r file; do
@@ -160,6 +169,13 @@ fi
 mv "$listing" "$manifest"
 
 if [ "$edition" = "desktop" ]; then
+    # Desktop sessions often do not have ~/.local/bin in their PATH, and a launcher whose
+    # program cannot be found is hidden from the applications menu (and the window gets no
+    # icon): name the program by its full path.
+    entry="$prefix/share/applications/slimmy.desktop"
+    if [ -f "$entry" ]; then
+        sed "s|^Exec=slimmy-desktop|Exec=\"$prefix/bin/slimmy-desktop\"|" "$entry" >"$work/slimmy.desktop" && cat "$work/slimmy.desktop" >"$entry"
+    fi
     command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q "$prefix/share/applications" 2>/dev/null || true
     command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -t "$prefix/share/icons/hicolor" 2>/dev/null || true
 fi
@@ -171,8 +187,25 @@ case ":$PATH:" in *":$prefix/bin:"*) ;; *) say "Add $prefix/bin to your PATH to 
 if ! command -v fusermount3 >/dev/null 2>&1; then
     say "Transparent compression needs FUSE 3: install the fuse3 package (sudo apt install fuse3, sudo dnf install fuse3)."
 fi
+opened=0
+if [ "$edition" = "desktop" ] && [ "$launch" = 1 ] && [ "$first_install" = 1 ] &&
+    { [ -n "${WAYLAND_DISPLAY:-}" ] || [ -n "${DISPLAY:-}" ]; } && ! pgrep -u "$(id -u)" -x slimmy-desktop >/dev/null 2>&1; then
+    # Detached from this shell, so that closing the terminal does not close the application.
+    if command -v setsid >/dev/null 2>&1; then
+        setsid "$prefix/bin/slimmy-desktop" </dev/null >/dev/null 2>&1 &
+    else
+        nohup "$prefix/bin/slimmy-desktop" </dev/null >/dev/null 2>&1 &
+    fi
+    opened=1
+fi
 case "$edition" in
-    desktop) say "Open Slimmy from your applications menu, or run slimmy-desktop. It starts with a short guide." ;;
+    desktop)
+        if [ "$opened" = 1 ]; then
+            say "Slimmy is opening, with a short guide. Later, find it in your applications menu."
+        else
+            say "Open Slimmy from your applications menu, or run slimmy-desktop. It starts with a short guide."
+        fi
+        ;;
     headless) say "Next: slimmy scan, then slimmy daemon install to keep optimizing approved folders." ;;
     cli) say "Next: slimmy scan" ;;
 esac
