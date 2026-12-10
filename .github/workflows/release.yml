@@ -114,9 +114,12 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.41.1
+          mkdir -p target/nfpm
           for package in cli headless desktop; do
+            # nfpm expands variables in some fields but not in file paths: write the target in.
+            sed "s|\${TARGET}|$TARGET|g" "packaging/nfpm/slimmy-$package.yaml" >"target/nfpm/slimmy-$package.yaml"
             for format in deb rpm; do
-              ARCH=${{ matrix.deb }} "$(go env GOPATH)/bin/nfpm" package -f "packaging/nfpm/slimmy-$package.yaml" -p "$format" -t target/dist/
+              ARCH=${{ matrix.deb }} "$(go env GOPATH)/bin/nfpm" package -f "target/nfpm/slimmy-$package.yaml" -p "$format" -t target/dist/
             done
           done
 

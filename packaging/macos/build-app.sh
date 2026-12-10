@@ -40,6 +40,9 @@ if [ -n "${MACOS_SIGNING_IDENTITY:-}" ]; then
     codesign --force --options runtime --timestamp --sign "$MACOS_SIGNING_IDENTITY" "$app"
 else
     echo "warning: MACOS_SIGNING_IDENTITY is not set; the app is ad-hoc signed and Gatekeeper will warn" >&2
+    # The executables first: a cross-built one is not signed at all, and a bundle cannot be
+    # signed around unsigned code.
+    codesign --force --sign - "$app/Contents/MacOS/"*
     codesign --force --sign - "$app"
 fi
 
