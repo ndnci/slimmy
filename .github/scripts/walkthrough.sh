@@ -163,6 +163,8 @@ echo "== The application at common window widths"
 # At scale 1, so that the virtual screen holds a window as wide as a 2560 px monitor.
 SCALE=1 launch "$out/desktop-wide.log"
 sleep 8
+# From the top left corner: a wide window placed where it opened would run off the screen.
+xdotool windowmove --sync "$wid" 0 0
 for size in 1280x800 1920x1080 2560x1440; do
     xdotool windowsize --sync "$wid" "${size%x*}" "${size#*x}"
     sleep 2
