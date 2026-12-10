@@ -60,6 +60,14 @@ fi
 
 mkdir -p "$dist"
 case $target in
-    *windows*) (cd "$stage/.." && rm -f "$dist/$name.zip" && zip -qr "$dist/$name.zip" "$name") && echo "built $dist/$name.zip" ;;
+    *windows*)
+        # Git Bash on Windows has no zip; 7-Zip is what the build machines provide there.
+        rm -f "$dist/$name.zip"
+        if command -v zip >/dev/null 2>&1; then
+            (cd "$stage/.." && zip -qr "$dist/$name.zip" "$name")
+        else
+            (cd "$stage/.." && 7z a -tzip -bso0 "$dist/$name.zip" "$name")
+        fi
+        echo "built $dist/$name.zip" ;;
     *) tar -C "$stage/.." -czf "$dist/$name.tar.gz" "$name" && echo "built $dist/$name.tar.gz" ;;
 esac

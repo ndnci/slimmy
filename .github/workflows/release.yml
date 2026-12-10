@@ -1,0 +1,260 @@
+# Builds every package of a version when its tag (vX.Y.Z) is pushed, and prepares a draft
+# GitHub release with checksums, an SBOM and build provenance attestations.
+#
+# Nothing becomes public without a person: the release is created as a draft, in the
+# `release` environment (give it required reviewers in the repository settings), and a
+# maintainer publishes it after checking it. 0.x versions and versions with a suffix
+# (1.0.0-rc.1) are marked as pre-releases.
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  LINUX_PACKAGES: libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev
+
+jobs:
+  version:
+    name: Check the version
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: v
+        name: The tag, Cargo.toml and the changelog agree
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          cargo=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          [ "$version" = "$cargo" ] || { echo "tag $GITHUB_REF_NAME but Cargo.toml says $cargo" >&2; exit 1; }
+          grep -q "^## \[$version\]" CHANGELOG.md || { echo "CHANGELOG.md has no section for $version" >&2; exit 1; }
+          case "$version" in 0.* | *-*) prerelease=true ;; *) prerelease=false ;; esac
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >>"$GITHUB_OUTPUT"
+
+  common:
+    name: Manual pages, completions, licences
+    needs: version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo build --release --locked -p slimmy-cli
+      - run: cargo install cargo-about --locked
+      - run: packaging/dist.sh target/release/slimmy
+      - run: test -f target/dist/THIRD-PARTY-LICENSES.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: common
+          path: target/dist/
+          if-no-files-found: error
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: [version, common]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Built on the oldest supported glibc (2.35, Ubuntu 22.04).
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-22.04, deb: amd64 }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-22.04-arm, deb: arm64 }
+          - { target: aarch64-apple-darwin, os: macos-15 }
+          - { target: x86_64-apple-darwin, os: macos-15 }
+          - { target: x86_64-pc-windows-msvc, os: windows-2022 }
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      TARGET: ${{ matrix.target }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES
+      - run: rustup toolchain install stable --profile minimal --target "$TARGET" && rustup default stable
+      - run: cargo build --release --locked --workspace --target "$TARGET"
+      - uses: actions/download-artifact@v4
+        with:
+          name: common
+          path: target/dist/
+      - run: mkdir -p target/notes
+
+      - name: Archives
+        run: |
+          case "$TARGET" in
+            *windows*) editions="cli" ;;   # the daemon does not run on Windows yet
+            *) editions="cli headless desktop" ;;
+          esac
+          for edition in $editions; do
+            BIN_DIR="target/$TARGET/release" packaging/archive.sh "$edition" "$VERSION" "$TARGET"
+          done
+
+      - if: runner.os == 'Linux'
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: Debian and RPM packages
+        if: runner.os == 'Linux'
+        run: |
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.41.1
+          for package in cli headless desktop; do
+            for format in deb rpm; do
+              ARCH=${{ matrix.deb }} "$(go env GOPATH)/bin/nfpm" package -f "packaging/nfpm/slimmy-$package.yaml" -p "$format" -t target/dist/
+            done
+          done
+
+      - name: AppImage
+        if: runner.os == 'Linux'
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
+        run: |
+          arch=${TARGET%%-*}
+          curl -fsSL --proto '=https' -o "$RUNNER_TEMP/appimagetool" \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-$arch.AppImage"
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          PATH="$RUNNER_TEMP:$PATH" packaging/linux/appimage.sh "$VERSION" "$TARGET"
+
+      - name: Signing identity (only when its secrets are set)
+        if: runner.os == 'macOS'
+        env:
+          CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          if [ -z "$CERTIFICATE" ] || [ -z "$IDENTITY" ]; then
+            echo "No signing certificate: the build is ad-hoc signed."
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password=$(openssl rand -hex 16)
+          echo "$CERTIFICATE" | base64 --decode >"$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -P "$CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          security list-keychains -d user -s "$keychain"
+          rm -f "$RUNNER_TEMP/certificate.p12"
+          echo "MACOS_SIGNING_IDENTITY=$IDENTITY" >>"$GITHUB_ENV"
+          if [ -n "$APPLE_ID" ] && [ -n "$APPLE_TEAM_ID" ] && [ -n "$APPLE_APP_PASSWORD" ]; then
+            xcrun notarytool store-credentials slimmy --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD"
+            echo "MACOS_NOTARY_PROFILE=slimmy" >>"$GITHUB_ENV"
+          fi
+
+      - name: Application bundle and disk image
+        if: runner.os == 'macOS'
+        run: |
+          packaging/macos/build-app.sh "$VERSION" "$TARGET"
+          arch=${TARGET%%-*}
+          if [ -n "${MACOS_SIGNING_IDENTITY:-}" ] && [ -n "${MACOS_NOTARY_PROFILE:-}" ]; then
+            status="signed with a Developer ID and notarized"
+          elif [ -n "${MACOS_SIGNING_IDENTITY:-}" ]; then
+            status="signed with a Developer ID, **not notarized**"
+          else
+            status="**not signed** (ad-hoc signature only): right-click → Open the first time"
+          fi
+          echo "* macOS ($arch): $status." >"target/notes/macos-$arch.md"
+
+      - name: Windows installer
+        if: runner.os == 'Windows'
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          # Windows Installer versions are numeric only.
+          wix build packaging/windows/slimmy.wxs -arch x64 -d "Version=${VERSION%%-*}" \
+            -d "BinDir=target\\$TARGET\\release" -o "target\\dist\\Slimmy-$VERSION-x64.msi"
+          echo "* Windows: the installer is **not code-signed**; SmartScreen may warn the first time." >target/notes/windows.md
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-${{ matrix.target }}
+          if-no-files-found: error
+          path: |
+            target/dist/*.tar.gz
+            target/dist/*.zip
+            target/dist/*.deb
+            target/dist/*.rpm
+            target/dist/*.AppImage
+            target/dist/*.dmg
+            target/dist/*.msi
+            target/notes/
+
+  release:
+    name: Draft the release
+    needs: [version, build]
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      PRERELEASE: ${{ needs.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: build-*
+          path: artifacts/
+      - name: Collect the files
+        run: |
+          mkdir -p dist notes
+          find artifacts -path '*/notes/*' -type f -exec cp {} notes/ \;
+          find artifacts -type f -not -path '*/notes/*' -exec cp {} dist/ \;
+          ls -l dist
+      - uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: spdx-json
+          output-file: dist/slimmy-${{ needs.version.outputs.version }}.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - name: Checksums
+        run: cd dist && sha256sum -- * >SHA256SUMS
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*
+      - name: Release notes
+        run: |
+          awk -v v="$VERSION" '
+            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            on && /^## \[/ { exit }
+            on && /^\[[^]]+\]: / { next }
+            on { print }
+          ' CHANGELOG.md >notes.md
+          {
+            echo
+            echo "### Signing"
+            echo
+            cat notes/*.md 2>/dev/null || true
+            echo "* Linux packages and archives are not signed; check them against \`SHA256SUMS\` and with \`gh attestation verify <file> --repo $GITHUB_REPOSITORY\`."
+          } >>notes.md
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags="--draft --verify-tag"
+          [ "$PRERELEASE" = true ] && flags="$flags --prerelease"
+          # shellcheck disable=SC2086
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
+            --title "Slimmy $VERSION" --notes-file notes.md $flags

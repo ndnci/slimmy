@@ -173,6 +173,38 @@ run. Its use is described on the [benchmarks page](../benchmarks/index.md). Resu
 ever published from real runs; a workload that cannot run on a machine is recorded as skipped
 with the reason.
 
+## Continuous integration
+
+Every pull request and every change on `main` runs `.github/workflows/ci.yml`: formatting,
+Clippy, the tests on Linux, macOS and Windows (desktop included), a build with the minimum
+Rust version, the native backend tests on real Btrfs and XFS filesystems, `cargo deny`, the
+documentation build, a container build that is not pushed, and an archive that is installed
+into a throwaway home directory and uninstalled again. Its token can only read the
+repository.
+
+## Releasing
+
+Releases are cut by a maintainer, never automatically:
+
+1. Move the `[Unreleased]` entries of `CHANGELOG.md` under a `## [X.Y.Z] - YYYY-MM-DD`
+   heading and set `version` in the root `Cargo.toml` to `X.Y.Z`.
+2. Commit, then tag `vX.Y.Z` and push the tag.
+3. `.github/workflows/release.yml` checks that the tag, `Cargo.toml` and the changelog
+   agree, builds every package on its own platform, and creates a **draft** release with
+   `SHA256SUMS`, an SBOM and build provenance attestations. The release notes are the
+   changelog section, followed by whether each macOS and Windows package was signed.
+4. A maintainer checks the draft and publishes it. Versions 0.x and versions with a suffix
+   are marked as pre-releases.
+
+`.github/workflows/container.yml` publishes the container image (`edge` from `main`, the
+version tags from a release tag). Release and image jobs run in the `release` environment:
+give it required reviewers in the repository settings so that nothing is published without
+a person approving it.
+
+macOS signing and notarization happen only when the `MACOS_CERTIFICATE`,
+`MACOS_CERTIFICATE_PASSWORD`, `MACOS_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_TEAM_ID` and
+`APPLE_APP_PASSWORD` secrets are set. Windows packages are not signed yet.
+
 ## Where things are
 
 The [architecture page](../architecture.md) describes every crate and how they work together.

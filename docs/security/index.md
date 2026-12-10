@@ -40,6 +40,8 @@ released, then disclosed in an advisory that credits you unless you prefer other
 * `Cargo.lock` is committed and release builds use `--locked`.
 * Releases publish `SHA256SUMS`, an SBOM and build provenance attestations; the install
   script refuses an archive whose checksum does not match.
+* Release packages are built by CI from a version tag and drafted automatically, but only a
+  maintainer publishes them. CI jobs that check changes have a read-only token.
 * `unsafe` code is limited to operating-system calls, each one justified by a `// SAFETY:`
   comment.
 
