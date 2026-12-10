@@ -60,7 +60,7 @@ jobs:
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: Swatinem/rust-cache@v2
       # The whole workspace, desktop included, so that every platform's build is checked.
-      - run: cargo test --workspace --locked
+      - run: cargo test --workspace --locked --no-fail-fast
         env:
           SLIMMY_LANG: en
 
