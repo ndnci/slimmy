@@ -76,6 +76,7 @@ pub fn iso_date(timestamp: i64) -> String {
 /// The model of the disk holding `path`, from sysfs: the block device of the filesystem is
 /// found by its number, and a partition takes its model from the disk it belongs to. Empty
 /// when there is none to read (a virtual machine's disk often has none, an overlay never).
+#[cfg(target_os = "linux")]
 fn disk_model(path: &Path) -> String {
     use std::os::unix::fs::MetadataExt;
     let Ok(metadata) = std::fs::metadata(path) else { return String::new() };
@@ -87,6 +88,12 @@ fn disk_model(path: &Path) -> String {
         .map(|dir| std::fs::read_to_string(dir.join("device/model")).unwrap_or_default().trim().to_string())
         .find(|model| !model.is_empty())
         .unwrap_or_default()
+}
+
+/// sysfs is Linux's; elsewhere the model is not looked up.
+#[cfg(not(target_os = "linux"))]
+fn disk_model(_: &Path) -> String {
+    String::new()
 }
 
 impl Environment {
