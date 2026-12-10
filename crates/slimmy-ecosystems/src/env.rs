@@ -229,21 +229,30 @@ pub(crate) fn cargo_target_dir(dir: &Path) -> Option<PathBuf> {
 mod tests {
     use super::*;
 
+    /// An absolute path on this platform from a Unix-style one: Windows needs a drive.
+    fn abs(path: &str) -> PathBuf {
+        PathBuf::from(text(path))
+    }
+
+    fn text(path: &str) -> String {
+        if cfg!(windows) { format!("C:{path}") } else { path.to_string() }
+    }
+
     fn env() -> Env {
-        Env::new("/home/dev", Os::Linux)
+        Env::new(abs("/home/dev"), Os::Linux)
     }
 
     #[test]
     fn templates_expand_home_variables_and_fallbacks() {
         let mut e = env();
-        assert_eq!(e.expand("~/.npm/_cacache"), Some("/home/dev/.npm/_cacache".into()));
-        assert_eq!(e.expand("{cache}/pip"), Some("/home/dev/.cache/pip".into()));
-        assert_eq!(e.expand("${CARGO_HOME:-~/.cargo}/registry"), Some("/home/dev/.cargo/registry".into()));
-        assert_eq!(e.expand("${GOMODCACHE:-${GOPATH:-~/go}/pkg/mod}"), Some("/home/dev/go/pkg/mod".into()));
-        e.set("GOPATH", "/data/go").set("CARGO_HOME", "/opt/cargo").set("XDG_CACHE_HOME", "/var/cache/dev");
-        assert_eq!(e.expand("${GOMODCACHE:-${GOPATH:-~/go}/pkg/mod}"), Some("/data/go/pkg/mod".into()));
-        assert_eq!(e.expand("${CARGO_HOME:-~/.cargo}/registry"), Some("/opt/cargo/registry".into()));
-        assert_eq!(e.expand("{cache}/pip"), Some("/var/cache/dev/pip".into()));
+        assert_eq!(e.expand("~/.npm/_cacache"), Some(abs("/home/dev/.npm/_cacache")));
+        assert_eq!(e.expand("{cache}/pip"), Some(abs("/home/dev/.cache/pip")));
+        assert_eq!(e.expand("${CARGO_HOME:-~/.cargo}/registry"), Some(abs("/home/dev/.cargo/registry")));
+        assert_eq!(e.expand("${GOMODCACHE:-${GOPATH:-~/go}/pkg/mod}"), Some(abs("/home/dev/go/pkg/mod")));
+        e.set("GOPATH", &text("/data/go")).set("CARGO_HOME", &text("/opt/cargo")).set("XDG_CACHE_HOME", &text("/var/cache/dev"));
+        assert_eq!(e.expand("${GOMODCACHE:-${GOPATH:-~/go}/pkg/mod}"), Some(abs("/data/go/pkg/mod")));
+        assert_eq!(e.expand("${CARGO_HOME:-~/.cargo}/registry"), Some(abs("/opt/cargo/registry")));
+        assert_eq!(e.expand("{cache}/pip"), Some(abs("/var/cache/dev/pip")));
     }
 
     #[test]
@@ -261,12 +270,12 @@ mod tests {
 
     #[test]
     fn platform_directories_follow_the_platform() {
-        let mac = Env::new("/Users/dev", Os::Macos);
-        assert_eq!(mac.expand("{cache}/pip"), Some("/Users/dev/Library/Caches/pip".into()));
-        let mut win = Env::new("/c/Users/dev", Os::Windows);
+        let mac = Env::new(abs("/Users/dev"), Os::Macos);
+        assert_eq!(mac.expand("{cache}/pip"), Some(abs("/Users/dev/Library/Caches/pip")));
+        let mut win = Env::new(abs("/c/Users/dev"), Os::Windows);
         assert_eq!(win.expand("{localappdata}/pip/Cache"), None);
-        win.set("LOCALAPPDATA", "/c/Users/dev/AppData/Local");
-        assert_eq!(win.expand("{localappdata}/pip/Cache"), Some("/c/Users/dev/AppData/Local/pip/Cache".into()));
+        win.set("LOCALAPPDATA", &text("/c/Users/dev/AppData/Local"));
+        assert_eq!(win.expand("{localappdata}/pip/Cache"), Some(abs("/c/Users/dev/AppData/Local/pip/Cache")));
     }
 
     #[test]
