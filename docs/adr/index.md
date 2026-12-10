@@ -18,3 +18,4 @@ costs. A decision is changed by a new record that supersedes the old one, never 
 | [0011](./0011-i18n.md) | Fluent catalogues shared by every interface | Accepted |
 | [0012](./0012-automation-never-deletes.md) | Automatic work never deletes | Accepted |
 | [0013](./0013-in-place-migration.md) | Move a folder in place, batch by batch, when the disk is nearly full | Accepted |
+| [0014](./0014-cross-project-sharing.md) | No shared store per volume for now: duplicates across projects are mostly packages, which their tools can share | Deferred |
