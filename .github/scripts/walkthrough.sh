@@ -69,6 +69,8 @@ quit() {
     done
 }
 shot() { # name
+    # `import` with no window waits for a click: never let it.
+    [ -n "$wid" ] || { echo "error: no Slimmy window to capture for $1" >&2; exit 1; }
     xdotool mousemove --window "$wid" 4 4
     sleep 1
     import -window "$wid" "$out/$1.png"

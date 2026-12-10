@@ -411,9 +411,16 @@ pub fn switch_to_main(state: Entity<AppState>, window: &mut Window, cx: &mut App
     if window.is_maximized() || (current.width >= MAIN_SIZE.width && current.height >= MAIN_SIZE.height) {
         return;
     }
-    // The new window exists before the old one goes, so the application never has none.
-    open_window(state, false, cx);
-    window.remove_window();
+    // The old window goes once the new one exists (opening one is deferred): with no window
+    // in between, the application would take itself for closed and quit.
+    let old = window.window_handle();
+    let opening = open_window(state, false, cx);
+    cx.spawn(async move |cx| {
+        if opening.await.is_ok() {
+            let _ = cx.update_window(old, |_, window, _| window.remove_window());
+        }
+    })
+    .detach();
 }
 
 pub fn open(state: Entity<AppState>, onboarding: bool, cx: &mut App) {
@@ -427,11 +434,11 @@ pub fn open(state: Entity<AppState>, onboarding: bool, cx: &mut App) {
         });
         return;
     }
-    open_window(state, onboarding, cx);
+    open_window(state, onboarding, cx).detach();
 }
 
 /// A new window, centred on the screen: the guide's size or the application's.
-fn open_window(state: Entity<AppState>, onboarding: bool, cx: &mut App) {
+fn open_window(state: Entity<AppState>, onboarding: bool, cx: &mut App) -> gpui::Task<gpui::Result<gpui::WindowHandle<Root>>> {
     let bounds = Bounds::centered(None, if onboarding { ONBOARDING_SIZE } else { MAIN_SIZE }, cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -441,7 +448,7 @@ fn open_window(state: Entity<AppState>, onboarding: bool, cx: &mut App) {
         icon: crate::assets::rasterize(crate::assets::APP_ICON, 256).and_then(|px| image::RgbaImage::from_raw(256, 256, px)).map(Arc::new),
         ..Default::default()
     };
-    cx.open_window(options, move |window, cx| cx.new(|cx| Root::new(state, onboarding, window, cx))).detach();
+    cx.open_window(options, move |window, cx| cx.new(|cx| Root::new(state, onboarding, window, cx)))
 }
 
 // -- Sidebar ------------------------------------------------------------------------------------
