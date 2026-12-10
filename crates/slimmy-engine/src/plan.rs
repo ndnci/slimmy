@@ -409,6 +409,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "linux")] // the store backend the folders move into
     fn a_volume_short_of_space_has_quiet_folders_moved_sooner_unless_turned_off() {
         let now = 1_000_000;
         let mut quiet = target("/home/dev/code/app/target", 1 << 30, Tier::Hot);
