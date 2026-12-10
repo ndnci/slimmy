@@ -56,6 +56,18 @@ fn make_writable(root: &Path) {
     let _ = std::fs::set_permissions(root.join("readonly"), std::fs::Permissions::from_mode(0o755));
 }
 
+/// Whether the filesystem under `dir` leaves a hole where a file was never written, the way
+/// export skips runs of zeros. Not every filesystem does, whatever the program asks.
+fn makes_holes(dir: &Path) -> bool {
+    let probe = dir.join("hole-probe");
+    let file = std::fs::File::create(&probe).unwrap();
+    std::os::unix::fs::FileExt::write_all_at(&file, b"end", 1 << 20).unwrap();
+    file.sync_all().unwrap();
+    let sparse = std::fs::metadata(&probe).unwrap().blocks() * 512 < 1 << 19;
+    std::fs::remove_file(&probe).unwrap();
+    sparse
+}
+
 #[test]
 fn import_then_export_reproduces_the_tree_exactly() {
     let dir = tempfile::tempdir().unwrap();
@@ -92,7 +104,9 @@ fn import_then_export_reproduces_the_tree_exactly() {
     assert_eq!((secret.mtime(), secret.mtime_nsec()), (1_000_000_000, 123_456_789));
     let sparse = std::fs::metadata(restored.join("sparse.bin")).unwrap();
     assert_eq!(sparse.len(), 1 << 20);
-    assert!(sparse.blocks() * 512 < 1 << 19, "the hole is still a hole");
+    if makes_holes(restored.parent().unwrap()) {
+        assert!(sparse.blocks() * 512 < 1 << 19, "the hole is still a hole");
+    }
     make_writable(&source);
     make_writable(&restored);
 }
