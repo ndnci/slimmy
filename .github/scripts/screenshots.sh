@@ -115,6 +115,14 @@ capture() { # theme
         name=${screen#*:}
         xdotool windowfocus --sync "$wid" key "ctrl+$key"
         sleep 3
+        if [ "$name" = docker ]; then
+            # "Analyze Docker", centred in the empty state (window pixels, scale 2), then the
+            # pointer moves away so that nothing shows as hovered.
+            xdotool mousemove --window "$wid" 1403 678 click 1
+            sleep 8
+            xdotool mousemove --window "$wid" 2300 1580
+            sleep 1
+        fi
         import -window "$wid" "$out/$name-$1.png"
         echo "  $name-$1.png"
     done
