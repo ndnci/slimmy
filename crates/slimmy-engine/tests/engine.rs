@@ -647,3 +647,55 @@ fn cleanup_deletes_only_what_is_proven_regenerable() {
     assert!(refused(engine.clean(&manual, &cancel)));
     assert_eq!(mount::state(&manual), MountState::Mounted);
 }
+
+#[test]
+fn a_tool_cache_inside_a_target_is_measured_offered_and_removed_alone() {
+    let bench = Bench::new();
+    let engine = &bench.engine;
+    let cancel = CancelToken::new();
+    let refused = |result: Result<u64>| matches!(result, Err(Error::Refused(_)));
+    let project = bench.home().join("crate");
+    let target = project.join("target");
+    fs::create_dir_all(&target).unwrap();
+    fs::write(project.join("Cargo.toml"), "[package]\nname = \"demo\"\n").unwrap();
+    fs::write(target.join("CACHEDIR.TAG"), "Signature: 8a477f597d28d172789f06886806bc55\n").unwrap();
+    let mut seed = 7u64;
+    let mut put = |dir: PathBuf, files: usize| {
+        fs::create_dir_all(&dir).unwrap();
+        for file in 0..files {
+            fs::write(dir.join(format!("f{file}.bin")), source_text(&mut seed, 1 << 20)).unwrap();
+        }
+    };
+    let debug = target.join("debug/incremental");
+    let cross = target.join("x86_64-unknown-linux-gnu/release/incremental");
+    put(debug.join("demo-1abc/s-xyz"), 40);
+    put(cross.join("demo-2def"), 36);
+    put(target.join("debug/deps"), 4);
+    // The same name outside a target proves nothing.
+    let lookalike = bench.home().join("notes/debug/incremental");
+    put(lookalike.clone(), 1);
+
+    let report = engine.scan(ScanMode::Custom, vec![bench.home()], &NoProgress, &cancel).unwrap();
+    let found = report.targets().find(|t| t.path == target).expect("the target is found");
+    let mut parts: Vec<&Path> = found.caches.iter().map(|c| c.path.as_path()).collect();
+    parts.sort();
+    assert_eq!(parts, [debug.as_path(), cross.as_path()]);
+    assert!(found.caches.iter().all(|c| c.reclaimable >= 36 << 20 && c.files >= 36));
+
+    // Offered only on request, one line per cache, never selected; the target, freshly
+    // built, is not offered whole.
+    let plan = engine.plan(&report, &PlanOptions { include_cleanup: true, ..Default::default() });
+    let offered: Vec<&slimmy_core::plan::Action> = plan.actions.iter().filter(|a| a.reason == "rebuildable-cache").collect();
+    assert_eq!(offered.len(), 2);
+    assert!(offered.iter().all(|a| !a.selected && matches!(&a.kind, ActionKind::CleanDirectory { path } if path != &target)));
+    assert!(engine.plan(&report, &PlanOptions::default()).actions.iter().all(|a| a.reason != "rebuildable-cache"));
+
+    // Only a declared cache: not its neighbours, not a lookalike.
+    assert!(refused(engine.clean(&target.join("debug/deps"), &cancel)));
+    assert!(refused(engine.clean(&target.join("debug"), &cancel)));
+    assert!(refused(engine.clean(&lookalike, &cancel)));
+    assert!(engine.clean(&debug, &cancel).unwrap() >= 40 << 20);
+    assert!(engine.clean(&cross, &cancel).unwrap() >= 36 << 20);
+    assert!(!debug.exists() && !cross.exists());
+    assert!(target.join("debug/deps/f0.bin").exists() && target.join("CACHEDIR.TAG").exists() && lookalike.join("f0.bin").exists());
+}

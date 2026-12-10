@@ -179,6 +179,7 @@ reason-recently-used = yakın zamanda kullanıldı
 reason-unsupported = bu dosya sisteminde desteklenmiyor
 reason-compressible-content = sıkıştırılabilir içerik
 reason-unused-regenerable = yeniden üretilebilir ve kullanılmıyor
+reason-rebuildable-cache = araç önbelleği, kendiliğinden yeniden oluşur
 reason-duplicate-content = aynı dosyalar
 
 kind-dependencies = bağımlılıklar

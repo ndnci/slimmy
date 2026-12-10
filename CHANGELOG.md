@@ -9,6 +9,10 @@ contain breaking changes; they are always called out.
 
 ### Added
 
+- **Cleanup**: in a folder still in use, the tool caches inside are offered for deletion on
+  their own, never selected: Cargo's `*/incremental`, `.next/cache`, `node_modules/.cache`.
+  Rules declare them with the new `caches` key; the scanner measures each one.
+
 - **Automation**: on a volume short of space (`automation.disk_pressure_percent`), the daemon
   now runs at least every 30 minutes and moves folders left alone for 15 minutes, instead of
   waiting two hours. `automation.act_on_disk_pressure` (on by default) turns it off. Before,

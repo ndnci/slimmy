@@ -233,6 +233,20 @@ impl Engine {
         None
     }
 
+    /// A tool cache inside a recognized target (`target/debug/incremental`), described by the
+    /// rule of that target. Only for removal: such a directory is never a unit of its own.
+    pub fn recognize_cache(&self, path: &Path) -> Option<Candidate> {
+        for owner in path.ancestors().skip(1).take(3) {
+            let Some(target) = self.recognize(owner) else { continue };
+            let relative = path.strip_prefix(owner).ok()?;
+            if target.regenerable && slimmy_ecosystems::is_cache(self.registry.caches(&target.rule), relative) {
+                return Some(Candidate { path: path.to_path_buf(), ..target });
+            }
+            return None; // the nearest target decides
+        }
+        None
+    }
+
     // ───────────────────────────── Managed directories ─────────────────────────────
 
     pub fn managed(&self) -> Vec<ManagedStatus> {

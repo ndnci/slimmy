@@ -205,6 +205,21 @@ pub struct Target {
     /// in-place optimizations are ever proposed for it.
     #[serde(default)]
     pub link_source: bool,
+    /// Directories inside the target that only hold a tool's own cache, which the tool
+    /// rebuilds by itself (`target/debug/incremental`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub caches: Vec<CachePart>,
+}
+
+/// A cache directory inside a target, measured on its own.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CachePart {
+    pub path: PathBuf,
+    pub files: u64,
+    /// Bytes on disk its files hold alone: what removing it gives back.
+    pub reclaimable: u64,
+    /// Seconds since the Unix epoch of its newest modification.
+    pub newest_mtime: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

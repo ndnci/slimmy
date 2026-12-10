@@ -63,6 +63,7 @@ stable.
 | `when` | `[]` | Conditions on the project folder; at least one must hold. Empty: the manifest is enough. |
 | `regenerable` | `true` | Whether tools can rebuild the content. Only regenerable folders are ever offered for deletion. |
 | `recursive` | `false` | Match at any depth below the project, not only next to the manifest (`__pycache__`). Needs a literal one-component `path` and `requires`. |
+| `caches` | `[]` | Folders inside the target that only hold the tool's own cache, which it rebuilds by itself (`["*/incremental", "*/*/incremental"]`). Each can be offered for deletion alone while the target is in use. Relative paths, at most three levels, a component may be `*` except the last. Only in a regenerable target. |
 
 ## `[[adapter.global]]`
 
@@ -74,6 +75,7 @@ stable.
 | `kind` | `global-cache` | `global-cache` or `toolchain` (or a project kind). |
 | `regenerable` | `true` | As for targets. Use `false` for toolchains and anything not rebuilt automatically. |
 | `link_source` | `false` | Other places link into this one (the pnpm store): never moved, never deleted. |
+| `caches` | `[]` | As for targets. |
 
 ## Conditions
 
@@ -106,7 +108,8 @@ Rules that could match on a name alone, or reach outside what they describe, are
 * an adapter with targets needs `manifests`;
 * a `*` target needs `requires`; a recursive target needs `requires` and a literal name;
 * a global location needs `markers`;
-* `global-cache` and `toolchain` are for global locations only.
+* `global-cache` and `toolchain` are for global locations only;
+* `caches` end with a literal name, at most three levels down, in a regenerable rule.
 
 Whatever the rules say, Slimmy never touches a Git repository, a mount point, another user's
 files, or a protected folder ([details](../guide/projects.md#protecting-and-excluding)).

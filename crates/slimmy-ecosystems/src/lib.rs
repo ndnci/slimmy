@@ -169,6 +169,19 @@ impl Registry {
         !self.disabled.contains(rule)
     }
 
+    /// The tool caches a rule (`rust.target`) declares inside what it matches; empty when none.
+    pub fn caches(&self, rule: &str) -> &[String] {
+        for adapter in &self.adapters {
+            if let Some(target) = adapter.targets.iter().find(|t| adapter.rule_id(&t.def.id) == rule) {
+                return &target.def.caches;
+            }
+            if let Some(global) = adapter.globals.iter().find(|g| adapter.rule_id(&g.id) == rule) {
+                return &global.caches;
+            }
+        }
+        &[]
+    }
+
     /// Inspect one directory: is it a project, and which of its children are proven targets.
     pub fn inspect(&self, dir: &Path, listing: &Listing) -> DirFindings {
         let mut findings = DirFindings::default();
@@ -342,6 +355,16 @@ impl Registry {
         }
         out
     }
+}
+
+/// Is `relative`, a path below a target, one of the cache directories `patterns` describe?
+/// Each pattern component is a literal name or `*`, which matches any name.
+pub fn is_cache(patterns: &[String], relative: &Path) -> bool {
+    let components: Vec<&std::ffi::OsStr> = relative.iter().collect();
+    patterns.iter().any(|pattern| {
+        let parts: Vec<&str> = pattern.split('/').collect();
+        parts.len() == components.len() && parts.iter().zip(&components).all(|(part, name)| *part == "*" || std::ffi::OsStr::new(part) == *name)
+    })
 }
 
 fn candidate(adapter: &Adapter, rule: &str, path: PathBuf, kind: TargetKind, evidence: PathBuf, regenerable: bool, link_source: bool) -> Candidate {

@@ -175,7 +175,10 @@ pub fn scan(options: &ScanOptions, registry: &Registry, env: &Env, sink: &dyn Pr
         let queue: WorkQueue<usize> = WorkQueue::new();
         (0..tasks.len()).for_each(|index| queue.push(index));
         let outcome = queue.run(options.workers, cancel, |index, _| {
-            let path = tasks[index].lock().unwrap_or_else(|e| e.into_inner()).candidate.path.clone();
+            let (path, rule) = {
+                let task = tasks[index].lock().unwrap_or_else(|e| e.into_inner());
+                (task.candidate.path.clone(), task.candidate.rule.clone())
+            };
             let volume = volumes::volume_for(boundaries.volumes(), &path);
             let measure = Measure {
                 shared: &shared,
@@ -185,6 +188,7 @@ pub fn scan(options: &ScanOptions, registry: &Registry, env: &Env, sink: &dyn Pr
                 block_size: options.block_size as u64,
                 duplicate_min_size: options.find_duplicates.then_some(options.duplicate_min_size),
                 uid,
+                caches: registry.caches(&rule),
             };
             let measured = measure.run(&path).unwrap_or_default();
             let mut task = tasks[index].lock().unwrap_or_else(|e| e.into_inner());
@@ -305,6 +309,7 @@ pub fn scan(options: &ScanOptions, registry: &Registry, env: &Env, sink: &dyn Pr
             newest_mtime: newest,
             managed: task.managed,
             link_source: task.candidate.link_source,
+            caches: task.measured.caches,
         };
         match task.project {
             Some(index) => projects[index].targets.push(target),

@@ -53,6 +53,11 @@ pub struct TargetDef {
     /// Match at any depth below the project, not only next to the manifest.
     #[serde(default)]
     pub recursive: bool,
+    /// Directories inside this one that only hold a tool's own cache (`*/incremental`): the
+    /// tool rebuilds them without help, so each can be offered for removal on its own while
+    /// the rest stays. Relative paths; a component may be `*`.
+    #[serde(default)]
+    pub caches: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -69,6 +74,11 @@ pub struct GlobalDef {
     pub regenerable: bool,
     #[serde(default)]
     pub link_source: bool,
+    /// Directories inside this one that only hold a tool's own cache (`*/incremental`): the
+    /// tool rebuilds them without help, so each can be offered for removal on its own while
+    /// the rest stays. Relative paths; a component may be `*`.
+    #[serde(default)]
+    pub caches: Vec<String>,
 }
 
 fn yes() -> bool {
@@ -90,6 +100,21 @@ fn check_pattern(owner: &str, pattern: &str) -> Result<(), String> {
         || pattern.contains('\\')
         || pattern.split('/').any(|c| c.is_empty() || c == "." || c == "..");
     if bad { Err(format!("{owner}: `{pattern}` must be a relative path without `.` or `..`")) } else { Ok(()) }
+}
+
+fn check_caches(owner: &str, caches: &[String], regenerable: bool) -> Result<(), String> {
+    if !caches.is_empty() && !regenerable {
+        return Err(format!("{owner}: `caches` only make sense in something its tools can rebuild"));
+    }
+    for pattern in caches {
+        check_pattern(owner, pattern)?;
+        let components: Vec<&str> = pattern.split('/').collect();
+        // Deep enough for `<triple>/<profile>/incremental`; a bare `*` would be anything at all.
+        if components.len() > 3 || components.last().is_some_and(|last| last.contains('*')) {
+            return Err(format!("{owner}: cache `{pattern}` must end with a literal name, at most three levels down"));
+        }
+    }
+    Ok(())
 }
 
 impl RuleFile {
@@ -137,6 +162,7 @@ impl AdapterDef {
             for spec in &target.when {
                 Condition::parse(spec).map_err(|e| format!("{owner}: {e}"))?;
             }
+            check_caches(&owner, &target.caches, target.regenerable)?;
         }
         for global in &self.global {
             let owner = format!("rule `{}.{}`", self.id, global.id);
@@ -155,6 +181,7 @@ impl AdapterDef {
             for pattern in &global.markers {
                 check_pattern(&owner, pattern)?;
             }
+            check_caches(&owner, &global.caches, global.regenerable)?;
         }
         Ok(())
     }
@@ -163,6 +190,7 @@ impl AdapterDef {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
 
     #[test]
     fn the_builtin_rules_are_valid() {
@@ -213,5 +241,27 @@ mod tests {
         assert!(rejected("[[adapter]]\nid='x'\nmanifests=['X']\n[[adapter.target]]\nid='t'\npath='out'\nkind='global-cache'\n").contains("reserved"));
         assert!(rejected("[[adapter]]\nid='Bad Id'\n").contains("lowercase"));
         assert!(rejected("[[adapter]]\nid='x'\nsurprise=1\n").contains("surprise"));
+    }
+
+    #[test]
+    fn caches_are_named_directories_a_few_levels_down_in_something_rebuildable() {
+        let rule = |caches: &str, regenerable: bool| {
+            format!(
+                "[[adapter]]\nid='x'\nmanifests=['X']\n[[adapter.target]]\nid='t'\npath='out'\nkind='build-artifacts'\nregenerable={regenerable}\ncaches=[{caches}]\n"
+            )
+        };
+        assert!(RuleFile::parse(&rule("'cache', '*/incremental', '*/*/incremental'", true)).is_ok());
+        for bad in ["'*'", "'a/*'", "'a/b/c/d'", "'../up'", "'/abs'", "''"] {
+            assert!(RuleFile::parse(&rule(bad, true)).is_err(), "{bad}");
+        }
+        assert!(rejected(&rule("'cache'", false)).contains("rebuild"));
+
+        let patterns = vec!["*/incremental".to_string(), ".cache".to_string()];
+        assert!(crate::is_cache(&patterns, Path::new("debug/incremental")));
+        assert!(crate::is_cache(&patterns, Path::new(".cache")));
+        assert!(!crate::is_cache(&patterns, Path::new("incremental")));
+        assert!(!crate::is_cache(&patterns, Path::new("a/b/incremental")));
+        assert!(!crate::is_cache(&patterns, Path::new("pkg/.cache")));
+        assert!(!crate::is_cache(&[], Path::new(".cache")));
     }
 }

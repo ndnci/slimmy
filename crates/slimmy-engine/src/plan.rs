@@ -103,6 +103,27 @@ pub fn build(report: &ScanReport, config: &Config, options: &PlanOptions) -> Pla
         let volume = volumes::volume_for(&report.volumes, path);
         let backend = volume.and_then(|v| backend::compression_backend(v, config.compression.experimental_backends));
 
+        // Irreversible cleanup is offered on request only, for what tools can rebuild; never
+        // selected on the user's behalf, never automatic.
+        let offer_cleanup = options.include_cleanup && !options.automatic && target.regenerable && !target.active && !target.link_source;
+        let cleanable = offer_cleanup && target.kind != TargetKind::Toolchain && target.tier == Tier::Cold && target.estimate.cleanup > 0;
+        if offer_cleanup && !cleanable {
+            // In a target still in use, the tool's own cache alone: the build starts it again
+            // by itself, a little slower once. Listed first, so it goes before any move.
+            for part in target.caches.iter().filter(|part| part.reclaimable >= MIN_WORTHWHILE_SAVINGS) {
+                push(
+                    &mut plan,
+                    ActionKind::CleanDirectory { path: part.path.clone() },
+                    "rebuildable-cache",
+                    Some(target),
+                    part.reclaimable,
+                    Risk::Low,
+                    Reversibility::Irreversible,
+                    false,
+                );
+            }
+        }
+
         // Transparent compression.
         let compress_allowed = !options.automatic || config.automation.compress;
         match backend {
@@ -149,11 +170,8 @@ pub fn build(report: &ScanReport, config: &Config, options: &PlanOptions) -> Pla
             }
         }
 
-        // Irreversible cleanup: offered on request, for what tools can rebuild and nobody
-        // touched for a long time; never selected on the user's behalf, never automatic.
-        let cleanable =
-            target.regenerable && target.kind != TargetKind::Toolchain && target.tier == Tier::Cold && !target.active && !target.link_source;
-        if options.include_cleanup && !options.automatic && cleanable && target.estimate.cleanup > 0 {
+        // The whole directory, once nobody touched it for a long time.
+        if cleanable {
             // Dependencies need the network and a lock file to come back; build output does not.
             let risk = if target.kind == TargetKind::Dependencies || target.kind == TargetKind::GlobalCache { Risk::Medium } else { Risk::Low };
             push(
@@ -230,6 +248,7 @@ mod tests {
             newest_mtime: None,
             managed: false,
             link_source: false,
+            caches: Vec::new(),
         }
     }
 

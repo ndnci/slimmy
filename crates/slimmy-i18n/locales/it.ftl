@@ -221,6 +221,7 @@ reason-recently-used = usata di recente
 reason-unsupported = non supportato su questo file system
 reason-compressible-content = contenuto comprimibile
 reason-unused-regenerable = rigenerabile e inutilizzata
+reason-rebuildable-cache = cache dello strumento, si ricostruisce da sola
 reason-duplicate-content = file identici
 
 kind-dependencies = dipendenze

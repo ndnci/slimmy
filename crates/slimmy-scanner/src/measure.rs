@@ -4,7 +4,7 @@
 use crate::shared::{Shared, io_code};
 use crate::walk::{Boundaries, Crossing};
 use slimmy_core::Result;
-use slimmy_core::model::SizeInfo;
+use slimmy_core::model::{CachePart, SizeInfo};
 use slimmy_dedup::Candidate as DuplicateCandidate;
 use slimmy_platform::fsmeta::{FileId, FileMeta, is_precompressed_name};
 use std::collections::HashMap;
@@ -71,6 +71,8 @@ pub struct Measured {
     pub duplicates: Vec<DuplicateCandidate>,
     /// The walk was interrupted; figures are partial.
     pub partial: bool,
+    /// The tool caches found inside, measured on their own (also counted in `size`).
+    pub caches: Vec<CachePart>,
 }
 
 pub struct Measure<'a> {
@@ -83,6 +85,8 @@ pub struct Measure<'a> {
     /// Collect duplicate candidates at least this large; `None` collects nothing.
     pub duplicate_min_size: Option<u64>,
     pub uid: u32,
+    /// Cache directories the target's rule declares (`*/incremental`).
+    pub caches: &'a [String],
 }
 
 impl Measure<'_> {
@@ -97,8 +101,9 @@ impl Measure<'_> {
         }
         out.size.dirs = 1;
         out.size.physical = root_md.physical;
-        let mut stack: Vec<(PathBuf, u64)> = vec![(root.to_path_buf(), root_md.id.dev)];
-        while let Some((dir, dev)) = stack.pop() {
+        // Each directory with its device, its depth below the root and the cache it lies in.
+        let mut stack: Vec<(PathBuf, u64, usize, Option<usize>)> = vec![(root.to_path_buf(), root_md.id.dev, 0, None)];
+        while let Some((dir, dev, depth, cache)) = stack.pop() {
             if self.shared.cancel.checkpoint().is_err() {
                 out.partial = true;
                 break;
@@ -130,12 +135,25 @@ impl Measure<'_> {
                     }
                     out.size.dirs += 1;
                     out.size.physical += md.physical;
-                    stack.push((path, md.id.dev));
+                    let cache = cache.or_else(|| {
+                        let relative = path.strip_prefix(root).ok()?;
+                        (depth < 3 && slimmy_ecosystems::is_cache(self.caches, relative)).then(|| {
+                            out.caches.push(CachePart { path: path.clone(), ..CachePart::default() });
+                            out.caches.len() - 1
+                        })
+                    });
+                    if let Some(index) = cache {
+                        out.caches[index].reclaimable += md.physical;
+                    }
+                    stack.push((path, md.id.dev, depth + 1, cache));
                     continue;
                 }
                 if md.is_symlink {
                     // The link itself is content of the tree; what it points to is not.
                     out.size.physical += md.physical;
+                    if let Some(index) = cache {
+                        out.caches[index].reclaimable += md.physical;
+                    }
                     continue;
                 }
                 if !md.is_file {
@@ -146,6 +164,14 @@ impl Measure<'_> {
                     seen.0 += 1;
                     if seen.0 > 1 {
                         continue; // another name of a file already counted
+                    }
+                }
+                if let Some(part) = cache.map(|index| &mut out.caches[index]) {
+                    part.files += 1;
+                    part.newest_mtime = Some(part.newest_mtime.map_or(md.mtime, |newest| newest.max(md.mtime)));
+                    // A file with other names stays on disk when this one goes.
+                    if md.nlink == 1 {
+                        part.reclaimable += md.physical;
                     }
                 }
                 files += 1;

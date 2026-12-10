@@ -204,6 +204,7 @@ reason-recently-used = недавно использовался
 reason-unsupported = не поддерживается на этой файловой системе
 reason-compressible-content = сжимаемое содержимое
 reason-unused-regenerable = восстановимо и не используется
+reason-rebuildable-cache = кэш инструмента, создаётся заново сам
 reason-duplicate-content = одинаковые файлы
 
 kind-dependencies = зависимости

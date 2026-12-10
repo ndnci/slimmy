@@ -111,3 +111,9 @@ Only folders that are regenerable, cold, idle, not a toolchain and not a source 
 elsewhere are offered. Right before deleting, Slimmy checks again that the folder is still
 recognized by its adapter, still idle, still yours and still unprotected. Dependencies are
 marked medium risk: getting them back needs the network and a lock file.
+
+A folder still in use is not offered whole, but the tool caches inside it are, each on its own
+line, from 16 MiB: Cargo's incremental state (`target/debug/incremental`, often the largest
+part of `target/`), `.next/cache`, and `node_modules/.cache`. The tool starts them again by
+itself; the next build is a little slower, nothing else changes. A cache inside a folder
+Slimmy serves from a store is not deleted on its own.

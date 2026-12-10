@@ -179,6 +179,7 @@ reason-recently-used = 最近使用过
 reason-unsupported = 此文件系统不支持
 reason-compressible-content = 可压缩内容
 reason-unused-regenerable = 可重新生成且未使用
+reason-rebuildable-cache = 工具缓存，会自动重建
 reason-duplicate-content = 相同文件
 
 kind-dependencies = 依赖

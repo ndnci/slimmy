@@ -225,6 +225,7 @@ reason-recently-used = used recently
 reason-unsupported = not supported on this filesystem
 reason-compressible-content = compressible content
 reason-unused-regenerable = regenerable and unused
+reason-rebuildable-cache = tool cache, rebuilt on its own
 reason-duplicate-content = identical files
 
 kind-dependencies = dependencies

@@ -22,6 +22,8 @@ id = "target"
 path = "target"
 kind = "build-artifacts"
 requires = ["CACHEDIR.TAG", ".rustc_info.json"]
+# Incremental compilation state: often the largest part, and Cargo starts it again on its own.
+caches = ["*/incremental", "*/*/incremental"]
 
 [[adapter.global]]
 id = "cargo-registry"
@@ -38,6 +40,7 @@ id = "shared-target"
 kind = "build-artifacts"
 paths = ["${CARGO_TARGET_DIR}", "${CARGO_BUILD_TARGET_DIR}"]
 markers = ["CACHEDIR.TAG", ".rustc_info.json"]
+caches = ["*/incremental", "*/*/incremental"]
 
 [[adapter.global]]
 id = "sccache"
@@ -68,12 +71,16 @@ workspace = [
 id = "node-modules"
 path = "node_modules"
 kind = "dependencies"
+# Where Babel, ESLint, webpack and Vite keep what they computed: only at the top level, never
+# inside a package.
+caches = [".cache"]
 
 [[adapter.target]]
 id = "next"
 path = ".next"
 kind = "build-artifacts"
 requires = ["BUILD_ID", "build-manifest.json", "cache", "server", "types"]
+caches = ["cache"]
 
 [[adapter.target]]
 id = "nuxt"
