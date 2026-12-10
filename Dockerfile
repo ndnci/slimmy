@@ -27,8 +27,10 @@ RUN set -eux; \
 ENV CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
     CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc
 COPY . .
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/src/target \
+# The registry is shared by the platforms built in parallel, so one at a time unpacks into it;
+# each target architecture has its own build folder.
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,target=/src/target,id=slimmy-target-$TARGETARCH \
     set -eux; \
     target="$(cat /target)"; \
     cargo build --release --locked --target "$target" -p slimmy-cli -p slimmy-rescue; \
