@@ -1,0 +1,46 @@
+# Takes the screenshots shown in the README and the documentation: the desktop application on
+# a virtual display, light and dark, over a demo workspace built on the runner. The result is an
+# artifact to review before it is committed; nothing is published from here.
+name: Screenshots
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install the display, software rendering, fonts and build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev fuse3 \
+            xvfb x11-xserver-utils xdotool imagemagick dbus-x11 \
+            mesa-vulkan-drivers libvulkan1 vulkan-tools \
+            fonts-inter fonts-jetbrains-mono composer python3-venv python3-pil
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build Slimmy
+        run: cargo build --release --locked -p slimmy-cli -p slimmy-daemon -p slimmy-fuse -p slimmy-desktop
+      - name: Capture the screens
+        run: sh .github/scripts/screenshots.sh target/release "$RUNNER_TEMP/screenshots"
+      - name: Compose the presentation image
+        run: |
+          python3 .github/scripts/presentation.py \
+            "$RUNNER_TEMP/screenshots/dashboard-light.png" "$RUNNER_TEMP/screenshots/dashboard-dark.png" \
+            assets/brand/png/slimmy-256.png "$RUNNER_TEMP/screenshots/presentation.png"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/screenshots
