@@ -30,6 +30,8 @@ case $target in *linux*) ;; *) bins=${bins//slimmy-fs /} ;; esac
 
 rm -rf "$stage"
 mkdir -p "$stage/bin" "$stage/share/doc/slimmy"
+# The uninstaller of scripts/install.sh, installed next to its manifest.
+case $target in *windows*) ;; *) mkdir -p "$stage/lib/slimmy" && install -m 0755 "$root/scripts/uninstall.sh" "$stage/lib/slimmy/uninstall.sh" ;; esac
 for bin in $bins; do
     install -m 0755 "$bin_dir/$bin$exe" "$stage/bin/$bin$exe"
 done

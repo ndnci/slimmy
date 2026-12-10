@@ -1,7 +1,7 @@
 #!/bin/sh
 # Slimmy uninstaller for installations made by scripts/install.sh.
 #
-#   sh uninstall.sh [--prefix DIR] [slimmy uninstall options]
+#   sh ~/.local/lib/slimmy/uninstall.sh [--prefix DIR] [slimmy uninstall options]
 #
 # Order matters, and the script stops at the first problem:
 #   1. `slimmy uninstall` decides what happens to managed directories (restore them, or leave
@@ -33,7 +33,7 @@ USAGE
 done
 
 fail() { printf 'error: %s\n' "$*" >&2; exit 1; }
-manifest="$prefix/share/slimmy/install-manifest.txt"
+manifest="$prefix/lib/slimmy/install-manifest.txt"
 [ -f "$manifest" ] || fail "no installation found in $prefix (missing $manifest)"
 
 slimmy="$prefix/bin/slimmy"
@@ -52,7 +52,7 @@ while IFS= read -r file; do
     rm -f "$prefix/$file"
 done <"$manifest"
 rm -f "$manifest"
-rmdir "$prefix/share/slimmy" 2>/dev/null || true
+rmdir "$prefix/lib/slimmy" 2>/dev/null || true
 
 if [ "$leave_managed" -eq 1 ]; then
     printf '%s\n' "Slimmy was removed. $prefix/bin/slimmy-rescue was kept: managed directories need it (or Slimmy) to be read."

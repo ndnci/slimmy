@@ -8,7 +8,8 @@
 #   1. downloads the release archive of the chosen edition and the release's SHA256SUMS;
 #   2. checks the archive against its checksum and stops if it does not match;
 #   3. copies its files under the prefix (default ~/.local) and records every file it wrote
-#      in <prefix>/share/slimmy/install-manifest.txt, which the uninstaller reads.
+#      in <prefix>/lib/slimmy/install-manifest.txt, which the uninstaller installed next to it
+#      (<prefix>/lib/slimmy/uninstall.sh) reads.
 # It starts nothing and changes no configuration. Read it before running it: it is short.
 set -eu
 
@@ -107,14 +108,15 @@ tar -xzf "$archive" -C "$work"
 root=$(find "$work" -mindepth 1 -maxdepth 1 -type d -name 'slimmy-*' | head -n 1)
 [ -n "$root" ] && [ -x "$root/bin/slimmy" ] || fail "$name is not a Slimmy release archive"
 
-manifest_dir="$prefix/share/slimmy"
+# Not share/slimmy: with the default prefix that is Slimmy's own data folder.
+manifest_dir="$prefix/lib/slimmy"
 manifest="$manifest_dir/install-manifest.txt"
 mkdir -p "$manifest_dir"
 : >"$manifest.new"
 (cd "$root" && find . -type f | sed 's|^\./||') | while IFS= read -r file; do
     mkdir -p "$prefix/$(dirname "$file")"
     case "$file" in
-        bin/*) install -m 0755 "$root/$file" "$prefix/$file" ;;
+        bin/* | lib/slimmy/*.sh) install -m 0755 "$root/$file" "$prefix/$file" ;;
         *) install -m 0644 "$root/$file" "$prefix/$file" ;;
     esac
     printf '%s\n' "$file" >>"$manifest.new"
@@ -128,6 +130,7 @@ fi
 
 say ""
 say "Slimmy $edition was installed in $prefix."
+say "To remove it: sh $prefix/lib/slimmy/uninstall.sh"
 case ":$PATH:" in *":$prefix/bin:"*) ;; *) say "Add $prefix/bin to your PATH to use the slimmy command." ;; esac
 if ! command -v fusermount3 >/dev/null 2>&1; then
     say "Transparent compression needs FUSE 3: install the fuse3 package (sudo apt install fuse3, sudo dnf install fuse3)."
