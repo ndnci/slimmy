@@ -134,6 +134,13 @@ Automatic work never deletes: there is no setting for it.
 | `tray_icon` | `true` | Show the tray icon where the desktop supports it. |
 | `show_technical_details` | `false` | Show paths, identifiers and raw sizes in the desktop application. |
 
+## `[updates]`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `check_automatically` | `false` | Let the desktop application look for a new version once a day. Nothing is installed without you. |
+| `channel` | `"auto"` | `auto`, `stable` or `pre-release`. `auto` offers pre-releases only while the installed version is one. See [Updating](../guide/updating.md#channels). |
+
 ## `[privacy]`
 
 | Key | Default | Meaning |

@@ -101,6 +101,7 @@ fn dispatch(ctx: &Ctx, command: Command, i18n_for_help: &I18n) -> Result<Exit> {
         Command::History(args) => cmd::misc::history(ctx, &open(ctx)?, &args),
         Command::Config(command) => cmd::misc::config(ctx, command),
         Command::Doctor => cmd::misc::doctor(ctx),
+        Command::Update(args) => cmd::update::update(ctx, &args),
         Command::Uninstall(args) => cmd::misc::uninstall(ctx, &open(ctx)?, &args),
     }
 }

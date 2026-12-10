@@ -1,4 +1,4 @@
-//! Settings, in fifteen sections. Every change goes through `Config::set` (validated), is
+//! Settings, in sixteen sections. Every change goes through `Config::set` (validated), is
 //! saved and is sent to the daemon, exactly as `slimmy config set` does.
 
 use super::header;
@@ -11,7 +11,7 @@ use gpui::{
 };
 use std::rc::Rc;
 
-pub const SECTIONS: [&str; 15] = [
+pub const SECTIONS: [&str; 16] = [
     "general",
     "automation",
     "locations",
@@ -25,6 +25,7 @@ pub const SECTIONS: [&str; 15] = [
     "appearance",
     "language",
     "privacy",
+    "updates",
     "advanced",
     "recovery",
 ];
@@ -525,6 +526,7 @@ fn section(view: &View, key: &str, cx: &App) -> Vec<AnyElement> {
                     .into_any_element(),
             );
         }
+        "updates" => out.extend(updates(view, cx)),
         "advanced" => {
             out.push(ui::muted(t(cx, "desk-settings-advanced-detail"), cx).into_any_element());
             out.push(switch(view, "appearance.show_technical_details", c.appearance.show_technical_details, true, cx));
@@ -575,5 +577,97 @@ fn section(view: &View, key: &str, cx: &App) -> Vec<AnyElement> {
         }
         _ => {}
     }
+    out
+}
+
+/// The installed version, the last check and what can be done about a new version.
+fn updates(view: &View, cx: &App) -> Vec<AnyElement> {
+    let data = view.data().expect("data");
+    let c = &data.config;
+    let u = &view.s.update;
+    let t_ = theme(cx).clone();
+    let i18n = i18n(cx);
+    let mut out: Vec<AnyElement> = vec![ui::muted(t(cx, "desk-settings-updates-detail"), cx).into_any_element()];
+    out.push(ui::field(t(cx, "desk-update-installed-version"), slimmy_update::current(), cx).into_any_element());
+    out.push(switch(view, "updates.check_automatically", c.updates.check_automatically, true, cx));
+    out.push(choice(
+        view,
+        "updates.channel",
+        c.updates.channel.clone(),
+        ["auto", "stable", "pre-release"].iter().map(|&k| (k.to_string(), t(cx, &format!("desk-update-channel-{k}")))).collect(),
+        cx,
+    ));
+
+    let check_now = view.act(|s, cx| s.check_updates(true, cx));
+    let label = if u.checking { t(cx, "desk-update-checking") } else { t(cx, "desk-update-check") };
+    let mut row = div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(rems(0.75))
+        .child(button("update-check", label).icon("refresh").disabled(u.checking || u.installing).on_click(check_now));
+    if let Some(check) = &u.check {
+        row = row.child(ui::small(f(cx, "desk-update-last-checked", &[("date", i18n.date_time(check.checked_at).as_str().into())]), cx));
+    }
+    out.push(row.into_any_element());
+
+    if let Some(error) = &u.error {
+        out.push(ui::notice(t_.danger, "alert", error.clone(), None, cx).into_any_element());
+    }
+    if let Some(version) = &u.installed {
+        out.push(ui::notice(t_.success, "check", f(cx, "desk-update-restart", &[("version", version.as_str().into())]), None, cx).into_any_element());
+        return out;
+    }
+    let Some(check) = &u.check else { return out };
+    let Some(release) = check.latest.as_ref().filter(|_| check.update_available) else {
+        let text = match &check.latest {
+            Some(_) => f(cx, "update-up-to-date", &[("version", check.current.as_str().into())]),
+            None => t(cx, "update-none-published"),
+        };
+        out.push(ui::notice(t_.success, "check", text, None, cx).into_any_element());
+        return out;
+    };
+
+    let title = f(cx, "update-available", &[("version", release.version.as_str().into()), ("current", check.current.as_str().into())]);
+    let installation = &u.installation;
+    let how_to = installation.how_to(release);
+    let detail: Option<SharedString> = if installation.updates_itself() {
+        None
+    } else {
+        let key = match installation {
+            slimmy_update::Installation::Debian { .. } | slimmy_update::Installation::Rpm { .. } => "update-how-package",
+            slimmy_update::Installation::Other => "update-how-source",
+            _ => "update-how-page",
+        };
+        Some(format!("{} {how_to}", t(cx, key)).into())
+    };
+    out.push(ui::notice(t_.info, "bell", title, detail, cx).into_any_element());
+
+    let mut actions = div().flex().flex_wrap().gap(rems(0.5));
+    if installation.updates_itself() {
+        let label = if u.installing {
+            f(cx, "desk-update-installing", &[("version", release.version.as_str().into())])
+        } else {
+            f(cx, "desk-update-install", &[("version", release.version.as_str().into())])
+        };
+        let install = view.act(|s, cx| s.install_update(cx));
+        actions = actions.child(button("update-install", label).icon("bolt").disabled(u.installing || view.s.busy()).on_click(install));
+    }
+    let page = release.url.clone();
+    let open = view.act_with_app(move |_, cx| cx.open_url(&page));
+    actions = actions.child(button("update-page", t(cx, "desk-update-open-page")).ghost().icon("external").on_click(open));
+    if matches!(installation, slimmy_update::Installation::Debian { .. } | slimmy_update::Installation::Rpm { .. }) {
+        let command = how_to.clone();
+        let copy = view.act_with_app(move |state, cx| {
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string(command.clone()));
+            let copied = t(cx, "desk-update-copied");
+            state.update(cx, |s, cx| {
+                s.flash = Some((copied, true));
+                cx.notify();
+            });
+        });
+        actions = actions.child(button("update-copy", t(cx, "desk-update-copy-command")).ghost().icon("copy").on_click(copy));
+    }
+    out.push(actions.into_any_element());
     out
 }

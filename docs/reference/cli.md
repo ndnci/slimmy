@@ -81,6 +81,7 @@ All Docker commands accept `--context <NAME>`.
 | `config show` / `path` | The whole configuration, or where its file is. |
 | `config get <KEY>` / `set <KEY> <VALUE>` | One value, by dotted key (`compression.level_cold`). Changes are validated before they are saved, and the daemon reloads them. |
 | `config rules` | Detection rules, built in and yours. |
+| `update [--check] [--channel CHANNEL]` | Look for a new version and install it, or say how. See [Updating](../guide/updating.md). |
 | `benchmark [ARGS]...` | Run `slimmy-bench` with these arguments. |
 | `uninstall [--restore-all \| --leave-managed] [--purge-config] [--export-history FILE] [--assume-idle]` | Prepare the removal of Slimmy. See [Uninstalling](../guide/uninstall.md). |
 | `completions <SHELL>` | Print a completion script. |
@@ -106,6 +107,7 @@ Sizes accept units: `500MiB`, `10GB`, `1.5TiB`; every unit is a power of 1024, w
 | 10 | Refused: a protection, or a confirmation nobody could give. |
 | 11 | The daemon is needed and not running. |
 | 12 | Partial: some actions succeeded, others failed. |
+| 13 | Network: the update check or download failed. |
 
 These codes are stable.
 
@@ -117,7 +119,7 @@ and may change.
 
 `io`, `config`, `invalid`, `unsupported`, `busy`, `permission-denied`, `not-found`,
 `integrity`, `no-space`, `cancelled`, `refused`, `protocol`, `docker`, `db`,
-`daemon-unavailable`.
+`daemon-unavailable`, `network`.
 
 ## Environment
 

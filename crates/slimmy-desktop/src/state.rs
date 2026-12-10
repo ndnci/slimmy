@@ -291,6 +291,21 @@ pub struct DockerView {
     pub preview: Option<CleanupPlan>,
 }
 
+/// New versions: the last check, and an update being installed.
+pub struct UpdateView {
+    pub installation: slimmy_update::Installation,
+    pub check: Option<slimmy_update::Check>,
+    pub checking: bool,
+    pub installing: bool,
+    /// The version installed during this session: the application must be restarted.
+    pub installed: Option<String>,
+    pub error: Option<SharedString>,
+    /// When an automatic check was last attempted, successful or not.
+    attempted: Option<Instant>,
+    /// The version a notification was already shown for.
+    notified: Option<String>,
+}
+
 pub struct AppState {
     pub data: Option<Data>,
     pub load_error: Option<Error>,
@@ -308,6 +323,7 @@ pub struct AppState {
     /// A short message from the last quick action (pause, settings change...).
     pub flash: Option<(SharedString, bool)>,
     pub refreshing: bool,
+    pub update: UpdateView,
 }
 
 impl AppState {
@@ -325,6 +341,16 @@ impl AppState {
             screen: Screen::Dashboard,
             flash: None,
             refreshing: false,
+            update: UpdateView {
+                installation: slimmy_update::Installation::detect(),
+                check: slimmy_update::last(),
+                checking: false,
+                installing: false,
+                installed: None,
+                error: None,
+                attempted: None,
+                notified: None,
+            },
         };
         // Keep the snapshot fresh: often enough for the daemon's state to look live, rarely
         // enough to cost nothing measurable.
@@ -365,6 +391,7 @@ impl AppState {
                         }
                         state.data = Some(data);
                         state.load_error = None;
+                        state.maybe_check_updates(cx);
                     }
                     Err(e) => state.load_error = Some(e),
                 }
@@ -747,6 +774,105 @@ impl AppState {
     }
 
     /// Change the configuration through `Config::set` (validated), save it and tell the daemon.
+    /// The automatic check, when it is turned on and a day has passed. A failed check is not
+    /// retried for an hour.
+    fn maybe_check_updates(&mut self, cx: &mut Context<Self>) {
+        let Some(data) = &self.data else { return };
+        if !data.config.updates.check_automatically || self.update.checking || self.update.installed.is_some() {
+            return;
+        }
+        if self.update.attempted.is_some_and(|at| at.elapsed() < Duration::from_secs(3600)) {
+            return;
+        }
+        if slimmy_update::due(self.update.check.as_ref(), slimmy_update::now()) {
+            self.check_updates(false, cx);
+        }
+    }
+
+    /// Ask GitHub for the releases on a worker thread. `manual` checks show their errors.
+    pub fn check_updates(&mut self, manual: bool, cx: &mut Context<Self>) {
+        if self.update.checking {
+            return;
+        }
+        let channel = self.data.as_ref().map_or_else(|| "auto".to_string(), |d| d.config.updates.channel.clone());
+        self.update.checking = true;
+        self.update.attempted = Some(Instant::now());
+        if manual {
+            self.update.error = None;
+        }
+        let (tx, rx) = futures::channel::oneshot::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(slimmy_update::check(&channel));
+        });
+        cx.spawn(async move |this, cx| {
+            let result = rx.await.unwrap_or(Err(Error::Cancelled));
+            let _ = this.update(cx, |state, cx| {
+                state.update.checking = false;
+                match result {
+                    Ok(check) => {
+                        let fresh = check.latest.as_ref().filter(|_| check.update_available).map(|r| r.version.clone());
+                        if !manual
+                            && let Some(version) = fresh
+                            && state.update.notified.as_deref() != Some(version.as_str())
+                        {
+                            state.update.notified = Some(version.clone());
+                            let body = f(cx, "desk-notice-update", &[("version", version.as_str().into())]);
+                            cx.show_system_notification(gpui::SystemNotification {
+                                tag: "slimmy-update".into(),
+                                title: t(cx, "app-name"),
+                                body,
+                                actions: Vec::new(),
+                            });
+                        }
+                        state.update.check = Some(check);
+                        state.update.error = None;
+                    }
+                    Err(e) if manual => state.update.error = Some(crate::app::error_text(&e, cx)),
+                    Err(_) => {}
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Install the newest release over an installation made by the install script, then
+    /// restart a running daemon on it. The application itself keeps running the old version
+    /// until it is restarted.
+    pub fn install_update(&mut self, cx: &mut Context<Self>) {
+        let Some(release) = self.update.check.as_ref().and_then(|c| c.latest.clone()) else { return };
+        if self.update.installing || !self.update.installation.updates_itself() {
+            return;
+        }
+        self.update.installing = true;
+        self.update.error = None;
+        let installation = self.update.installation.clone();
+        let daemon_was_running = matches!(self.data.as_ref().map(|d| &d.daemon), Some(Daemon::Running(_)));
+        let (tx, rx) = futures::channel::oneshot::channel();
+        std::thread::spawn(move || {
+            let result = slimmy_update::install(&installation, &release, &mut |_| {}).map(|()| {
+                if daemon_was_running {
+                    let _ = slimmy_update::restart_daemon(&installation);
+                }
+                release.version.clone()
+            });
+            let _ = tx.send(result);
+        });
+        cx.spawn(async move |this, cx| {
+            let result = rx.await.unwrap_or(Err(Error::Cancelled));
+            let _ = this.update(cx, |state, cx| {
+                state.update.installing = false;
+                match result {
+                    Ok(version) => state.update.installed = Some(version),
+                    Err(e) => state.update.error = Some(f(cx, "desk-update-failed", &[("reason", crate::app::error_text(&e, cx).as_str().into())])),
+                }
+                state.refresh(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub fn set_config(&mut self, changes: Vec<(&'static str, String)>, cx: &mut Context<Self>) {
         let message = crate::state::t(cx, "desk-saved");
         // Apply locally right away so the interface answers immediately.

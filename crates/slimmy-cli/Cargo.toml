@@ -24,6 +24,7 @@ slimmy-i18n = { version = "0.1.0", path = "../slimmy-i18n" }
 slimmy-ipc = { version = "0.1.0", path = "../slimmy-ipc" }
 slimmy-platform = { version = "0.1.0", path = "../slimmy-platform" }
 slimmy-storage = { version = "0.1.0", path = "../slimmy-storage" }
+slimmy-update = { version = "0.1.0", path = "../slimmy-update" }
 toml = "1.2.3"
 
 [lints]

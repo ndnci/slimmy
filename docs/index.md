@@ -43,5 +43,5 @@ featureCards:
   - icon: ruler
     link: /benchmarks/
     title: Measured, not promised
-    details: Estimates are labelled as estimates; savings are measured on disk after each action. No telemetry, nothing leaves your machine.
+    details: Estimates are labelled as estimates; savings are measured on disk after each action. No telemetry, no account.
 ---

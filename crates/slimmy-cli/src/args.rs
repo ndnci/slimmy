@@ -89,6 +89,8 @@ pub enum Command {
     Repair,
     /// Run the reproducible benchmarks (needs the slimmy-bench tool)
     Benchmark(BenchmarkArgs),
+    /// Look for a new version of Slimmy and install it
+    Update(UpdateArgs),
     /// Prepare the removal of Slimmy without losing access to any data
     Uninstall(UninstallArgs),
     /// Print a shell completion script
@@ -341,6 +343,16 @@ pub struct VerifyArgs {
     /// Verify every managed directory
     #[arg(long, conflicts_with = "path")]
     pub all: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct UpdateArgs {
+    /// Only say whether a new version exists; change nothing
+    #[arg(long)]
+    pub check: bool,
+    /// Which versions to consider: auto, stable or pre-release (default: updates.channel)
+    #[arg(long, value_name = "CHANNEL")]
+    pub channel: Option<String>,
 }
 
 #[derive(Debug, Args)]

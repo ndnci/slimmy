@@ -21,7 +21,8 @@ released, then disclosed in an advisory that credits you unless you prefer other
 * **No privileges.** Everything runs as your user. Slimmy never asks for root and never
   changes system configuration.
 * **No network.** The daemon listens on a Unix socket only (mode `0600` in a `0700` folder) and
-  refuses any peer that is not its own user. There is no telemetry and no update check.
+  refuses any peer that is not its own user. There is no telemetry. The only outgoing request
+  is the [update check](../guide/updating.md#what-the-check-sends), off unless you run it or turn it on.
 * **Your files stay yours.** A managed folder is mounted without `allow_other`: other users
   and root's processes cannot open it through the mount.
 * **Integrity.** Every stored block is checked against its BLAKE3 hash each time it is read;

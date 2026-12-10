@@ -47,6 +47,7 @@ and where each guarantee is enforced. Decisions and their reasons are in the
 | `slimmy-desktop` | The GPUI application. Not a default member of the workspace, so the rest builds without a graphical stack. |
 | `slimmy-rescue` | `slimmy-rescue`. Builds `slimmy-storage` without its index feature: no SQLite. |
 | `slimmy-benchmarks` | `slimmy-bench`. |
+| `slimmy-update` | The update check (one HTTPS request through `curl`), how this copy was installed, and updating it when the install script did. |
 
 ## The flow of an optimization
 
@@ -73,7 +74,7 @@ and where each guarantee is enforced. Decisions and their reasons are in the
 | `--yes` never selects a deletion | `slimmy-cli` (`optimize`), tested |
 | Docker volumes are never part of a cleanup; resources are re-checked before removal | `slimmy-docker::execute` |
 | Only the user can reach the daemon | `slimmy-ipc::transport` (socket modes, peer credentials) |
-| No telemetry | `slimmy-core::config` rejects it; no networking dependency |
+| No telemetry | `slimmy-core::config` rejects it; no networking dependency: the update check runs `curl` (`slimmy-update`) |
 
 ## Storage
 

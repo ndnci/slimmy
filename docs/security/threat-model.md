@@ -23,6 +23,7 @@ looking for weaknesses.
 | Other local users | **No** | They must not read, change or influence your managed files or your daemon. |
 | Programs running as you | Yes, as far as Unix allows | Any program running as you can already read and change your files. Slimmy does not add a barrier between your own processes. |
 | Files on disk (stores, logs, rule files, `daemon.json`) | **No** | They may be damaged by hardware, a crash, or crafted by someone. |
+| GitHub's release list and downloads | Partly | Trusted as the place releases are published; a download is checked against the release's `SHA256SUMS`. |
 | The Docker daemon's answers | Partly | Trusted to describe Docker's state; never trusted to authorize deleting a volume. |
 
 ## Threats and defences
@@ -98,6 +99,19 @@ change your files.
 Slimmy merges its keys into the existing file, refuses a file that is not a JSON object, keeps
 a backup and validates the result with `dockerd --validate` when available. It never restarts
 Docker.
+
+### A tampered update
+
+The [update check](../guide/updating.md) asks GitHub's API for the list of releases over HTTPS
+(TLS 1.2 or later, HTTPS only, even across redirects) and runs only when you ask for it or
+turn it on. Installing an update is always your decision. The install script of the new
+version is fetched from the repository at that version's tag, and it checks the archive
+against the release's `SHA256SUMS` before writing anything. Packages are never installed by
+Slimmy: it prints the command and you run it. Every release artifact carries a build
+provenance attestation, which `gh attestation verify <file> --repo ndnci/slimmy` checks.
+**Residual risk:** the checksums come from the same release as the archive, so they catch a
+damaged download, not a compromised GitHub account or repository; verify the attestation, or
+install from a package, if that matters to you.
 
 ### Denial of service
 

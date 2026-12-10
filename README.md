@@ -35,7 +35,7 @@ when you explicitly ask.
 * **Reversible.** Any optimized folder goes back to an ordinary folder with one command. If
   Slimmy itself is gone, `slimmy-rescue` extracts the files from a store with nothing else.
 * **Measured, not promised.** Savings are measured on disk after each action; estimates are
-  labelled as estimates. No telemetry: nothing leaves your machine.
+  labelled as estimates. No telemetry; the only network request is the update check, when you ask for it.
 
 ## Quick start
 

@@ -32,7 +32,8 @@ the same paths. They simply take less space.
   choice you make for that folder.
 * It never touches a folder you protected, or anything outside the places you let it scan.
 * It never changes Docker's private files, and never removes a Docker volume during a cleanup.
-* It never sends anything anywhere: no telemetry, no account.
+* It never sends anything about you: no telemetry, no account. The only network request is
+  the update check, when you ask for it.
 
 ## How it works, in one paragraph
 

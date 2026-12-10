@@ -43,6 +43,7 @@ The threat model, with what Slimmy defends against and what it does not, is in
 
 * The daemon listens on a Unix socket only (mode 0600 in a 0700 directory) and refuses any
   peer that is not its own user. It never opens a network port.
-* No telemetry: Slimmy sends nothing anywhere.
+* No telemetry. The only outgoing request is the update check, which runs only when the user
+  asks for it or turns it on, and carries no identifier.
 * Every stored block is verified against its BLAKE3 hash when it is read.
 * Automatic work never deletes anything.

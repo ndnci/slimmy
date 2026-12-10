@@ -94,6 +94,7 @@ crates/
   slimmy-desktop      GPUI application (not a default member: needs a graphical stack)
   slimmy-rescue       `slimmy-rescue`: extracts files from a store with no daemon or index
   slimmy-benchmarks   `slimmy-bench`: reproducible benchmark runner and report generator
+  slimmy-update       update check and self-update of script installs (curl, no network crate)
 docs/                 VitePress site; docs/adr/ holds the architecture decisions
 packaging/            Linux, macOS and Windows packaging; Docker image
 ```

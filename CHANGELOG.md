@@ -11,6 +11,10 @@ First development version. Nothing has been released yet.
 
 ### Added
 
+- **Updates**: `slimmy update` and the desktop's Settings, then Updates, look for a new
+  version on GitHub and install it when Slimmy was installed with the install script, or give
+  the package command or the download page otherwise. The automatic daily check is off by
+  default; channels `auto`, `stable` and `pre-release`. New error code `network` (exit code 13).
 - **Scanner**: finds volumes and their capabilities, projects of 15 ecosystems, their
   dependencies, build artifacts and caches, and the user's global caches. Strictly read-only,
   follows no symbolic link, counts each inode once, can be paused and cancelled.

@@ -16,6 +16,7 @@ const guide = [
       { text: 'Linux', link: '/guide/install-linux' },
       { text: 'macOS', link: '/guide/install-macos' },
       { text: 'Windows', link: '/guide/install-windows' },
+      { text: 'Updating', link: '/guide/updating' },
     ],
   },
   {

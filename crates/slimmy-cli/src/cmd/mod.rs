@@ -4,6 +4,7 @@ pub mod misc;
 pub mod optimize;
 pub mod projects;
 pub mod scan;
+pub mod update;
 
 use crate::out::Ctx;
 use slimmy_core::model::ScanMode;
