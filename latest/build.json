@@ -1,0 +1,3415 @@
+{
+  "environment": {
+    "slimmy_version": "0.1.0",
+    "git_commit": "f1381032ef0c",
+    "git_dirty": false,
+    "timestamp": 1796896717,
+    "date": "2026-12-10",
+    "os": "Ubuntu 24.04.5 LTS",
+    "kernel": "7.0.0-1018-aws",
+    "arch": "x86_64",
+    "cpu": "Intel(R) Xeon(R) 6975P-C",
+    "cpu_threads": 4,
+    "ram_bytes": 16464277504,
+    "disk": "ssd",
+    "disk_model": "",
+    "filesystem": "",
+    "mount_options": "",
+    "fuse": "fusermount3 version: 3.14.0",
+    "tools": {
+      "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+      "composer": "Composer version 2.11.3 2026-11-24 10:14:18",
+      "gcc": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+      "git": "git version 2.56.1",
+      "go": "go version go1.26.11 linux/amd64",
+      "gradle": "Welcome to Gradle 9.9.3!",
+      "java": "openjdk 17.0.21.1 2026-11-17",
+      "make": "GNU Make 4.3",
+      "node": "v22.23.5",
+      "npm": "10.9.9",
+      "php": "PHP 8.3.6 (cli) (built: Nov 18 2026 23:42:07) (NTS)",
+      "pnpm": "12.28.0",
+      "python3": "Python 3.12.3",
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "zstd (library)": "1.6.0"
+    },
+    "cache_conditions": "Page cache warm: the sources and package caches were read before the first measurement, and caches cannot be dropped without privileges. Where a step says \"cold cache\", the pages of the files under test were evicted with posix_fadvise(DONTNEED) and a new FUSE helper (empty block cache) served them.",
+    "load_average": [
+      3.97,
+      6.44,
+      4.62
+    ]
+  },
+  "repetitions": 3,
+  "results": [
+    {
+      "workload": "rust-ripgrep",
+      "title": "Rust CLI — ripgrep 14.1.1",
+      "ecosystem": "rust",
+      "managed": "target",
+      "status": "measured",
+      "runs": [
+        {
+          "backend": {
+            "id": "original",
+            "label": "Original filesystem",
+            "store": null
+          },
+          "steps": [
+            {
+              "name": "cold build",
+              "wall_ms": {
+                "n": 3,
+                "median": 6895.3345070000005,
+                "min": 6856.31506,
+                "max": 7026.290576,
+                "mad": 39.01944700000058
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 22288.584000000003,
+                "min": 22252.091,
+                "max": 22365.961,
+                "mad": 36.49300000000221
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 361.39453125,
+                "min": 360.33984375,
+                "max": 361.8046875,
+                "mad": 0.41015625
+              },
+              "samples": [
+                {
+                  "wall_ms": 6895.3345070000005,
+                  "user_ms": 20000.328,
+                  "sys_ms": 2288.256,
+                  "max_rss_kib": 368988,
+                  "success": true
+                },
+                {
+                  "wall_ms": 7026.290576,
+                  "user_ms": 20074.956,
+                  "sys_ms": 2291.005,
+                  "max_rss_kib": 370488,
+                  "success": true
+                },
+                {
+                  "wall_ms": 6856.31506,
+                  "user_ms": 20064.421,
+                  "sys_ms": 2187.67,
+                  "max_rss_kib": 370068,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "no-op build",
+              "wall_ms": {
+                "n": 3,
+                "median": 28.546868999999997,
+                "min": 28.523495,
+                "max": 28.768157,
+                "mad": 0.023373999999996897
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 29.527,
+                "min": 29.497999999999998,
+                "max": 29.768,
+                "mad": 0.029000000000003467
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 27.1796875,
+                "min": 26.94921875,
+                "max": 27.32421875,
+                "mad": 0.14453125
+              },
+              "samples": [
+                {
+                  "wall_ms": 28.768157,
+                  "user_ms": 19.782,
+                  "sys_ms": 9.986,
+                  "max_rss_kib": 27596,
+                  "success": true
+                },
+                {
+                  "wall_ms": 28.546868999999997,
+                  "user_ms": 17.197,
+                  "sys_ms": 12.33,
+                  "max_rss_kib": 27980,
+                  "success": true
+                },
+                {
+                  "wall_ms": 28.523495,
+                  "user_ms": 15.109,
+                  "sys_ms": 14.389,
+                  "max_rss_kib": 27832,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "incremental build",
+              "wall_ms": {
+                "n": 3,
+                "median": 1419.8253809999999,
+                "min": 1417.4425660000002,
+                "max": 1422.138353,
+                "mad": 2.3129720000001726
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 2902.9429999999998,
+                "min": 2887.53,
+                "max": 2905.476,
+                "mad": 2.5330000000003565
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 323.96875,
+                "min": 321.8984375,
+                "max": 326.19140625,
+                "mad": 2.0703125
+              },
+              "samples": [
+                {
+                  "wall_ms": 1422.138353,
+                  "user_ms": 2625.1040000000003,
+                  "sys_ms": 280.372,
+                  "max_rss_kib": 331744,
+                  "success": true
+                },
+                {
+                  "wall_ms": 1417.4425660000002,
+                  "user_ms": 2592.385,
+                  "sys_ms": 295.145,
+                  "max_rss_kib": 329624,
+                  "success": true
+                },
+                {
+                  "wall_ms": 1419.8253809999999,
+                  "user_ms": 2630.816,
+                  "sys_ms": 272.127,
+                  "max_rss_kib": 334020,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "unit tests",
+              "wall_ms": {
+                "n": 3,
+                "median": 3992.9235580000004,
+                "min": 3978.5107310000003,
+                "max": 4027.2899210000005,
+                "mad": 14.412827000000107
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 13559.344000000001,
+                "min": 13360.783,
+                "max": 13611.809000000001,
+                "mad": 52.465000000000146
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 249.22265625,
+                "min": 248.60546875,
+                "max": 249.40234375,
+                "mad": 0.1796875
+              },
+              "samples": [
+                {
+                  "wall_ms": 3992.9235580000004,
+                  "user_ms": 12214.305,
+                  "sys_ms": 1397.504,
+                  "max_rss_kib": 255388,
+                  "success": true
+                },
+                {
+                  "wall_ms": 4027.2899210000005,
+                  "user_ms": 12159.039,
+                  "sys_ms": 1400.305,
+                  "max_rss_kib": 255204,
+                  "success": true
+                },
+                {
+                  "wall_ms": 3978.5107310000003,
+                  "user_ms": 12028.913,
+                  "sys_ms": 1331.87,
+                  "max_rss_kib": 254572,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "launch ×100",
+              "wall_ms": {
+                "n": 3,
+                "median": 95.026919,
+                "min": 94.556746,
+                "max": 96.91466799999999,
+                "mad": 0.4701730000000026
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 95.744,
+                "min": 95.261,
+                "max": 97.32900000000001,
+                "mad": 0.4830000000000041
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 8.50390625,
+                "min": 8.3828125,
+                "max": 8.52734375,
+                "mad": 0.0234375
+              },
+              "samples": [
+                {
+                  "wall_ms": 95.026919,
+                  "user_ms": 42.758,
+                  "sys_ms": 52.986,
+                  "max_rss_kib": 8708,
+                  "success": true
+                },
+                {
+                  "wall_ms": 96.91466799999999,
+                  "user_ms": 36.389,
+                  "sys_ms": 60.94,
+                  "max_rss_kib": 8732,
+                  "success": true
+                },
+                {
+                  "wall_ms": 94.556746,
+                  "user_ms": 42.085,
+                  "sys_ms": 53.176,
+                  "max_rss_kib": 8584,
+                  "success": true
+                }
+              ]
+            }
+          ],
+          "files": 495,
+          "logical_bytes": 436292588,
+          "physical_bytes": 438591488,
+          "error": null
+        },
+        {
+          "backend": {
+            "id": "fuse-none",
+            "label": "Slimmy FUSE, no compression",
+            "store": {
+              "codec": "none",
+              "level": 1,
+              "block_kib": 128
+            }
+          },
+          "steps": [
+            {
+              "name": "cold build",
+              "wall_ms": {
+                "n": 3,
+                "median": 7123.049495,
+                "min": 7042.467504,
+                "max": 8991.056907,
+                "mad": 80.58199100000002
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 22281.785000000003,
+                "min": 22212.275999999998,
+                "max": 22498.06,
+                "mad": 69.50900000000547
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 359.88671875,
+                "min": 358.421875,
+                "max": 362.359375,
+                "mad": 1.46484375
+              },
+              "samples": [
+                {
+                  "wall_ms": 8991.056907,
+                  "user_ms": 20041.866,
+                  "sys_ms": 2239.919,
+                  "max_rss_kib": 367024,
+                  "success": true
+                },
+                {
+                  "wall_ms": 7123.049495,
+                  "user_ms": 20102.812,
+                  "sys_ms": 2395.248,
+                  "max_rss_kib": 371056,
+                  "success": true
+                },
+                {
+                  "wall_ms": 7042.467504,
+                  "user_ms": 19898.332,
+                  "sys_ms": 2313.944,
+                  "max_rss_kib": 368524,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "no-op build",
+              "wall_ms": {
+                "n": 3,
+                "median": 44.046146,
+                "min": 40.179958,
+                "max": 51.338366,
+                "mad": 3.866188000000001
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 33.519,
+                "min": 31.351,
+                "max": 36.602000000000004,
+                "mad": 2.1679999999999993
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 27.390625,
+                "min": 27.0625,
+                "max": 27.46484375,
+                "mad": 0.07421875
+              },
+              "samples": [
+                {
+                  "wall_ms": 44.046146,
+                  "user_ms": 16.272,
+                  "sys_ms": 17.247,
+                  "max_rss_kib": 27712,
+                  "success": true
+                },
+                {
+                  "wall_ms": 51.338366,
+                  "user_ms": 24.649,
+                  "sys_ms": 11.953,
+                  "max_rss_kib": 28048,
+                  "success": true
+                },
+                {
+                  "wall_ms": 40.179958,
+                  "user_ms": 18.529,
+                  "sys_ms": 12.822,
+                  "max_rss_kib": 28124,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "incremental build",
+              "wall_ms": {
+                "n": 3,
+                "median": 1495.480649,
+                "min": 1484.611729,
+                "max": 1525.461476,
+                "mad": 10.868920000000116
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 2941.555,
+                "min": 2915.573,
+                "max": 2963.665,
+                "mad": 22.110000000000127
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 319.50390625,
+                "min": 318.65625,
+                "max": 320.7734375,
+                "mad": 0.84765625
+              },
+              "samples": [
+                {
+                  "wall_ms": 1525.461476,
+                  "user_ms": 2656.177,
+                  "sys_ms": 307.488,
+                  "max_rss_kib": 327172,
+                  "success": true
+                },
+                {
+                  "wall_ms": 1484.611729,
+                  "user_ms": 2644.0,
+                  "sys_ms": 297.555,
+                  "max_rss_kib": 326304,
+                  "success": true
+                },
+                {
+                  "wall_ms": 1495.480649,
+                  "user_ms": 2630.542,
+                  "sys_ms": 285.031,
+                  "max_rss_kib": 328472,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "unit tests",
+              "wall_ms": {
+                "n": 3,
+                "median": 4183.458054,
+                "min": 4180.265673,
+                "max": 4471.316867,
+                "mad": 3.192380999999841
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 13617.448,
+                "min": 13567.144,
+                "max": 13632.499,
+                "mad": 15.050999999999476
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 243.02734375,
+                "min": 242.61328125,
+                "max": 250.6953125,
+                "mad": 0.4140625
+              },
+              "samples": [
+                {
+                  "wall_ms": 4471.316867,
+                  "user_ms": 12167.608,
+                  "sys_ms": 1449.84,
+                  "max_rss_kib": 256712,
+                  "success": true
+                },
+                {
+                  "wall_ms": 4183.458054,
+                  "user_ms": 12178.043,
+                  "sys_ms": 1389.101,
+                  "max_rss_kib": 248436,
+                  "success": true
+                },
+                {
+                  "wall_ms": 4180.265673,
+                  "user_ms": 12121.813,
+                  "sys_ms": 1510.686,
+                  "max_rss_kib": 248860,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "launch ×100",
+              "wall_ms": {
+                "n": 3,
+                "median": 103.12713799999999,
+                "min": 102.17055,
+                "max": 106.34257199999999,
+                "mad": 0.9565879999999822
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 102.077,
+                "min": 100.958,
+                "max": 105.16,
+                "mad": 1.1189999999999998
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 8.08203125,
+                "min": 8.0390625,
+                "max": 8.08203125,
+                "mad": 0.0
+              },
+              "samples": [
+                {
+                  "wall_ms": 102.17055,
+                  "user_ms": 43.357,
+                  "sys_ms": 57.601,
+                  "max_rss_kib": 8232,
+                  "success": true
+                },
+                {
+                  "wall_ms": 106.34257199999999,
+                  "user_ms": 45.474,
+                  "sys_ms": 59.686,
+                  "max_rss_kib": 8276,
+                  "success": true
+                },
+                {
+                  "wall_ms": 103.12713799999999,
+                  "user_ms": 44.357,
+                  "sys_ms": 57.72,
+                  "max_rss_kib": 8276,
+                  "success": true
+                }
+              ]
+            }
+          ],
+          "files": 495,
+          "logical_bytes": 436292589,
+          "physical_bytes": 635498496,
+          "error": null
+        },
+        {
+          "backend": {
+            "id": "fuse-zstd-3",
+            "label": "Slimmy FUSE, zstd 3",
+            "store": {
+              "codec": "zstd",
+              "level": 3,
+              "block_kib": 128
+            }
+          },
+          "steps": [
+            {
+              "name": "cold build",
+              "wall_ms": {
+                "n": 3,
+                "median": 7120.5014200000005,
+                "min": 7089.776581,
+                "max": 7578.770847999999,
+                "mad": 30.72483900000043
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 22282.407,
+                "min": 21981.817,
+                "max": 22375.684999999998,
+                "mad": 93.27799999999843
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 360.6015625,
+                "min": 359.328125,
+                "max": 361.3125,
+                "mad": 0.7109375
+              },
+              "samples": [
+                {
+                  "wall_ms": 7578.770847999999,
+                  "user_ms": 19654.408,
+                  "sys_ms": 2327.409,
+                  "max_rss_kib": 369984,
+                  "success": true
+                },
+                {
+                  "wall_ms": 7120.5014200000005,
+                  "user_ms": 19916.577,
+                  "sys_ms": 2365.83,
+                  "max_rss_kib": 367952,
+                  "success": true
+                },
+                {
+                  "wall_ms": 7089.776581,
+                  "user_ms": 20010.57,
+                  "sys_ms": 2365.115,
+                  "max_rss_kib": 369256,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "no-op build",
+              "wall_ms": {
+                "n": 3,
+                "median": 46.883322,
+                "min": 39.943203,
+                "max": 50.189510999999996,
+                "mad": 3.3061889999999963
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 34.558,
+                "min": 31.075000000000003,
+                "max": 35.697,
+                "mad": 1.139000000000003
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 27.21484375,
+                "min": 26.859375,
+                "max": 27.484375,
+                "mad": 0.26953125
+              },
+              "samples": [
+                {
+                  "wall_ms": 46.883322,
+                  "user_ms": 19.777,
+                  "sys_ms": 14.781,
+                  "max_rss_kib": 28144,
+                  "success": true
+                },
+                {
+                  "wall_ms": 50.189510999999996,
+                  "user_ms": 18.546,
+                  "sys_ms": 17.151,
+                  "max_rss_kib": 27868,
+                  "success": true
+                },
+                {
+                  "wall_ms": 39.943203,
+                  "user_ms": 19.791,
+                  "sys_ms": 11.284,
+                  "max_rss_kib": 27504,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "incremental build",
+              "wall_ms": {
+                "n": 3,
+                "median": 1497.1423100000002,
+                "min": 1457.1415670000001,
+                "max": 1518.161337,
+                "mad": 21.019026999999824
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 2949.15,
+                "min": 2880.102,
+                "max": 2949.261,
+                "mad": 0.11099999999987631
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 320.57421875,
+                "min": 316.46875,
+                "max": 320.95703125,
+                "mad": 0.3828125
+              },
+              "samples": [
+                {
+                  "wall_ms": 1457.1415670000001,
+                  "user_ms": 2598.432,
+                  "sys_ms": 281.67,
+                  "max_rss_kib": 324064,
+                  "success": true
+                },
+                {
+                  "wall_ms": 1518.161337,
+                  "user_ms": 2665.069,
+                  "sys_ms": 284.192,
+                  "max_rss_kib": 328660,
+                  "success": true
+                },
+                {
+                  "wall_ms": 1497.1423100000002,
+                  "user_ms": 2649.706,
+                  "sys_ms": 299.444,
+                  "max_rss_kib": 328268,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "unit tests",
+              "wall_ms": {
+                "n": 3,
+                "median": 4242.385857,
+                "min": 4210.662828,
+                "max": 4661.5555269999995,
+                "mad": 31.72302899999977
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 13653.252999999999,
+                "min": 13522.384,
+                "max": 13720.752,
+                "mad": 67.49900000000162
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 241.81640625,
+                "min": 239.796875,
+                "max": 253.19921875,
+                "mad": 2.01953125
+              },
+              "samples": [
+                {
+                  "wall_ms": 4661.5555269999995,
+                  "user_ms": 12071.695,
+                  "sys_ms": 1450.689,
+                  "max_rss_kib": 259276,
+                  "success": true
+                },
+                {
+                  "wall_ms": 4242.385857,
+                  "user_ms": 12159.721,
+                  "sys_ms": 1493.532,
+                  "max_rss_kib": 245552,
+                  "success": true
+                },
+                {
+                  "wall_ms": 4210.662828,
+                  "user_ms": 12216.194,
+                  "sys_ms": 1504.558,
+                  "max_rss_kib": 247620,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "launch ×100",
+              "wall_ms": {
+                "n": 3,
+                "median": 104.37108500000001,
+                "min": 103.354828,
+                "max": 106.05211100000001,
+                "mad": 1.0162570000000102
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 103.197,
+                "min": 102.19800000000001,
+                "max": 105.144,
+                "mad": 0.9989999999999952
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 8.05859375,
+                "min": 8.0546875,
+                "max": 8.08203125,
+                "mad": 0.00390625
+              },
+              "samples": [
+                {
+                  "wall_ms": 106.05211100000001,
+                  "user_ms": 36.838,
+                  "sys_ms": 68.306,
+                  "max_rss_kib": 8276,
+                  "success": true
+                },
+                {
+                  "wall_ms": 103.354828,
+                  "user_ms": 49.605,
+                  "sys_ms": 52.593,
+                  "max_rss_kib": 8252,
+                  "success": true
+                },
+                {
+                  "wall_ms": 104.37108500000001,
+                  "user_ms": 37.599,
+                  "sys_ms": 65.598,
+                  "max_rss_kib": 8248,
+                  "success": true
+                }
+              ]
+            }
+          ],
+          "files": 495,
+          "logical_bytes": 436292588,
+          "physical_bytes": 170905600,
+          "error": null
+        }
+      ]
+    },
+    {
+      "workload": "rust-worktrees",
+      "title": "Rust — two Git worktrees of ripgrep built at the same time",
+      "ecosystem": "rust",
+      "managed": "targets",
+      "status": "measured",
+      "runs": [
+        {
+          "backend": {
+            "id": "original",
+            "label": "Original filesystem",
+            "store": null
+          },
+          "steps": [
+            {
+              "name": "cold build ×2 in parallel",
+              "wall_ms": {
+                "n": 3,
+                "median": 12447.048053999999,
+                "min": 12292.003481,
+                "max": 12560.955687,
+                "mad": 113.90763300000071
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 47594.619,
+                "min": 47200.323,
+                "max": 48605.89,
+                "mad": 394.2960000000021
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 365.64453125,
+                "min": 358.5625,
+                "max": 366.48046875,
+                "mad": 0.8359375
+              },
+              "samples": [
+                {
+                  "wall_ms": 12292.003481,
+                  "user_ms": 42650.954,
+                  "sys_ms": 4549.369,
+                  "max_rss_kib": 375276,
+                  "success": true
+                },
+                {
+                  "wall_ms": 12447.048053999999,
+                  "user_ms": 43040.878,
+                  "sys_ms": 4553.741,
+                  "max_rss_kib": 374420,
+                  "success": true
+                },
+                {
+                  "wall_ms": 12560.955687,
+                  "user_ms": 43883.883,
+                  "sys_ms": 4722.007,
+                  "max_rss_kib": 367168,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "no-op build ×2 in parallel",
+              "wall_ms": {
+                "n": 3,
+                "median": 1428.419804,
+                "min": 1399.8114240000002,
+                "max": 1437.504928,
+                "mad": 9.08512399999995
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 2946.139,
+                "min": 2907.611,
+                "max": 2953.671,
+                "mad": 7.531999999999698
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 325.12890625,
+                "min": 321.7734375,
+                "max": 326.98828125,
+                "mad": 1.859375
+              },
+              "samples": [
+                {
+                  "wall_ms": 1428.419804,
+                  "user_ms": 2638.178,
+                  "sys_ms": 307.961,
+                  "max_rss_kib": 332932,
+                  "success": true
+                },
+                {
+                  "wall_ms": 1399.8114240000002,
+                  "user_ms": 2628.661,
+                  "sys_ms": 278.95,
+                  "max_rss_kib": 334836,
+                  "success": true
+                },
+                {
+                  "wall_ms": 1437.504928,
+                  "user_ms": 2641.89,
+                  "sys_ms": 311.781,
+                  "max_rss_kib": 329496,
+                  "success": true
+                }
+              ]
+            }
+          ],
+          "files": 696,
+          "logical_bytes": 425615334,
+          "physical_bytes": 429150208,
+          "error": null
+        },
+        {
+          "backend": {
+            "id": "fuse-none",
+            "label": "Slimmy FUSE, no compression",
+            "store": {
+              "codec": "none",
+              "level": 1,
+              "block_kib": 128
+            }
+          },
+          "steps": [
+            {
+              "name": "cold build ×2 in parallel",
+              "wall_ms": {
+                "n": 3,
+                "median": 12899.230191,
+                "min": 12852.036655,
+                "max": 13073.183375999999,
+                "mad": 47.19353600000068
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 48500.435,
+                "min": 48481.148,
+                "max": 48754.463,
+                "mad": 19.286999999996624
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 365.8046875,
+                "min": 364.58203125,
+                "max": 367.19921875,
+                "mad": 1.22265625
+              },
+              "samples": [
+                {
+                  "wall_ms": 13073.183375999999,
+                  "user_ms": 43705.863,
+                  "sys_ms": 4775.285,
+                  "max_rss_kib": 374584,
+                  "success": true
+                },
+                {
+                  "wall_ms": 12899.230191,
+                  "user_ms": 43922.262,
+                  "sys_ms": 4832.201,
+                  "max_rss_kib": 373332,
+                  "success": true
+                },
+                {
+                  "wall_ms": 12852.036655,
+                  "user_ms": 43805.452,
+                  "sys_ms": 4694.983,
+                  "max_rss_kib": 376012,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "no-op build ×2 in parallel",
+              "wall_ms": {
+                "n": 3,
+                "median": 1543.692737,
+                "min": 1538.228136,
+                "max": 1546.4122200000002,
+                "mad": 2.719483000000082
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 2958.594,
+                "min": 2955.469,
+                "max": 2973.022,
+                "mad": 3.125
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 316.75390625,
+                "min": 316.3046875,
+                "max": 317.54296875,
+                "mad": 0.44921875
+              },
+              "samples": [
+                {
+                  "wall_ms": 1546.4122200000002,
+                  "user_ms": 2620.996,
+                  "sys_ms": 334.473,
+                  "max_rss_kib": 325164,
+                  "success": true
+                },
+                {
+                  "wall_ms": 1538.228136,
+                  "user_ms": 2653.446,
+                  "sys_ms": 319.576,
+                  "max_rss_kib": 323896,
+                  "success": true
+                },
+                {
+                  "wall_ms": 1543.692737,
+                  "user_ms": 2621.11,
+                  "sys_ms": 337.484,
+                  "max_rss_kib": 324356,
+                  "success": true
+                }
+              ]
+            }
+          ],
+          "files": 696,
+          "logical_bytes": 425615335,
+          "physical_bytes": 462233600,
+          "error": null
+        },
+        {
+          "backend": {
+            "id": "fuse-zstd-3",
+            "label": "Slimmy FUSE, zstd 3",
+            "store": {
+              "codec": "zstd",
+              "level": 3,
+              "block_kib": 128
+            }
+          },
+          "steps": [
+            {
+              "name": "cold build ×2 in parallel",
+              "wall_ms": {
+                "n": 3,
+                "median": 13001.202565,
+                "min": 12752.418955,
+                "max": 13420.89215,
+                "mad": 248.7836100000004
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 48807.133,
+                "min": 48247.359000000004,
+                "max": 49199.776,
+                "mad": 392.6429999999964
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 350.96484375,
+                "min": 347.54296875,
+                "max": 365.8203125,
+                "mad": 3.421875
+              },
+              "samples": [
+                {
+                  "wall_ms": 13420.89215,
+                  "user_ms": 43968.451,
+                  "sys_ms": 4838.682,
+                  "max_rss_kib": 355884,
+                  "success": true
+                },
+                {
+                  "wall_ms": 13001.202565,
+                  "user_ms": 44317.257,
+                  "sys_ms": 4882.519,
+                  "max_rss_kib": 374600,
+                  "success": true
+                },
+                {
+                  "wall_ms": 12752.418955,
+                  "user_ms": 43555.83,
+                  "sys_ms": 4691.529,
+                  "max_rss_kib": 359388,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "no-op build ×2 in parallel",
+              "wall_ms": {
+                "n": 3,
+                "median": 1550.3916310000002,
+                "min": 1543.0410399999998,
+                "max": 1562.479151,
+                "mad": 7.35059100000035
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 2990.7219999999998,
+                "min": 2969.419,
+                "max": 3003.121,
+                "mad": 12.399000000000342
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 319.7734375,
+                "min": 316.39453125,
+                "max": 322.3125,
+                "mad": 2.5390625
+              },
+              "samples": [
+                {
+                  "wall_ms": 1543.0410399999998,
+                  "user_ms": 2635.2219999999998,
+                  "sys_ms": 355.5,
+                  "max_rss_kib": 327448,
+                  "success": true
+                },
+                {
+                  "wall_ms": 1562.479151,
+                  "user_ms": 2646.602,
+                  "sys_ms": 322.817,
+                  "max_rss_kib": 330048,
+                  "success": true
+                },
+                {
+                  "wall_ms": 1550.3916310000002,
+                  "user_ms": 2630.225,
+                  "sys_ms": 372.896,
+                  "max_rss_kib": 323988,
+                  "success": true
+                }
+              ]
+            }
+          ],
+          "files": 696,
+          "logical_bytes": 425615334,
+          "physical_bytes": 122032128,
+          "error": null
+        }
+      ]
+    },
+    {
+      "workload": "js-react-next",
+      "title": "JavaScript — React 19, Next.js, Vite, TypeScript (npm)",
+      "ecosystem": "javascript",
+      "managed": "node_modules",
+      "status": "measured",
+      "runs": [
+        {
+          "backend": {
+            "id": "original",
+            "label": "Original filesystem",
+            "store": null
+          },
+          "steps": [
+            {
+              "name": "npm ci",
+              "wall_ms": {
+                "n": 3,
+                "median": 4031.891903,
+                "min": 4026.506447,
+                "max": 4095.5666969999997,
+                "mad": 5.3854559999999765
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 5922.1,
+                "min": 5915.809,
+                "max": 5923.523,
+                "mad": 1.4229999999997744
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 710.54296875,
+                "min": 709.78515625,
+                "max": 710.78125,
+                "mad": 0.23828125
+              },
+              "samples": [
+                {
+                  "wall_ms": 4095.5666969999997,
+                  "user_ms": 3960.366,
+                  "sys_ms": 1955.443,
+                  "max_rss_kib": 727596,
+                  "success": true
+                },
+                {
+                  "wall_ms": 4031.891903,
+                  "user_ms": 3988.0190000000002,
+                  "sys_ms": 1935.504,
+                  "max_rss_kib": 726820,
+                  "success": true
+                },
+                {
+                  "wall_ms": 4026.506447,
+                  "user_ms": 3975.799,
+                  "sys_ms": 1946.301,
+                  "max_rss_kib": 727840,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "tsc type check",
+              "wall_ms": {
+                "n": 3,
+                "median": 1277.396703,
+                "min": 1264.8024950000001,
+                "max": 1286.541518,
+                "mad": 9.144815000000108
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 3342.105,
+                "min": 3335.8550000000005,
+                "max": 3385.904,
+                "mad": 6.249999999999545
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 233.1015625,
+                "min": 231.68359375,
+                "max": 233.55078125,
+                "mad": 0.44921875
+              },
+              "samples": [
+                {
+                  "wall_ms": 1264.8024950000001,
+                  "user_ms": 3279.739,
+                  "sys_ms": 106.165,
+                  "max_rss_kib": 238696,
+                  "success": true
+                },
+                {
+                  "wall_ms": 1286.541518,
+                  "user_ms": 3243.364,
+                  "sys_ms": 98.741,
+                  "max_rss_kib": 237244,
+                  "success": true
+                },
+                {
+                  "wall_ms": 1277.396703,
+                  "user_ms": 3223.9610000000002,
+                  "sys_ms": 111.894,
+                  "max_rss_kib": 239156,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "vite build",
+              "wall_ms": {
+                "n": 3,
+                "median": 693.093646,
+                "min": 670.647474,
+                "max": 713.042407,
+                "mad": 19.94876099999999
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 1262.5030000000002,
+                "min": 1248.23,
+                "max": 1305.697,
+                "mad": 14.273000000000138
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 218.234375,
+                "min": 218.1796875,
+                "max": 218.83203125,
+                "mad": 0.0546875
+              },
+              "samples": [
+                {
+                  "wall_ms": 713.042407,
+                  "user_ms": 1229.877,
+                  "sys_ms": 75.82,
+                  "max_rss_kib": 224084,
+                  "success": true
+                },
+                {
+                  "wall_ms": 693.093646,
+                  "user_ms": 1190.056,
+                  "sys_ms": 72.447,
+                  "max_rss_kib": 223416,
+                  "success": true
+                },
+                {
+                  "wall_ms": 670.647474,
+                  "user_ms": 1168.497,
+                  "sys_ms": 79.733,
+                  "max_rss_kib": 223472,
+                  "success": true
+                }
+              ]
+            }
+          ],
+          "files": 10342,
+          "logical_bytes": 524546774,
+          "physical_bytes": 558788608,
+          "error": null
+        },
+        {
+          "backend": {
+            "id": "fuse-none",
+            "label": "Slimmy FUSE, no compression",
+            "store": {
+              "codec": "none",
+              "level": 1,
+              "block_kib": 128
+            }
+          },
+          "steps": [
+            {
+              "name": "npm ci",
+              "wall_ms": {
+                "n": 3,
+                "median": 5464.874049,
+                "min": 5451.192515,
+                "max": 6924.320043,
+                "mad": 13.681534000000283
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 6817.046,
+                "min": 6779.283,
+                "max": 6870.808999999999,
+                "mad": 37.76299999999992
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 698.21875,
+                "min": 697.82421875,
+                "max": 713.1796875,
+                "mad": 0.39453125
+              },
+              "samples": [
+                {
+                  "wall_ms": 6924.320043,
+                  "user_ms": 4456.025,
+                  "sys_ms": 2414.784,
+                  "max_rss_kib": 730296,
+                  "success": true
+                },
+                {
+                  "wall_ms": 5451.192515,
+                  "user_ms": 4463.143,
+                  "sys_ms": 2353.9030000000002,
+                  "max_rss_kib": 714976,
+                  "success": true
+                },
+                {
+                  "wall_ms": 5464.874049,
+                  "user_ms": 4306.671,
+                  "sys_ms": 2472.612,
+                  "max_rss_kib": 714572,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "tsc type check",
+              "wall_ms": {
+                "n": 3,
+                "median": 1371.6718910000002,
+                "min": 1342.78082,
+                "max": 1407.1326740000002,
+                "mad": 28.891071000000238
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 3449.813,
+                "min": 3429.116,
+                "max": 3472.02,
+                "mad": 20.697000000000116
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 233.296875,
+                "min": 232.01953125,
+                "max": 241.64453125,
+                "mad": 1.27734375
+              },
+              "samples": [
+                {
+                  "wall_ms": 1407.1326740000002,
+                  "user_ms": 3365.253,
+                  "sys_ms": 106.767,
+                  "max_rss_kib": 247444,
+                  "success": true
+                },
+                {
+                  "wall_ms": 1371.6718910000002,
+                  "user_ms": 3321.218,
+                  "sys_ms": 107.898,
+                  "max_rss_kib": 237588,
+                  "success": true
+                },
+                {
+                  "wall_ms": 1342.78082,
+                  "user_ms": 3345.282,
+                  "sys_ms": 104.531,
+                  "max_rss_kib": 238896,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "vite build",
+              "wall_ms": {
+                "n": 3,
+                "median": 724.0277600000001,
+                "min": 723.899989,
+                "max": 753.427264,
+                "mad": 0.12777100000005248
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 1297.816,
+                "min": 1277.1309999999999,
+                "max": 1303.968,
+                "mad": 6.152000000000044
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 216.67578125,
+                "min": 216.3671875,
+                "max": 217.6875,
+                "mad": 0.30859375
+              },
+              "samples": [
+                {
+                  "wall_ms": 753.427264,
+                  "user_ms": 1234.654,
+                  "sys_ms": 69.314,
+                  "max_rss_kib": 221876,
+                  "success": true
+                },
+                {
+                  "wall_ms": 724.0277600000001,
+                  "user_ms": 1211.878,
+                  "sys_ms": 85.938,
+                  "max_rss_kib": 222912,
+                  "success": true
+                },
+                {
+                  "wall_ms": 723.899989,
+                  "user_ms": 1188.194,
+                  "sys_ms": 88.937,
+                  "max_rss_kib": 221560,
+                  "success": true
+                }
+              ]
+            }
+          ],
+          "files": 10342,
+          "logical_bytes": 524546774,
+          "physical_bytes": 569376768,
+          "error": null
+        },
+        {
+          "backend": {
+            "id": "fuse-zstd-3",
+            "label": "Slimmy FUSE, zstd 3",
+            "store": {
+              "codec": "zstd",
+              "level": 3,
+              "block_kib": 128
+            }
+          },
+          "steps": [
+            {
+              "name": "npm ci",
+              "wall_ms": {
+                "n": 3,
+                "median": 5486.443798,
+                "min": 5408.0739969999995,
+                "max": 7034.344953,
+                "mad": 78.36980100000073
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 6845.687,
+                "min": 6731.360000000001,
+                "max": 6926.879,
+                "mad": 81.19200000000001
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 704.4921875,
+                "min": 698.32421875,
+                "max": 709.4765625,
+                "mad": 4.984375
+              },
+              "samples": [
+                {
+                  "wall_ms": 7034.344953,
+                  "user_ms": 4513.753,
+                  "sys_ms": 2413.126,
+                  "max_rss_kib": 726504,
+                  "success": true
+                },
+                {
+                  "wall_ms": 5486.443798,
+                  "user_ms": 4487.773,
+                  "sys_ms": 2357.9139999999998,
+                  "max_rss_kib": 721400,
+                  "success": true
+                },
+                {
+                  "wall_ms": 5408.0739969999995,
+                  "user_ms": 4353.042,
+                  "sys_ms": 2378.318,
+                  "max_rss_kib": 715084,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "tsc type check",
+              "wall_ms": {
+                "n": 3,
+                "median": 1310.6612260000002,
+                "min": 1299.792454,
+                "max": 1339.0395939999999,
+                "mad": 10.868772000000263
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 3377.326,
+                "min": 3348.037,
+                "max": 3436.9939999999997,
+                "mad": 29.289000000000215
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 232.6796875,
+                "min": 231.25390625,
+                "max": 232.9140625,
+                "mad": 0.234375
+              },
+              "samples": [
+                {
+                  "wall_ms": 1339.0395939999999,
+                  "user_ms": 3337.707,
+                  "sys_ms": 99.287,
+                  "max_rss_kib": 238504,
+                  "success": true
+                },
+                {
+                  "wall_ms": 1310.6612260000002,
+                  "user_ms": 3263.736,
+                  "sys_ms": 113.59,
+                  "max_rss_kib": 236804,
+                  "success": true
+                },
+                {
+                  "wall_ms": 1299.792454,
+                  "user_ms": 3229.743,
+                  "sys_ms": 118.294,
+                  "max_rss_kib": 238264,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "vite build",
+              "wall_ms": {
+                "n": 3,
+                "median": 720.1806240000001,
+                "min": 709.778028,
+                "max": 742.56771,
+                "mad": 10.40259600000013
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 1300.322,
+                "min": 1270.356,
+                "max": 1395.718,
+                "mad": 29.965999999999894
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 217.375,
+                "min": 215.859375,
+                "max": 225.1796875,
+                "mad": 1.515625
+              },
+              "samples": [
+                {
+                  "wall_ms": 742.56771,
+                  "user_ms": 1297.438,
+                  "sys_ms": 98.28,
+                  "max_rss_kib": 230584,
+                  "success": true
+                },
+                {
+                  "wall_ms": 720.1806240000001,
+                  "user_ms": 1203.743,
+                  "sys_ms": 96.579,
+                  "max_rss_kib": 222592,
+                  "success": true
+                },
+                {
+                  "wall_ms": 709.778028,
+                  "user_ms": 1194.205,
+                  "sys_ms": 76.151,
+                  "max_rss_kib": 221040,
+                  "success": true
+                }
+              ]
+            }
+          ],
+          "files": 10342,
+          "logical_bytes": 524546774,
+          "physical_bytes": 208908288,
+          "error": null
+        }
+      ]
+    },
+    {
+      "workload": "js-pnpm-monorepo",
+      "title": "JavaScript — pnpm monorepo (3 packages)",
+      "ecosystem": "javascript",
+      "managed": "node_modules",
+      "status": "failed to prepare: invalid argument: `pnpm install --lockfile-only --silent` failed for js-pnpm-monorepo; see /home/runner/work/slimmy/slimmy/target/bench/results/commands.log",
+      "runs": []
+    },
+    {
+      "workload": "python-numpy-pandas",
+      "title": "Python — virtualenv with NumPy and pandas",
+      "ecosystem": "python",
+      "managed": ".venv",
+      "status": "measured",
+      "runs": [
+        {
+          "backend": {
+            "id": "original",
+            "label": "Original filesystem",
+            "store": null
+          },
+          "steps": [
+            {
+              "name": "create venv and install",
+              "wall_ms": {
+                "n": 3,
+                "median": 6671.713825000001,
+                "min": 6635.043377999999,
+                "max": 6728.924852,
+                "mad": 36.67044700000133
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 6667.609,
+                "min": 6632.445,
+                "max": 6724.549,
+                "mad": 35.16400000000067
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 87.96875,
+                "min": 87.95703125,
+                "max": 88.01171875,
+                "mad": 0.01171875
+              },
+              "samples": [
+                {
+                  "wall_ms": 6635.043377999999,
+                  "user_ms": 6266.317,
+                  "sys_ms": 366.128,
+                  "max_rss_kib": 90124,
+                  "success": true
+                },
+                {
+                  "wall_ms": 6671.713825000001,
+                  "user_ms": 6309.581,
+                  "sys_ms": 358.028,
+                  "max_rss_kib": 90080,
+                  "success": true
+                },
+                {
+                  "wall_ms": 6728.924852,
+                  "user_ms": 6355.09,
+                  "sys_ms": 369.459,
+                  "max_rss_kib": 90068,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "import ×10",
+              "wall_ms": {
+                "n": 3,
+                "median": 2348.4995729999996,
+                "min": 2301.032958,
+                "max": 2358.676674,
+                "mad": 10.17710100000022
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 5326.292,
+                "min": 5277.515,
+                "max": 5333.906999999999,
+                "mad": 7.614999999998872
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 70.8046875,
+                "min": 70.77734375,
+                "max": 70.83984375,
+                "mad": 0.02734375
+              },
+              "samples": [
+                {
+                  "wall_ms": 2301.032958,
+                  "user_ms": 4996.64,
+                  "sys_ms": 280.875,
+                  "max_rss_kib": 72504,
+                  "success": true
+                },
+                {
+                  "wall_ms": 2358.676674,
+                  "user_ms": 5023.829,
+                  "sys_ms": 310.078,
+                  "max_rss_kib": 72476,
+                  "success": true
+                },
+                {
+                  "wall_ms": 2348.4995729999996,
+                  "user_ms": 5039.376,
+                  "sys_ms": 286.916,
+                  "max_rss_kib": 72540,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "compute",
+              "wall_ms": {
+                "n": 3,
+                "median": 261.658025,
+                "min": 261.278894,
+                "max": 266.507685,
+                "mad": 0.3791310000000294
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 558.839,
+                "min": 558.75,
+                "max": 564.3989999999999,
+                "mad": 0.08900000000005548
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 90.0390625,
+                "min": 89.953125,
+                "max": 90.12890625,
+                "mad": 0.0859375
+              },
+              "samples": [
+                {
+                  "wall_ms": 261.658025,
+                  "user_ms": 517.942,
+                  "sys_ms": 40.897,
+                  "max_rss_kib": 92200,
+                  "success": true
+                },
+                {
+                  "wall_ms": 266.507685,
+                  "user_ms": 513.411,
+                  "sys_ms": 50.988,
+                  "max_rss_kib": 92112,
+                  "success": true
+                },
+                {
+                  "wall_ms": 261.278894,
+                  "user_ms": 511.884,
+                  "sys_ms": 46.866,
+                  "max_rss_kib": 92292,
+                  "success": true
+                }
+              ]
+            }
+          ],
+          "files": 6580,
+          "logical_bytes": 156233736,
+          "physical_bytes": 174993408,
+          "error": null
+        },
+        {
+          "backend": {
+            "id": "fuse-none",
+            "label": "Slimmy FUSE, no compression",
+            "store": {
+              "codec": "none",
+              "level": 1,
+              "block_kib": 128
+            }
+          },
+          "steps": [
+            {
+              "name": "create venv and install",
+              "wall_ms": {
+                "n": 3,
+                "median": 9007.332666,
+                "min": 8746.451303,
+                "max": 9137.482186,
+                "mad": 130.14951999999903
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 7522.701,
+                "min": 7414.121,
+                "max": 7551.393,
+                "mad": 28.692000000000007
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 87.8359375,
+                "min": 87.4609375,
+                "max": 87.86328125,
+                "mad": 0.02734375
+              },
+              "samples": [
+                {
+                  "wall_ms": 9137.482186,
+                  "user_ms": 6737.808,
+                  "sys_ms": 784.893,
+                  "max_rss_kib": 89560,
+                  "success": true
+                },
+                {
+                  "wall_ms": 8746.451303,
+                  "user_ms": 6660.508,
+                  "sys_ms": 753.613,
+                  "max_rss_kib": 89944,
+                  "success": true
+                },
+                {
+                  "wall_ms": 9007.332666,
+                  "user_ms": 6684.772,
+                  "sys_ms": 866.621,
+                  "max_rss_kib": 89972,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "import ×10",
+              "wall_ms": {
+                "n": 3,
+                "median": 2804.321537,
+                "min": 2792.998814,
+                "max": 2809.307096,
+                "mad": 4.985559000000194
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 5524.017000000001,
+                "min": 5517.584,
+                "max": 5541.325000000001,
+                "mad": 6.433000000000902
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 69.10546875,
+                "min": 69.0703125,
+                "max": 69.1484375,
+                "mad": 0.03515625
+              },
+              "samples": [
+                {
+                  "wall_ms": 2804.321537,
+                  "user_ms": 5152.028,
+                  "sys_ms": 389.297,
+                  "max_rss_kib": 70764,
+                  "success": true
+                },
+                {
+                  "wall_ms": 2809.307096,
+                  "user_ms": 5090.023,
+                  "sys_ms": 427.561,
+                  "max_rss_kib": 70728,
+                  "success": true
+                },
+                {
+                  "wall_ms": 2792.998814,
+                  "user_ms": 5135.649,
+                  "sys_ms": 388.368,
+                  "max_rss_kib": 70808,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "compute",
+              "wall_ms": {
+                "n": 3,
+                "median": 311.79557400000004,
+                "min": 311.581705,
+                "max": 324.605341,
+                "mad": 0.21386900000004516
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 584.687,
+                "min": 582.3679999999999,
+                "max": 586.321,
+                "mad": 1.6340000000000146
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 88.81640625,
+                "min": 88.6953125,
+                "max": 88.953125,
+                "mad": 0.12109375
+              },
+              "samples": [
+                {
+                  "wall_ms": 324.605341,
+                  "user_ms": 534.109,
+                  "sys_ms": 52.212,
+                  "max_rss_kib": 90948,
+                  "success": true
+                },
+                {
+                  "wall_ms": 311.581705,
+                  "user_ms": 517.14,
+                  "sys_ms": 65.228,
+                  "max_rss_kib": 91088,
+                  "success": true
+                },
+                {
+                  "wall_ms": 311.79557400000004,
+                  "user_ms": 533.053,
+                  "sys_ms": 51.634,
+                  "max_rss_kib": 90824,
+                  "success": true
+                }
+              ]
+            }
+          ],
+          "files": 6580,
+          "logical_bytes": 156233736,
+          "physical_bytes": 276213760,
+          "error": null
+        },
+        {
+          "backend": {
+            "id": "fuse-zstd-3",
+            "label": "Slimmy FUSE, zstd 3",
+            "store": {
+              "codec": "zstd",
+              "level": 3,
+              "block_kib": 128
+            }
+          },
+          "steps": [
+            {
+              "name": "create venv and install",
+              "wall_ms": {
+                "n": 3,
+                "median": 9006.157958,
+                "min": 8537.705547,
+                "max": 9137.877919999999,
+                "mad": 131.7199619999992
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 7448.7300000000005,
+                "min": 7335.101000000001,
+                "max": 7474.079000000001,
+                "mad": 25.34900000000016
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 87.828125,
+                "min": 87.80078125,
+                "max": 88.015625,
+                "mad": 0.02734375
+              },
+              "samples": [
+                {
+                  "wall_ms": 9137.877919999999,
+                  "user_ms": 6647.3060000000005,
+                  "sys_ms": 801.424,
+                  "max_rss_kib": 90128,
+                  "success": true
+                },
+                {
+                  "wall_ms": 9006.157958,
+                  "user_ms": 6710.609,
+                  "sys_ms": 763.47,
+                  "max_rss_kib": 89936,
+                  "success": true
+                },
+                {
+                  "wall_ms": 8537.705547,
+                  "user_ms": 6690.706,
+                  "sys_ms": 644.395,
+                  "max_rss_kib": 89908,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "import ×10",
+              "wall_ms": {
+                "n": 3,
+                "median": 2812.9325019999997,
+                "min": 2795.716337,
+                "max": 2822.656046,
+                "mad": 9.723544000000402
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 5532.598,
+                "min": 5525.561000000001,
+                "max": 5538.231,
+                "mad": 5.632999999999811
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 69.1796875,
+                "min": 69.1328125,
+                "max": 69.2265625,
+                "mad": 0.046875
+              },
+              "samples": [
+                {
+                  "wall_ms": 2822.656046,
+                  "user_ms": 5112.377,
+                  "sys_ms": 420.221,
+                  "max_rss_kib": 70888,
+                  "success": true
+                },
+                {
+                  "wall_ms": 2812.9325019999997,
+                  "user_ms": 5127.717,
+                  "sys_ms": 410.514,
+                  "max_rss_kib": 70840,
+                  "success": true
+                },
+                {
+                  "wall_ms": 2795.716337,
+                  "user_ms": 5146.028,
+                  "sys_ms": 379.533,
+                  "max_rss_kib": 70792,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "compute",
+              "wall_ms": {
+                "n": 3,
+                "median": 324.823464,
+                "min": 313.874046,
+                "max": 328.109393,
+                "mad": 3.28592900000001
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 586.885,
+                "min": 583.566,
+                "max": 589.398,
+                "mad": 2.5130000000000337
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 88.75,
+                "min": 88.60546875,
+                "max": 88.8828125,
+                "mad": 0.1328125
+              },
+              "samples": [
+                {
+                  "wall_ms": 313.874046,
+                  "user_ms": 541.525,
+                  "sys_ms": 42.041,
+                  "max_rss_kib": 90732,
+                  "success": true
+                },
+                {
+                  "wall_ms": 324.823464,
+                  "user_ms": 532.942,
+                  "sys_ms": 53.943,
+                  "max_rss_kib": 90880,
+                  "success": true
+                },
+                {
+                  "wall_ms": 328.109393,
+                  "user_ms": 519.674,
+                  "sys_ms": 69.724,
+                  "max_rss_kib": 91016,
+                  "success": true
+                }
+              ]
+            }
+          ],
+          "files": 6580,
+          "logical_bytes": 156233736,
+          "physical_bytes": 118636544,
+          "error": null
+        }
+      ]
+    },
+    {
+      "workload": "cpp-zstd",
+      "title": "C — Zstandard 1.5.7 library (make, gcc)",
+      "ecosystem": "cpp",
+      "managed": "build-out",
+      "status": "measured",
+      "runs": [
+        {
+          "backend": {
+            "id": "original",
+            "label": "Original filesystem",
+            "store": null
+          },
+          "steps": [
+            {
+              "name": "cold build",
+              "wall_ms": {
+                "n": 3,
+                "median": 8920.225388,
+                "min": 8862.976943,
+                "max": 8929.345711,
+                "mad": 9.120322999999189
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 29498.735,
+                "min": 29415.72,
+                "max": 29557.431,
+                "mad": 58.69599999999991
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 197.53125,
+                "min": 197.49609375,
+                "max": 197.56640625,
+                "mad": 0.03515625
+              },
+              "samples": [
+                {
+                  "wall_ms": 8862.976943,
+                  "user_ms": 28553.036,
+                  "sys_ms": 862.684,
+                  "max_rss_kib": 202272,
+                  "success": true
+                },
+                {
+                  "wall_ms": 8929.345711,
+                  "user_ms": 28712.971,
+                  "sys_ms": 844.46,
+                  "max_rss_kib": 202236,
+                  "success": true
+                },
+                {
+                  "wall_ms": 8920.225388,
+                  "user_ms": 28656.801,
+                  "sys_ms": 841.934,
+                  "max_rss_kib": 202308,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "no-op build",
+              "wall_ms": {
+                "n": 3,
+                "median": 77.93757699999999,
+                "min": 76.292314,
+                "max": 78.852165,
+                "mad": 0.9145880000000091
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 79.792,
+                "min": 78.016,
+                "max": 80.65,
+                "mad": 0.8580000000000041
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 20.69921875,
+                "min": 20.66796875,
+                "max": 20.78515625,
+                "mad": 0.03125
+              },
+              "samples": [
+                {
+                  "wall_ms": 78.852165,
+                  "user_ms": 56.331,
+                  "sys_ms": 24.319,
+                  "max_rss_kib": 21164,
+                  "success": true
+                },
+                {
+                  "wall_ms": 76.292314,
+                  "user_ms": 58.575,
+                  "sys_ms": 19.441,
+                  "max_rss_kib": 21196,
+                  "success": true
+                },
+                {
+                  "wall_ms": 77.93757699999999,
+                  "user_ms": 55.813,
+                  "sys_ms": 23.979,
+                  "max_rss_kib": 21284,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "incremental build",
+              "wall_ms": {
+                "n": 3,
+                "median": 1673.820117,
+                "min": 1664.37909,
+                "max": 1676.413022,
+                "mad": 2.5929049999999734
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 1675.619,
+                "min": 1666.3419999999999,
+                "max": 1677.877,
+                "mad": 2.258000000000038
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 137.640625,
+                "min": 137.53515625,
+                "max": 137.6953125,
+                "mad": 0.0546875
+              },
+              "samples": [
+                {
+                  "wall_ms": 1673.820117,
+                  "user_ms": 1585.56,
+                  "sys_ms": 90.059,
+                  "max_rss_kib": 141000,
+                  "success": true
+                },
+                {
+                  "wall_ms": 1664.37909,
+                  "user_ms": 1589.6219999999998,
+                  "sys_ms": 76.72,
+                  "max_rss_kib": 140944,
+                  "success": true
+                },
+                {
+                  "wall_ms": 1676.413022,
+                  "user_ms": 1594.944,
+                  "sys_ms": 82.933,
+                  "max_rss_kib": 140836,
+                  "success": true
+                }
+              ]
+            }
+          ],
+          "files": 68,
+          "logical_bytes": 2599947,
+          "physical_bytes": 2752512,
+          "error": null
+        },
+        {
+          "backend": {
+            "id": "fuse-none",
+            "label": "Slimmy FUSE, no compression",
+            "store": {
+              "codec": "none",
+              "level": 1,
+              "block_kib": 128
+            }
+          },
+          "steps": [
+            {
+              "name": "cold build",
+              "wall_ms": {
+                "n": 3,
+                "median": 8909.976735,
+                "min": 8893.488548000001,
+                "max": 9012.478228000002,
+                "mad": 16.488186999999016
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 29385.483,
+                "min": 29373.661,
+                "max": 29415.385,
+                "mad": 11.822000000000116
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 197.48828125,
+                "min": 197.453125,
+                "max": 197.55078125,
+                "mad": 0.03515625
+              },
+              "samples": [
+                {
+                  "wall_ms": 9012.478228000002,
+                  "user_ms": 28515.661,
+                  "sys_ms": 858.0,
+                  "max_rss_kib": 202192,
+                  "success": true
+                },
+                {
+                  "wall_ms": 8893.488548000001,
+                  "user_ms": 28526.983,
+                  "sys_ms": 858.5,
+                  "max_rss_kib": 202228,
+                  "success": true
+                },
+                {
+                  "wall_ms": 8909.976735,
+                  "user_ms": 28530.09,
+                  "sys_ms": 885.295,
+                  "max_rss_kib": 202292,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "no-op build",
+              "wall_ms": {
+                "n": 3,
+                "median": 78.562638,
+                "min": 77.917378,
+                "max": 83.397341,
+                "mad": 0.6452600000000075
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 79.336,
+                "min": 78.869,
+                "max": 82.287,
+                "mad": 0.46699999999999875
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 20.7265625,
+                "min": 20.71875,
+                "max": 20.77734375,
+                "mad": 0.0078125
+              },
+              "samples": [
+                {
+                  "wall_ms": 78.562638,
+                  "user_ms": 53.292,
+                  "sys_ms": 26.044,
+                  "max_rss_kib": 21224,
+                  "success": true
+                },
+                {
+                  "wall_ms": 77.917378,
+                  "user_ms": 55.881,
+                  "sys_ms": 22.988,
+                  "max_rss_kib": 21276,
+                  "success": true
+                },
+                {
+                  "wall_ms": 83.397341,
+                  "user_ms": 52.525,
+                  "sys_ms": 29.762,
+                  "max_rss_kib": 21216,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "incremental build",
+              "wall_ms": {
+                "n": 3,
+                "median": 1696.4106020000002,
+                "min": 1678.576311,
+                "max": 1705.703977,
+                "mad": 9.293374999999742
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 1685.2839999999999,
+                "min": 1669.096,
+                "max": 1694.0459999999998,
+                "mad": 8.761999999999944
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 137.828125,
+                "min": 137.546875,
+                "max": 137.83203125,
+                "mad": 0.00390625
+              },
+              "samples": [
+                {
+                  "wall_ms": 1678.576311,
+                  "user_ms": 1566.5140000000001,
+                  "sys_ms": 102.582,
+                  "max_rss_kib": 141136,
+                  "success": true
+                },
+                {
+                  "wall_ms": 1696.4106020000002,
+                  "user_ms": 1589.1309999999999,
+                  "sys_ms": 96.153,
+                  "max_rss_kib": 140848,
+                  "success": true
+                },
+                {
+                  "wall_ms": 1705.703977,
+                  "user_ms": 1593.908,
+                  "sys_ms": 100.138,
+                  "max_rss_kib": 141140,
+                  "success": true
+                }
+              ]
+            }
+          ],
+          "files": 68,
+          "logical_bytes": 2599947,
+          "physical_bytes": 3407872,
+          "error": null
+        },
+        {
+          "backend": {
+            "id": "fuse-zstd-3",
+            "label": "Slimmy FUSE, zstd 3",
+            "store": {
+              "codec": "zstd",
+              "level": 3,
+              "block_kib": 128
+            }
+          },
+          "steps": [
+            {
+              "name": "cold build",
+              "wall_ms": {
+                "n": 3,
+                "median": 8907.844593,
+                "min": 8906.177577999999,
+                "max": 8926.507479,
+                "mad": 1.6670150000009016
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 29463.237,
+                "min": 29392.558,
+                "max": 29485.055,
+                "mad": 21.8179999999993
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 197.484375,
+                "min": 197.375,
+                "max": 197.74609375,
+                "mad": 0.109375
+              },
+              "samples": [
+                {
+                  "wall_ms": 8926.507479,
+                  "user_ms": 28633.881,
+                  "sys_ms": 829.356,
+                  "max_rss_kib": 202492,
+                  "success": true
+                },
+                {
+                  "wall_ms": 8907.844593,
+                  "user_ms": 28635.184,
+                  "sys_ms": 849.871,
+                  "max_rss_kib": 202112,
+                  "success": true
+                },
+                {
+                  "wall_ms": 8906.177577999999,
+                  "user_ms": 28498.168,
+                  "sys_ms": 894.39,
+                  "max_rss_kib": 202224,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "no-op build",
+              "wall_ms": {
+                "n": 3,
+                "median": 81.252568,
+                "min": 80.652297,
+                "max": 83.721025,
+                "mad": 0.6002709999999922
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 81.604,
+                "min": 80.196,
+                "max": 81.763,
+                "mad": 0.15900000000000603
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 20.703125,
+                "min": 20.69921875,
+                "max": 20.703125,
+                "mad": 0.0
+              },
+              "samples": [
+                {
+                  "wall_ms": 80.652297,
+                  "user_ms": 54.178,
+                  "sys_ms": 27.426,
+                  "max_rss_kib": 21200,
+                  "success": true
+                },
+                {
+                  "wall_ms": 81.252568,
+                  "user_ms": 54.658,
+                  "sys_ms": 25.538,
+                  "max_rss_kib": 21200,
+                  "success": true
+                },
+                {
+                  "wall_ms": 83.721025,
+                  "user_ms": 55.893,
+                  "sys_ms": 25.87,
+                  "max_rss_kib": 21196,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "incremental build",
+              "wall_ms": {
+                "n": 3,
+                "median": 1677.302993,
+                "min": 1673.482671,
+                "max": 1689.217534,
+                "mad": 3.820322000000033
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 1668.184,
+                "min": 1665.272,
+                "max": 1678.27,
+                "mad": 2.9120000000000346
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 137.609375,
+                "min": 137.5859375,
+                "max": 137.703125,
+                "mad": 0.0234375
+              },
+              "samples": [
+                {
+                  "wall_ms": 1689.217534,
+                  "user_ms": 1581.8899999999999,
+                  "sys_ms": 96.38,
+                  "max_rss_kib": 140912,
+                  "success": true
+                },
+                {
+                  "wall_ms": 1677.302993,
+                  "user_ms": 1583.5,
+                  "sys_ms": 81.772,
+                  "max_rss_kib": 141008,
+                  "success": true
+                },
+                {
+                  "wall_ms": 1673.482671,
+                  "user_ms": 1582.466,
+                  "sys_ms": 85.718,
+                  "max_rss_kib": 140888,
+                  "success": true
+                }
+              ]
+            }
+          ],
+          "files": 68,
+          "logical_bytes": 2599947,
+          "physical_bytes": 1818624,
+          "error": null
+        }
+      ]
+    },
+    {
+      "workload": "php-symfony",
+      "title": "PHP — Symfony 7.3 components (Composer)",
+      "ecosystem": "php",
+      "managed": "vendor",
+      "status": "failed to prepare: invalid argument: `composer update --no-install --no-interaction --no-progress --quiet` failed for php-symfony; see /home/runner/work/slimmy/slimmy/target/bench/results/commands.log",
+      "runs": []
+    },
+    {
+      "workload": "go-hugo",
+      "title": "Go — Hugo 0.151.0 (module and build caches)",
+      "ecosystem": "go",
+      "managed": "gocache",
+      "status": "measured",
+      "runs": [
+        {
+          "backend": {
+            "id": "original",
+            "label": "Original filesystem",
+            "store": null
+          },
+          "steps": [
+            {
+              "name": "cold build",
+              "wall_ms": {
+                "n": 3,
+                "median": 44385.788729,
+                "min": 44026.672007,
+                "max": 44647.117518,
+                "mad": 261.32878899999923
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 163971.556,
+                "min": 162765.185,
+                "max": 165013.96000000002,
+                "mad": 1042.4040000000095
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 864.68359375,
+                "min": 861.953125,
+                "max": 865.8828125,
+                "mad": 1.19921875
+              },
+              "samples": [
+                {
+                  "wall_ms": 44385.788729,
+                  "user_ms": 147277.451,
+                  "sys_ms": 16694.105,
+                  "max_rss_kib": 885436,
+                  "success": true
+                },
+                {
+                  "wall_ms": 44647.117518,
+                  "user_ms": 148052.659,
+                  "sys_ms": 16961.301,
+                  "max_rss_kib": 882640,
+                  "success": true
+                },
+                {
+                  "wall_ms": 44026.672007,
+                  "user_ms": 146035.713,
+                  "sys_ms": 16729.472,
+                  "max_rss_kib": 886664,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "no-op build",
+              "wall_ms": {
+                "n": 3,
+                "median": 145.002418,
+                "min": 143.306779,
+                "max": 145.13921599999998,
+                "mad": 0.13679799999997044
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 384.885,
+                "min": 383.938,
+                "max": 385.631,
+                "mad": 0.7459999999999809
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 54.33203125,
+                "min": 53.6484375,
+                "max": 55.14453125,
+                "mad": 0.68359375
+              },
+              "samples": [
+                {
+                  "wall_ms": 143.306779,
+                  "user_ms": 270.664,
+                  "sys_ms": 114.221,
+                  "max_rss_kib": 54936,
+                  "success": true
+                },
+                {
+                  "wall_ms": 145.13921599999998,
+                  "user_ms": 255.719,
+                  "sys_ms": 129.912,
+                  "max_rss_kib": 55636,
+                  "success": true
+                },
+                {
+                  "wall_ms": 145.002418,
+                  "user_ms": 275.44,
+                  "sys_ms": 108.498,
+                  "max_rss_kib": 56468,
+                  "success": true
+                }
+              ]
+            }
+          ],
+          "files": 4605,
+          "logical_bytes": 741754109,
+          "physical_bytes": 758824960,
+          "error": null
+        },
+        {
+          "backend": {
+            "id": "fuse-none",
+            "label": "Slimmy FUSE, no compression",
+            "store": {
+              "codec": "none",
+              "level": 1,
+              "block_kib": 128
+            }
+          },
+          "steps": [
+            {
+              "name": "cold build",
+              "wall_ms": {
+                "n": 3,
+                "median": 44758.897517,
+                "min": 44674.294851,
+                "max": 48539.348503,
+                "mad": 84.60266599999886
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 162753.00400000002,
+                "min": 162752.957,
+                "max": 163392.278,
+                "mad": 0.0470000000204891
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 864.36328125,
+                "min": 861.68359375,
+                "max": 864.80078125,
+                "mad": 0.4375
+              },
+              "samples": [
+                {
+                  "wall_ms": 48539.348503,
+                  "user_ms": 145847.819,
+                  "sys_ms": 16905.138,
+                  "max_rss_kib": 885108,
+                  "success": true
+                },
+                {
+                  "wall_ms": 44758.897517,
+                  "user_ms": 146381.098,
+                  "sys_ms": 17011.18,
+                  "max_rss_kib": 882364,
+                  "success": true
+                },
+                {
+                  "wall_ms": 44674.294851,
+                  "user_ms": 145904.07,
+                  "sys_ms": 16848.934,
+                  "max_rss_kib": 885556,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "no-op build",
+              "wall_ms": {
+                "n": 3,
+                "median": 183.482067,
+                "min": 181.937234,
+                "max": 184.629829,
+                "mad": 1.1477620000000002
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 411.302,
+                "min": 410.836,
+                "max": 421.69,
+                "mad": 0.4660000000000082
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 53.2734375,
+                "min": 53.12890625,
+                "max": 53.578125,
+                "mad": 0.14453125
+              },
+              "samples": [
+                {
+                  "wall_ms": 181.937234,
+                  "user_ms": 278.483,
+                  "sys_ms": 132.353,
+                  "max_rss_kib": 54552,
+                  "success": true
+                },
+                {
+                  "wall_ms": 183.482067,
+                  "user_ms": 276.503,
+                  "sys_ms": 134.799,
+                  "max_rss_kib": 54404,
+                  "success": true
+                },
+                {
+                  "wall_ms": 184.629829,
+                  "user_ms": 273.854,
+                  "sys_ms": 147.836,
+                  "max_rss_kib": 54864,
+                  "success": true
+                }
+              ]
+            }
+          ],
+          "files": 4605,
+          "logical_bytes": 741754109,
+          "physical_bytes": 776896512,
+          "error": null
+        },
+        {
+          "backend": {
+            "id": "fuse-zstd-3",
+            "label": "Slimmy FUSE, zstd 3",
+            "store": {
+              "codec": "zstd",
+              "level": 3,
+              "block_kib": 128
+            }
+          },
+          "steps": [
+            {
+              "name": "cold build",
+              "wall_ms": {
+                "n": 3,
+                "median": 45301.891104,
+                "min": 44969.537318,
+                "max": 45618.261119,
+                "mad": 316.3700150000004
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 163841.673,
+                "min": 163400.299,
+                "max": 165385.277,
+                "mad": 441.3740000000107
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 867.0078125,
+                "min": 865.76171875,
+                "max": 869.05859375,
+                "mad": 1.24609375
+              },
+              "samples": [
+                {
+                  "wall_ms": 45618.261119,
+                  "user_ms": 146016.958,
+                  "sys_ms": 17383.341,
+                  "max_rss_kib": 886540,
+                  "success": true
+                },
+                {
+                  "wall_ms": 44969.537318,
+                  "user_ms": 146855.037,
+                  "sys_ms": 16986.636,
+                  "max_rss_kib": 889916,
+                  "success": true
+                },
+                {
+                  "wall_ms": 45301.891104,
+                  "user_ms": 148186.871,
+                  "sys_ms": 17198.406,
+                  "max_rss_kib": 887816,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "no-op build",
+              "wall_ms": {
+                "n": 3,
+                "median": 187.604559,
+                "min": 174.99372599999998,
+                "max": 195.694587,
+                "mad": 8.090028000000018
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 408.97799999999995,
+                "min": 396.396,
+                "max": 421.12300000000005,
+                "mad": 12.145000000000095
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 53.1953125,
+                "min": 53.05078125,
+                "max": 54.15234375,
+                "mad": 0.14453125
+              },
+              "samples": [
+                {
+                  "wall_ms": 195.694587,
+                  "user_ms": 282.453,
+                  "sys_ms": 126.525,
+                  "max_rss_kib": 54472,
+                  "success": true
+                },
+                {
+                  "wall_ms": 187.604559,
+                  "user_ms": 286.699,
+                  "sys_ms": 134.424,
+                  "max_rss_kib": 54324,
+                  "success": true
+                },
+                {
+                  "wall_ms": 174.99372599999998,
+                  "user_ms": 277.648,
+                  "sys_ms": 118.748,
+                  "max_rss_kib": 55452,
+                  "success": true
+                }
+              ]
+            }
+          ],
+          "files": 4605,
+          "logical_bytes": 741754109,
+          "physical_bytes": 210182144,
+          "error": null
+        }
+      ]
+    },
+    {
+      "workload": "jvm-gradle",
+      "title": "Java — Gradle build of a library project",
+      "ecosystem": "jvm",
+      "managed": "build",
+      "status": "measured",
+      "runs": [
+        {
+          "backend": {
+            "id": "original",
+            "label": "Original filesystem",
+            "store": null
+          },
+          "steps": [
+            {
+              "name": "cold build",
+              "wall_ms": {
+                "n": 3,
+                "median": 4216.245387,
+                "min": 4036.612098,
+                "max": 4294.871566000001,
+                "mad": 78.62617900000077
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 12137.476,
+                "min": 12058.085,
+                "max": 12648.034,
+                "mad": 79.39100000000144
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 419.12890625,
+                "min": 416.91796875,
+                "max": 424.83984375,
+                "mad": 2.2109375
+              },
+              "samples": [
+                {
+                  "wall_ms": 4294.871566000001,
+                  "user_ms": 12204.203,
+                  "sys_ms": 443.831,
+                  "max_rss_kib": 429188,
+                  "success": true
+                },
+                {
+                  "wall_ms": 4216.245387,
+                  "user_ms": 11668.457,
+                  "sys_ms": 469.019,
+                  "max_rss_kib": 435036,
+                  "success": true
+                },
+                {
+                  "wall_ms": 4036.612098,
+                  "user_ms": 11602.909,
+                  "sys_ms": 455.176,
+                  "max_rss_kib": 426924,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "no-op build",
+              "wall_ms": {
+                "n": 3,
+                "median": 3871.131743,
+                "min": 3640.565763,
+                "max": 4061.444322,
+                "mad": 190.31257899999991
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 11266.153,
+                "min": 10605.676,
+                "max": 11823.226,
+                "mad": 557.0730000000003
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 382.8046875,
+                "min": 378.453125,
+                "max": 391.21875,
+                "mad": 4.3515625
+              },
+              "samples": [
+                {
+                  "wall_ms": 3640.565763,
+                  "user_ms": 10204.927,
+                  "sys_ms": 400.749,
+                  "max_rss_kib": 400608,
+                  "success": true
+                },
+                {
+                  "wall_ms": 4061.444322,
+                  "user_ms": 11364.486,
+                  "sys_ms": 458.74,
+                  "max_rss_kib": 391992,
+                  "success": true
+                },
+                {
+                  "wall_ms": 3871.131743,
+                  "user_ms": 10807.484,
+                  "sys_ms": 458.669,
+                  "max_rss_kib": 387536,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "tests",
+              "wall_ms": {
+                "n": 3,
+                "median": 4901.117131,
+                "min": 4645.575878,
+                "max": 5068.626842,
+                "mad": 167.5097109999997
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 14008.171999999999,
+                "min": 13874.9,
+                "max": 14901.73,
+                "mad": 133.27199999999903
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 417.78125,
+                "min": 412.73828125,
+                "max": 434.80078125,
+                "mad": 5.04296875
+              },
+              "samples": [
+                {
+                  "wall_ms": 4901.117131,
+                  "user_ms": 13463.282,
+                  "sys_ms": 544.89,
+                  "max_rss_kib": 422644,
+                  "success": true
+                },
+                {
+                  "wall_ms": 4645.575878,
+                  "user_ms": 13325.617,
+                  "sys_ms": 549.283,
+                  "max_rss_kib": 445236,
+                  "success": true
+                },
+                {
+                  "wall_ms": 5068.626842,
+                  "user_ms": 14305.676,
+                  "sys_ms": 596.054,
+                  "max_rss_kib": 427808,
+                  "success": true
+                }
+              ]
+            }
+          ],
+          "files": 14,
+          "logical_bytes": 27516,
+          "physical_bytes": 192512,
+          "error": null
+        },
+        {
+          "backend": {
+            "id": "fuse-none",
+            "label": "Slimmy FUSE, no compression",
+            "store": {
+              "codec": "none",
+              "level": 1,
+              "block_kib": 128
+            }
+          },
+          "steps": [
+            {
+              "name": "cold build",
+              "wall_ms": {
+                "n": 3,
+                "median": 4301.972814,
+                "min": 4180.1138519999995,
+                "max": 19475.102043,
+                "mad": 121.85896200000025
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 12737.503,
+                "min": 12174.005000000001,
+                "max": 18856.22,
+                "mad": 563.4979999999996
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 416.08203125,
+                "min": 408.8203125,
+                "max": 510.23828125,
+                "mad": 7.26171875
+              },
+              "samples": [
+                {
+                  "wall_ms": 19475.102043,
+                  "user_ms": 18190.343,
+                  "sys_ms": 665.877,
+                  "max_rss_kib": 522484,
+                  "success": true
+                },
+                {
+                  "wall_ms": 4180.1138519999995,
+                  "user_ms": 11726.689,
+                  "sys_ms": 447.316,
+                  "max_rss_kib": 418632,
+                  "success": true
+                },
+                {
+                  "wall_ms": 4301.972814,
+                  "user_ms": 12270.04,
+                  "sys_ms": 467.463,
+                  "max_rss_kib": 426068,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "no-op build",
+              "wall_ms": {
+                "n": 3,
+                "median": 3821.353792,
+                "min": 3595.0709930000003,
+                "max": 3912.975509,
+                "mad": 91.62171699999999
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 11181.048999999999,
+                "min": 10406.414999999999,
+                "max": 11496.538999999999,
+                "mad": 315.4899999999998
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 390.796875,
+                "min": 383.6328125,
+                "max": 391.62890625,
+                "mad": 0.83203125
+              },
+              "samples": [
+                {
+                  "wall_ms": 3821.353792,
+                  "user_ms": 10748.856,
+                  "sys_ms": 432.193,
+                  "max_rss_kib": 400176,
+                  "success": true
+                },
+                {
+                  "wall_ms": 3595.0709930000003,
+                  "user_ms": 9987.595,
+                  "sys_ms": 418.82,
+                  "max_rss_kib": 401028,
+                  "success": true
+                },
+                {
+                  "wall_ms": 3912.975509,
+                  "user_ms": 11052.936,
+                  "sys_ms": 443.603,
+                  "max_rss_kib": 392840,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "tests",
+              "wall_ms": {
+                "n": 3,
+                "median": 5126.26904,
+                "min": 4883.5645589999995,
+                "max": 6171.217601,
+                "mad": 242.70448100000067
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 14503.341999999999,
+                "min": 14136.147,
+                "max": 17917.995,
+                "mad": 367.1949999999979
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 423.19921875,
+                "min": 422.1328125,
+                "max": 452.23046875,
+                "mad": 1.06640625
+              },
+              "samples": [
+                {
+                  "wall_ms": 6171.217601,
+                  "user_ms": 17284.567,
+                  "sys_ms": 633.428,
+                  "max_rss_kib": 463084,
+                  "success": true
+                },
+                {
+                  "wall_ms": 4883.5645589999995,
+                  "user_ms": 13518.806,
+                  "sys_ms": 617.341,
+                  "max_rss_kib": 432264,
+                  "success": true
+                },
+                {
+                  "wall_ms": 5126.26904,
+                  "user_ms": 13957.462,
+                  "sys_ms": 545.88,
+                  "max_rss_kib": 433356,
+                  "success": true
+                }
+              ]
+            }
+          ],
+          "files": 14,
+          "logical_bytes": 27516,
+          "physical_bytes": 479232,
+          "error": null
+        },
+        {
+          "backend": {
+            "id": "fuse-zstd-3",
+            "label": "Slimmy FUSE, zstd 3",
+            "store": {
+              "codec": "zstd",
+              "level": 3,
+              "block_kib": 128
+            }
+          },
+          "steps": [
+            {
+              "name": "cold build",
+              "wall_ms": {
+                "n": 3,
+                "median": 4422.846421,
+                "min": 4016.1599619999997,
+                "max": 4475.145621000001,
+                "mad": 52.29920000000038
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 13162.985999999999,
+                "min": 11988.782000000001,
+                "max": 13184.063,
+                "mad": 21.077000000001135
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 412.79296875,
+                "min": 408.68359375,
+                "max": 419.29296875,
+                "mad": 4.109375
+              },
+              "samples": [
+                {
+                  "wall_ms": 4475.145621000001,
+                  "user_ms": 12736.573,
+                  "sys_ms": 447.49,
+                  "max_rss_kib": 422700,
+                  "success": true
+                },
+                {
+                  "wall_ms": 4422.846421,
+                  "user_ms": 12671.881,
+                  "sys_ms": 491.105,
+                  "max_rss_kib": 429356,
+                  "success": true
+                },
+                {
+                  "wall_ms": 4016.1599619999997,
+                  "user_ms": 11578.092,
+                  "sys_ms": 410.69,
+                  "max_rss_kib": 418492,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "no-op build",
+              "wall_ms": {
+                "n": 3,
+                "median": 3772.924401,
+                "min": 3512.2318880000003,
+                "max": 3825.6258239999997,
+                "mad": 52.70142299999952
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 11142.112000000001,
+                "min": 10597.771,
+                "max": 11199.046999999999,
+                "mad": 56.93499999999767
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 382.3046875,
+                "min": 382.0,
+                "max": 404.375,
+                "mad": 0.3046875
+              },
+              "samples": [
+                {
+                  "wall_ms": 3772.924401,
+                  "user_ms": 10725.986,
+                  "sys_ms": 416.126,
+                  "max_rss_kib": 414080,
+                  "success": true
+                },
+                {
+                  "wall_ms": 3825.6258239999997,
+                  "user_ms": 10766.837,
+                  "sys_ms": 432.21,
+                  "max_rss_kib": 391168,
+                  "success": true
+                },
+                {
+                  "wall_ms": 3512.2318880000003,
+                  "user_ms": 10171.415,
+                  "sys_ms": 426.356,
+                  "max_rss_kib": 391480,
+                  "success": true
+                }
+              ]
+            },
+            {
+              "name": "tests",
+              "wall_ms": {
+                "n": 3,
+                "median": 5048.044554,
+                "min": 4922.26229,
+                "max": 5098.2985340000005,
+                "mad": 50.25398000000041
+              },
+              "cpu_ms": {
+                "n": 3,
+                "median": 14176.214,
+                "min": 14132.969,
+                "max": 14641.866,
+                "mad": 43.2450000000008
+              },
+              "max_rss_mib": {
+                "n": 3,
+                "median": 420.6875,
+                "min": 416.5078125,
+                "max": 425.24609375,
+                "mad": 4.1796875
+              },
+              "samples": [
+                {
+                  "wall_ms": 5048.044554,
+                  "user_ms": 13586.838,
+                  "sys_ms": 546.131,
+                  "max_rss_kib": 430784,
+                  "success": true
+                },
+                {
+                  "wall_ms": 5098.2985340000005,
+                  "user_ms": 14084.496,
+                  "sys_ms": 557.37,
+                  "max_rss_kib": 426504,
+                  "success": true
+                },
+                {
+                  "wall_ms": 4922.26229,
+                  "user_ms": 13637.354,
+                  "sys_ms": 538.86,
+                  "max_rss_kib": 435452,
+                  "success": true
+                }
+              ]
+            }
+          ],
+          "files": 14,
+          "logical_bytes": 27516,
+          "physical_bytes": 401408,
+          "error": null
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 570" width="880" height="570" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif">
+<title id="t">Disk space used by real development directories, before and after Slimmy</title>
+<desc id="d">Bar chart. 5 directories measured; together 1.51 GiB on the original filesystem and 403 MiB in Slimmy stores. JavaScript (node_modules): 533 MiB before, 165 MiB after. Rust (target/ of ripgrep): 418 MiB before, 111 MiB after. Rust (two worktrees' target/): 409 MiB before, 66.4 MiB after. Python (.venv with NumPy and pandas): 167 MiB before, 53.1 MiB after. C/C++ (zstd sources and objects): 16.2 MiB before, 6.7 MiB after.</desc>
+<text x="24.0" y="32.0" font-size="18" font-weight="600" fill="#efefef" text-anchor="start">Disk space of real development directories</text>
+<text x="24.0" y="54.0" font-size="13" font-weight="400" fill="#9c9c9c" text-anchor="start">Allocated bytes on disk, all store overhead included. Shorter is better. Zstandard level 3, 128 KiB blocks.</text>
+<rect x="24.0" y="72.0" width="12" height="12" rx="3" fill="#7d848c"/>
+<text x="42.0" y="82.0" font-size="13" font-weight="400" fill="#9c9c9c" text-anchor="start">Original directory</text>
+<rect x="190.2" y="72.0" width="12" height="12" rx="3" fill="#10b981"/>
+<text x="208.2" y="82.0" font-size="13" font-weight="400" fill="#9c9c9c" text-anchor="start">Slimmy store</text>
+<text x="24.0" y="118.0" font-size="14" font-weight="600" fill="#efefef" text-anchor="start">JavaScript (node_modules)</text>
+<text x="233.5" y="118.0" font-size="12" font-weight="400" fill="#9c9c9c" text-anchor="start">10342 files</text>
+<path d="M24.0 128.0h702.0a4 4 0 0 1 4 4v10.0a4 4 0 0 1 -4 4h-702.0z" fill="#7d848c"/>
+<text x="738.0" y="141.5" font-size="13" font-weight="400" fill="#efefef" text-anchor="start">533 MiB</text>
+<path d="M24.0 148.0h214.9a4 4 0 0 1 4 4v10.0a4 4 0 0 1 -4 4h-214.9z" fill="#10b981"/>
+<text x="250.9" y="161.5" font-size="13" font-weight="600" fill="#efefef" text-anchor="start">165 MiB  (−69.0 %)</text>
+<text x="24.0" y="196.0" font-size="14" font-weight="600" fill="#efefef" text-anchor="start">Rust (target/ of ripgrep)</text>
+<text x="233.5" y="196.0" font-size="12" font-weight="400" fill="#9c9c9c" text-anchor="start">495 files</text>
+<path d="M24.0 206.0h550.1a4 4 0 0 1 4 4v10.0a4 4 0 0 1 -4 4h-550.1z" fill="#7d848c"/>
+<text x="586.1" y="219.5" font-size="13" font-weight="400" fill="#efefef" text-anchor="start">418 MiB</text>
+<path d="M24.0 226.0h143.7a4 4 0 0 1 4 4v10.0a4 4 0 0 1 -4 4h-143.7z" fill="#10b981"/>
+<text x="179.7" y="239.5" font-size="13" font-weight="600" fill="#efefef" text-anchor="start">111 MiB  (−73.3 %)</text>
+<text x="24.0" y="274.0" font-size="14" font-weight="600" fill="#efefef" text-anchor="start">Rust (two worktrees' target/)</text>
+<text x="265.1" y="274.0" font-size="12" font-weight="400" fill="#9c9c9c" text-anchor="start">696 files</text>
+<path d="M24.0 284.0h538.2a4 4 0 0 1 4 4v10.0a4 4 0 0 1 -4 4h-538.2z" fill="#7d848c"/>
+<text x="574.2" y="297.5" font-size="13" font-weight="400" fill="#efefef" text-anchor="start">409 MiB</text>
+<path d="M24.0 304.0h84.0a4 4 0 0 1 4 4v10.0a4 4 0 0 1 -4 4h-84.0z" fill="#10b981"/>
+<text x="120.0" y="317.5" font-size="13" font-weight="600" fill="#efefef" text-anchor="start">66.4 MiB  (−83.8 %)</text>
+<text x="24.0" y="352.0" font-size="14" font-weight="600" fill="#efefef" text-anchor="start">Python (.venv with NumPy and pandas)</text>
+<text x="320.4" y="352.0" font-size="12" font-weight="400" fill="#9c9c9c" text-anchor="start">6580 files</text>
+<path d="M24.0 362.0h217.1a4 4 0 0 1 4 4v10.0a4 4 0 0 1 -4 4h-217.1z" fill="#7d848c"/>
+<text x="253.1" y="375.5" font-size="13" font-weight="400" fill="#efefef" text-anchor="start">167 MiB</text>
+<path d="M24.0 382.0h66.3a4 4 0 0 1 4 4v10.0a4 4 0 0 1 -4 4h-66.3z" fill="#10b981"/>
+<text x="102.3" y="395.5" font-size="13" font-weight="600" fill="#efefef" text-anchor="start">53.1 MiB  (−68.2 %)</text>
+<text x="24.0" y="430.0" font-size="14" font-weight="600" fill="#efefef" text-anchor="start">C/C++ (zstd sources and objects)</text>
+<text x="288.8" y="430.0" font-size="12" font-weight="400" fill="#9c9c9c" text-anchor="start">732 files</text>
+<path d="M24.0 440.0h17.5a4 4 0 0 1 4 4v10.0a4 4 0 0 1 -4 4h-17.5z" fill="#7d848c"/>
+<text x="53.5" y="453.5" font-size="13" font-weight="400" fill="#efefef" text-anchor="start">16.2 MiB</text>
+<path d="M24.0 460.0h4.8a4 4 0 0 1 4 4v10.0a4 4 0 0 1 -4 4h-4.8z" fill="#10b981"/>
+<text x="40.8" y="473.5" font-size="13" font-weight="600" fill="#efefef" text-anchor="start">6.7 MiB  (−58.9 %)</text>
+<line x1="24" y1="496.0" x2="856.0" y2="496.0" stroke="#3d3d3d" stroke-width="1"/>
+<text x="24.0" y="512.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="start">Measured 2026-12-10 with Slimmy 0.1.0 (f1381032ef0c) on Ubuntu 24.04.5 LTS, Linux 7.0.0-1018-aws, Intel(R) Xeon(R) 6975P-C (4</text>
+<text x="24.0" y="528.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="start">threads), 15 GiB RAM, ssd (). Each directory imported into its own store; sizes are allocated blocks. Reproduce with</text>
+<text x="24.0" y="544.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="start">`slimmy-bench build`, `storage`, `report`.</text>
+</svg>
