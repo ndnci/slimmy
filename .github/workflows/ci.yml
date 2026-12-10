@@ -1,0 +1,196 @@
+# Checks every change. Nothing here publishes anything: the token is read-only.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  RUST_BACKTRACE: 1
+  # Desktop builds on Linux need these development files; FUSE tests need fuse3.
+  LINUX_PACKAGES: libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev fuse3
+
+jobs:
+  fmt:
+    name: Formatting
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --component rustfmt && rustup default stable
+      - run: cargo fmt --all --check
+
+  clippy:
+    name: Clippy
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES
+      - run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  test:
+    name: Tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      # The whole workspace, desktop included, so that every platform's build is checked.
+      - run: cargo test --workspace --locked
+        env:
+          SLIMMY_LANG: en
+
+  msrv:
+    name: Minimum Rust version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES
+      - name: Install the version declared in Cargo.toml
+        run: |
+          msrv=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
+          rustup toolchain install "$msrv" --profile minimal && rustup default "$msrv"
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check --workspace --all-targets --locked
+
+  filesystems:
+    name: Native backends on Btrfs and XFS
+    # The tests behind SLIMMY_TEST_BTRFS_DIR and SLIMMY_TEST_REFLINK_DIR run only here, on
+    # loop devices of this throwaway runner.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends btrfs-progs xfsprogs fuse3
+      - name: Create a Btrfs and an XFS filesystem
+        run: |
+          for fs in btrfs xfs; do
+            truncate -s 1G "$RUNNER_TEMP/$fs.img"
+            sudo mkfs.$fs -q "$RUNNER_TEMP/$fs.img"
+            sudo mkdir -p "/mnt/$fs"
+            sudo mount -o loop "$RUNNER_TEMP/$fs.img" "/mnt/$fs"
+            sudo install -d -o "$(id -u)" -g "$(id -g)" "/mnt/$fs/work"
+          done
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Btrfs compression and extent sharing
+        run: cargo test --locked -p slimmy-storage -p slimmy-dedup
+        env:
+          SLIMMY_TEST_BTRFS_DIR: /mnt/btrfs/work
+          SLIMMY_TEST_REFLINK_DIR: /mnt/btrfs/work
+      - name: XFS extent sharing
+        run: cargo test --locked -p slimmy-dedup
+        env:
+          SLIMMY_TEST_REFLINK_DIR: /mnt/xfs/work
+
+  deny:
+    name: Licences and advisories
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+
+  docs:
+    name: Documentation
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --dir docs build
+
+  docker:
+    name: Container image (not pushed)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: slimmy:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: The image runs
+        run: |
+          docker run --rm slimmy:ci --version
+          docker run --rm --entrypoint slimmy-rescue slimmy:ci --version
+
+  packaging:
+    name: Archive, install and uninstall
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fuse3
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked
+      - run: packaging/dist.sh target/release/slimmy
+      - run: BIN_DIR=target/release packaging/archive.sh headless 0.0.0-ci x86_64-unknown-linux-gnu
+      - name: Install into a throwaway home, use, uninstall
+        run: |
+          set -eu
+          archive=target/dist/slimmy-headless-0.0.0-ci-x86_64-unknown-linux-gnu.tar.gz
+          (cd target/dist && sha256sum "$(basename "$archive")" >SHA256SUMS)
+          home=$(mktemp -d)
+          mkdir -p "$home/run" && chmod 700 "$home/run"
+          run() { env -i PATH="$home/.local/bin:/usr/bin:/bin" HOME="$home" XDG_RUNTIME_DIR="$home/run" SLIMMY_LANG=en "$@"; }
+
+          # A damaged archive is refused and nothing is installed.
+          sed 's/^./0/' target/dist/SHA256SUMS >"$RUNNER_TEMP/BAD"
+          if run sh scripts/install.sh --edition headless --archive "$archive" --checksums "$RUNNER_TEMP/BAD"; then
+            echo "a wrong checksum was accepted" >&2; exit 1
+          fi
+          test ! -e "$home/.local/bin/slimmy"
+
+          run sh scripts/install.sh --edition headless --archive "$archive" --checksums target/dist/SHA256SUMS
+          run slimmy --version
+          run slimmy scan "$home" --json >/dev/null
+          run sh "$home/.local/lib/slimmy/uninstall.sh" --yes
+
+          # Only Slimmy's data folder may remain.
+          left=$(find "$home/.local" -mindepth 1 -not -path "$home/.local/share" -not -path "$home/.local/share/slimmy*")
+          if [ -n "$left" ]; then echo "left behind:"; echo "$left"; exit 1; fi
