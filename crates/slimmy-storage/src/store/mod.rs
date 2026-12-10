@@ -202,15 +202,12 @@ fn check_name(name: &[u8]) -> FsResult<()> {
 fn lock_store(dir: &Path) -> Result<std::fs::File> {
     let path = dir.join("LOCK");
     let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(&path).at(&path)?;
-    #[cfg(unix)]
-    {
-        use std::os::fd::AsRawFd;
-        // SAFETY: `file` is an open descriptor owned by this function.
-        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-            return Err(Error::Busy(format!("store {} is in use by another process", dir.display())));
-        }
+    // flock(2) on Unix, LockFileEx on Windows: held until the file is closed, on every platform.
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(std::fs::TryLockError::WouldBlock) => Err(Error::Busy(format!("store {} is in use by another process", dir.display()))),
+        Err(std::fs::TryLockError::Error(error)) => Err(error).at(&path),
     }
-    Ok(file)
 }
 
 impl Store {
