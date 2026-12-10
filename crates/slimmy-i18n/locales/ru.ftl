@@ -990,7 +990,6 @@ desk-cfg-performance-workers = Параллельных задач
 desk-cfg-performance-pause-above-load-percent = Пауза, когда процессор загружен больше чем
 desk-cfg-performance-pause-on-battery = Пауза при работе от батареи
 desk-cfg-performance-min-available-memory-mib = Пауза, когда свободной памяти меньше
-desk-cfg-performance-daemon-memory-mib = Бюджет памяти фоновой службы
 desk-cfg-notifications-enabled = Уведомления
 desk-cfg-notifications-on-completion = Когда операция завершена
 desk-cfg-notifications-on-error = Когда что-то не удалось

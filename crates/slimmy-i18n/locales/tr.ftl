@@ -1014,7 +1014,6 @@ desk-cfg-performance-workers = Paralel işler
 desk-cfg-performance-pause-above-load-percent = İşlemci şunun üzerinde meşgulken duraklat
 desk-cfg-performance-pause-on-battery = Pildeyken duraklat
 desk-cfg-performance-min-available-memory-mib = Boş bellek şunun altına düşünce duraklat
-desk-cfg-performance-daemon-memory-mib = Arka plan hizmetinin bellek bütçesi
 desk-cfg-notifications-enabled = Bildirimler
 desk-cfg-notifications-on-completion = Bir işlem bittiğinde
 desk-cfg-notifications-on-error = Bir şey başarısız olduğunda

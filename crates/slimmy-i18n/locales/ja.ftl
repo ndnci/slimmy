@@ -955,7 +955,6 @@ desk-cfg-performance-workers = 並列ジョブ数
 desk-cfg-performance-pause-above-load-percent = プロセッサー使用率がこれを超えたら一時停止
 desk-cfg-performance-pause-on-battery = バッテリー駆動時は一時停止
 desk-cfg-performance-min-available-memory-mib = 空きメモリがこれを下回ったら一時停止
-desk-cfg-performance-daemon-memory-mib = バックグラウンドサービスのメモリ予算
 desk-cfg-notifications-enabled = 通知
 desk-cfg-notifications-on-completion = 操作が完了したとき
 desk-cfg-notifications-on-error = 何かが失敗したとき

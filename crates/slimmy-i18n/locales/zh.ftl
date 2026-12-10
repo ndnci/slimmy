@@ -955,7 +955,6 @@ desk-cfg-performance-workers = 并行任务数
 desk-cfg-performance-pause-above-load-percent = 处理器占用高于此值时暂停
 desk-cfg-performance-pause-on-battery = 使用电池时暂停
 desk-cfg-performance-min-available-memory-mib = 可用内存低于此值时暂停
-desk-cfg-performance-daemon-memory-mib = 后台服务的内存预算
 desk-cfg-notifications-enabled = 通知
 desk-cfg-notifications-on-completion = 操作完成时
 desk-cfg-notifications-on-error = 出现失败时

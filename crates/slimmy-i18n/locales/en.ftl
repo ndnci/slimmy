@@ -1102,7 +1102,6 @@ desk-cfg-performance-workers = Parallel workers
 desk-cfg-performance-pause-above-load-percent = Pause when the processor is busier than
 desk-cfg-performance-pause-on-battery = Pause on battery
 desk-cfg-performance-min-available-memory-mib = Pause when free memory is below
-desk-cfg-performance-daemon-memory-mib = Background service memory budget
 desk-cfg-notifications-enabled = Notifications
 desk-cfg-notifications-on-completion = When an operation finishes
 desk-cfg-notifications-on-error = When something fails

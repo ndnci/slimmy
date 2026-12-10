@@ -207,13 +207,11 @@ pub struct Performance {
     pub pause_on_battery: bool,
     /// Background work pauses when less than this much memory is available.
     pub min_available_memory_mib: u64,
-    /// Memory budget of the daemon's own caches.
-    pub daemon_memory_mib: u32,
 }
 
 impl Default for Performance {
     fn default() -> Self {
-        Performance { workers: 0, pause_above_load_percent: 70, pause_on_battery: true, min_available_memory_mib: 1024, daemon_memory_mib: 24 }
+        Performance { workers: 0, pause_above_load_percent: 70, pause_on_battery: true, min_available_memory_mib: 1024 }
     }
 }
 

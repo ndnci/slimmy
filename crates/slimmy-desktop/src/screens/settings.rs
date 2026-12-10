@@ -465,13 +465,6 @@ fn section(view: &View, key: &str, cx: &App) -> Vec<AnyElement> {
                 [256u64, 512, 1024, 2048].iter().map(|&m| (m.to_string(), i18n.bytes(m * 1024 * 1024).into())).collect(),
                 cx,
             ));
-            out.push(choice(
-                view,
-                "performance.daemon_memory_mib",
-                c.performance.daemon_memory_mib.to_string(),
-                [16u32, 24, 48, 96].iter().map(|&m| (m.to_string(), i18n.bytes(m as u64 * 1024 * 1024).into())).collect(),
-                cx,
-            ));
         }
         "notifications" => {
             out.push(switch(view, "notifications.enabled", c.notifications.enabled, false, cx));
