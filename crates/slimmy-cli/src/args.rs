@@ -83,6 +83,8 @@ pub enum Command {
     Doctor,
     /// Read every stored block back and check it
     Verify(VerifyArgs),
+    /// Give back the space of data that managed directories no longer use
+    Compact(CompactArgs),
     /// Finish or undo interrupted operations and bring managed directories back
     Repair,
     /// Run the reproducible benchmarks (needs the slimmy-bench tool)
@@ -337,6 +339,16 @@ pub struct VerifyArgs {
     #[arg(required_unless_present = "all")]
     pub path: Option<PathBuf>,
     /// Verify every managed directory
+    #[arg(long, conflicts_with = "path")]
+    pub all: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct CompactArgs {
+    /// The managed directory to compact
+    #[arg(required_unless_present = "all")]
+    pub path: Option<PathBuf>,
+    /// Compact every managed directory
     #[arg(long, conflicts_with = "path")]
     pub all: bool,
 }

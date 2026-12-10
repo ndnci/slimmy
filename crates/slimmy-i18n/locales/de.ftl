@@ -312,6 +312,8 @@ dedup-explanation = Identische Dateien teilen sich ihren Speicher und bleiben un
 
 ## Prüfen und Reparieren
 
+compact-offline-note = Ein Verzeichnis ist einen Moment nicht verfügbar, während sein Speicher verdichtet wird. Benutzte Verzeichnisse werden übersprungen.
+compact-done = { $path }: { $size } freigegeben.
 verify-offline-note = Ein Verzeichnis ist während der Prüfung einen Moment nicht verfügbar. Benutzte Verzeichnisse werden übersprungen.
 verify-ok = { $path }: unversehrt ({ $blocks } Blöcke, { $size }).
 verify-damaged = { $count ->
@@ -580,6 +582,7 @@ help-config-path = Ausgeben, wo die Konfigurationsdatei liegt
 help-config-rules = Die Erkennungsregeln auflisten, eingebaute und eigene
 help-doctor = Prüfen, ob dieser Rechner und diese Installation gesund sind
 help-verify = Jeden gespeicherten Block zurücklesen und prüfen
+help-compact = Den Platz von Daten zurückgeben, die verwaltete Verzeichnisse nicht mehr nutzen
 help-repair = Unterbrochene Vorgänge abschließen oder rückgängig machen und verwaltete Verzeichnisse wieder bereitstellen
 help-benchmark = Die reproduzierbaren Benchmarks ausführen (braucht das Werkzeug slimmy-bench)
 help-uninstall = Das Entfernen von Slimmy vorbereiten, ohne den Zugriff auf Daten zu verlieren

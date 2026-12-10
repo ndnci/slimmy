@@ -318,6 +318,9 @@ fn optimize_asks_first_then_compresses_and_restore_gives_the_directory_back() {
     let verified = world.json(&["verify", "--all"]);
     assert!(verified[0]["blocks_checked"].as_u64().unwrap() > 0 && verified[0]["damaged_blocks"].as_array().unwrap().is_empty(), "{verified}");
     assert_eq!(checksum(&modules), before, "available again after the verification");
+    let compacted = world.json(&["compact", "--all"]);
+    assert!(compacted[0]["error"].is_null(), "{compacted}");
+    assert_eq!(checksum(&modules), before, "available again after compaction");
 
     // Uninstalling must not strand the directory.
     let stranded = world.slimmy(&["uninstall", "--yes"]);

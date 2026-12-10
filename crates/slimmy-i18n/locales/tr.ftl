@@ -264,6 +264,8 @@ dedup-explanation = Aynı dosyalar depolama alanını paylaşır ve bağımsız 
 
 ## Doğrulama ve onarım
 
+compact-offline-note = Bir dizinin deposu sıkıştırılırken dizin bir an kullanılamaz. Kullanımda olan dizinler atlanır.
+compact-done = { $path }: { $size } geri kazanıldı.
 verify-offline-note = Bir dizin doğrulanırken bir an kullanılamaz. Kullanımda olan dizinler atlanır.
 verify-ok = { $path }: sağlam ({ $blocks } blok, { $size }).
 verify-damaged = { $path }: { $count } sorun bulundu.
@@ -496,6 +498,7 @@ help-config-path = Yapılandırma dosyasının yerini yazdır
 help-config-rules = Yerleşik ve size ait algılama kurallarını listele
 help-doctor = Bu makinenin ve bu kurulumun sağlıklı olduğunu denetle
 help-verify = Depolanan her bloğu yeniden oku ve denetle
+help-compact = Yönetilen dizinlerin artık kullanmadığı verilerin alanını geri ver
 help-repair = Yarıda kalan işlemleri bitir ya da geri al ve yönetilen dizinleri geri getir
 help-benchmark = Yinelenebilir benchmark'ları çalıştır (slimmy-bench aracı gerekir)
 help-uninstall = Hiçbir veriye erişimi yitirmeden Slimmy'nin kaldırılmasını hazırla

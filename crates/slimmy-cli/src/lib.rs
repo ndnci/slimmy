@@ -92,6 +92,7 @@ fn dispatch(ctx: &Ctx, command: Command, i18n_for_help: &I18n) -> Result<Exit> {
         Command::Compression(_) => cmd::projects::compression_status(ctx, &open(ctx)?),
         Command::Dedup(_) => cmd::projects::dedup_status(ctx, &open(ctx)?),
         Command::Verify(args) => cmd::projects::verify(ctx, &open(ctx)?, &args),
+        Command::Compact(args) => cmd::projects::compact(ctx, &open(ctx)?, &args),
         Command::Repair => cmd::projects::repair(ctx, &open(ctx)?),
         Command::Daemon(command) => cmd::daemon::daemon(ctx, &open(ctx)?, command),
         Command::Pause(args) => cmd::daemon::pause(ctx, &open(ctx)?, &args),

@@ -312,6 +312,8 @@ dedup-explanation = I file identici condividono lo spazio e restano indipendenti
 
 ## Verifica e riparazione
 
+compact-offline-note = Una cartella non è disponibile per un attimo mentre il suo archivio viene compattato. Le cartelle in uso vengono saltate.
+compact-done = { $path }: { $size } recuperati.
 verify-offline-note = Una cartella non è disponibile per un attimo durante la verifica. Le cartelle in uso vengono saltate.
 verify-ok = { $path }: integra ({ $blocks } blocchi, { $size }).
 verify-damaged = { $count ->
@@ -580,6 +582,7 @@ help-config-path = Stampare dove si trova il file di configurazione
 help-config-rules = Elencare le regole di rilevamento, predefinite e tue
 help-doctor = Verificare che questa macchina e questa installazione siano in buono stato
 help-verify = Rileggere ogni blocco archiviato e controllarlo
+help-compact = Recupera lo spazio dei dati che le cartelle gestite non usano più
 help-repair = Completare o annullare le operazioni interrotte e ripristinare le cartelle gestite
 help-benchmark = Eseguire i benchmark riproducibili (richiede lo strumento slimmy-bench)
 help-uninstall = Preparare la rimozione di Slimmy senza perdere l'accesso ad alcun dato

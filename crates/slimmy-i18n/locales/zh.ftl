@@ -264,6 +264,8 @@ dedup-explanation = 相同文件共享存储但彼此独立：修改其中一个
 
 ## 校验与修复
 
+compact-offline-note = 压缩整理存储时，目录会短暂不可用。正在使用的目录会被跳过。
+compact-done = { $path }：已回收 { $size }。
 verify-offline-note = 目录在校验时会短暂不可用。正在使用的目录会被跳过。
 verify-ok = { $path }：完好（{ $blocks } 个块，{ $size }）。
 verify-damaged = { $path }：发现 { $count } 个问题。
@@ -496,6 +498,7 @@ help-config-path = 输出配置文件的位置
 help-config-rules = 列出内置和自定义的检测规则
 help-doctor = 检查本机和本次安装是否正常
 help-verify = 重新读取并校验每个已存储的块
+help-compact = 回收受管目录不再使用的数据所占的空间
 help-repair = 完成或撤销中断的操作，并恢复托管目录
 help-benchmark = 运行可复现的基准测试（需要 slimmy-bench 工具）
 help-uninstall = 在不丢失任何数据访问的前提下准备卸载 Slimmy

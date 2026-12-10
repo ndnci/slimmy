@@ -312,6 +312,8 @@ dedup-explanation = Arquivos idênticos compartilham o armazenamento e continuam
 
 ## Verificação e reparo
 
+compact-offline-note = Um diretório fica indisponível por um instante enquanto o seu armazém é compactado. Diretórios em uso são ignorados.
+compact-done = { $path }: { $size } recuperados.
 verify-offline-note = Um diretório fica indisponível por um instante enquanto é verificado. Diretórios em uso são ignorados.
 verify-ok = { $path }: íntegro ({ $blocks } blocos, { $size }).
 verify-damaged = { $count ->
@@ -580,6 +582,7 @@ help-config-path = Mostrar onde fica o arquivo de configuração
 help-config-rules = Listar as regras de detecção, embutidas e suas
 help-doctor = Conferir se esta máquina e esta instalação estão em ordem
 help-verify = Reler cada bloco armazenado e conferi-lo
+help-compact = Recuperar o espaço dos dados que os diretórios geridos já não usam
 help-repair = Concluir ou desfazer operações interrompidas e trazer de volta os diretórios gerenciados
 help-benchmark = Executar os benchmarks reproduzíveis (precisa da ferramenta slimmy-bench)
 help-uninstall = Preparar a remoção do Slimmy sem perder o acesso a nenhum dado

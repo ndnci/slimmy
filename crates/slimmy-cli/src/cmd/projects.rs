@@ -1,7 +1,7 @@
-//! `slimmy projects`, `compression status`, `dedup status`, `verify` and `repair`.
+//! `slimmy projects`, `compression status`, `dedup status`, `verify`, `compact` and `repair`.
 
 use super::{directory, reload_daemon, show};
-use crate::args::{ProjectsCommand, RestoreArgs, VerifyArgs};
+use crate::args::{CompactArgs, ProjectsCommand, RestoreArgs, VerifyArgs};
 use crate::out::{Ctx, Exit, Style};
 use serde::Serialize;
 use slimmy_core::model::{Project, Volume};
@@ -323,6 +323,49 @@ pub fn dedup_status(ctx: &Ctx, engine: &Engine) -> Result<Exit> {
     let headers = ["column-volume", "column-filesystem", "column-free", "column-reflink"].map(|k| ctx.t(k)).to_vec();
     ctx.table(&headers, &volume_rows(ctx, &document.volumes, |v| vec![v.capabilities.reflink]), &[2]);
     Ok(Exit::Ok)
+}
+
+/// Reclaim the blocks no file of a store refers to any more (deleted or rewritten files).
+pub fn compact(ctx: &Ctx, engine: &Engine, args: &CompactArgs) -> Result<Exit> {
+    #[derive(Serialize)]
+    struct One {
+        path: PathBuf,
+        bytes_reclaimed: u64,
+        error: Option<slimmy_core::error::ErrorInfo>,
+    }
+    let paths: Vec<PathBuf> = match &args.path {
+        Some(path) => vec![directory(path).unwrap_or_else(|_| path.clone())],
+        None => engine.managed_brief().into_iter().filter(|m| m.is_store()).map(|m| m.origin.path).collect(),
+    };
+    if paths.is_empty() {
+        ctx.emit(&Vec::<One>::new())?;
+        ctx.say(ctx.t("managed-none"));
+        return Ok(Exit::Ok);
+    }
+    let _lock = engine.job_lock("slimmy compact")?;
+    ctx.note(ctx.t("compact-offline-note"));
+    let mut document = Vec::new();
+    let mut failed: Option<Error> = None;
+    for path in paths {
+        ctx.cancel.checkpoint()?;
+        match engine.compact(&path) {
+            Ok(bytes) => {
+                ctx.say(ctx.f("compact-done", &[("path", (&show(engine, &path)).into()), ("size", (&ctx.bytes(bytes)).into())]));
+                document.push(One { path, bytes_reclaimed: bytes, error: None });
+            }
+            Err(error) => {
+                ctx.warn(format!("{} — {}: {error}", show(engine, &path), ctx.i18n.id("error", error.code())));
+                document.push(One { path, bytes_reclaimed: 0, error: Some((&error).into()) });
+                failed.get_or_insert(error);
+            }
+        }
+    }
+    ctx.emit(&document)?;
+    match failed {
+        Some(error) if document.len() == 1 => Err(error),
+        Some(_) => Ok(Exit::Partial),
+        None => Ok(Exit::Ok),
+    }
 }
 
 pub fn verify(ctx: &Ctx, engine: &Engine, args: &VerifyArgs) -> Result<Exit> {

@@ -312,6 +312,8 @@ dedup-explanation = Les fichiers identiques partagent leur stockage et restent i
 
 ## Vérification et réparation
 
+compact-offline-note = Un dossier est indisponible un instant pendant le compactage de son stockage. Les dossiers en cours d'utilisation sont ignorés.
+compact-done = { $path } : { $size } libérés.
 verify-offline-note = Un dossier est indisponible un instant pendant sa vérification. Les dossiers en cours d'utilisation sont ignorés.
 verify-ok = { $path } : intact ({ $blocks } blocs, { $size }).
 verify-damaged = { $count ->
@@ -580,6 +582,7 @@ help-config-path = Afficher l'emplacement du fichier de configuration
 help-config-rules = Lister les règles de détection, intégrées et les vôtres
 help-doctor = Vérifier que cette machine et cette installation sont en bon état
 help-verify = Relire chaque bloc stocké et le contrôler
+help-compact = Rendre l'espace des données que les dossiers gérés n'utilisent plus
 help-repair = Terminer ou annuler les opérations interrompues et rétablir les dossiers gérés
 help-benchmark = Lancer les benchmarks reproductibles (nécessite l'outil slimmy-bench)
 help-uninstall = Préparer le retrait de Slimmy sans perdre l'accès à aucune donnée

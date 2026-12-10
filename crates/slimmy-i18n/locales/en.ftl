@@ -316,6 +316,8 @@ dedup-explanation = Identical files share their storage and stay independent: ch
 
 ## Verify and repair
 
+compact-offline-note = A directory is unavailable for a moment while its store is compacted. Directories in use are skipped.
+compact-done = { $path }: { $size } given back.
 verify-offline-note = A directory is unavailable for a moment while it is verified. Directories in use are skipped.
 verify-ok = { $path }: intact ({ $blocks } blocks, { $size }).
 verify-damaged = { $count ->
@@ -584,6 +586,7 @@ help-config-path = Print where the configuration file is
 help-config-rules = List the detection rules, built in and yours
 help-doctor = Check that this machine and this installation are healthy
 help-verify = Read every stored block back and check it
+help-compact = Give back the space of data that managed directories no longer use
 help-repair = Finish or undo interrupted operations and bring managed directories back
 help-benchmark = Run the reproducible benchmarks (needs the slimmy-bench tool)
 help-uninstall = Prepare the removal of Slimmy without losing access to any data

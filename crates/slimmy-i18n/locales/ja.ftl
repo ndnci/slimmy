@@ -264,6 +264,8 @@ dedup-explanation = 同一ファイルは保存領域を共有しつつ独立し
 
 ## 検証と修復
 
+compact-offline-note = ストアの圧縮整理中、ディレクトリは一時的に利用できなくなります。使用中のディレクトリはスキップします。
+compact-done = { $path }: { $size } を回収しました。
 verify-offline-note = 検証中、ディレクトリは一時的に利用できなくなります。使用中のディレクトリはスキップします。
 verify-ok = { $path }: 問題なし（{ $blocks } ブロック、{ $size }）。
 verify-damaged = { $path }: { $count } 件の問題が見つかりました。
@@ -496,6 +498,7 @@ help-config-path = 設定ファイルの場所を出力する
 help-config-rules = 組み込みとユーザー定義の検出ルールを一覧表示する
 help-doctor = このマシンとこのインストールが正常か確認する
 help-verify = 保存されたすべてのブロックを読み直して確認する
+help-compact = 管理対象ディレクトリが使わなくなったデータの領域を回収
 help-repair = 中断された操作を完了または取り消し、管理中のディレクトリを利用可能に戻す
 help-benchmark = 再現可能なベンチマークを実行する（slimmy-bench ツールが必要）
 help-uninstall = データへのアクセスを失わずに Slimmy の削除を準備する
