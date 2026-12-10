@@ -21,6 +21,8 @@ pub struct Onboarding {
     pub automation: bool,
     pub compress: bool,
     pub dedup: bool,
+    /// Look for new versions once a day (proposed on; the configuration's default stays off).
+    pub updates: bool,
     /// Folders the user unticked in the last step.
     pub declined: HashSet<PathBuf>,
 }
@@ -28,7 +30,7 @@ pub struct Onboarding {
 impl Default for Onboarding {
     fn default() -> Self {
         // Automatic mode is proposed on; it only ever acts on what is approved below.
-        Onboarding { step: 0, automation: true, compress: true, dedup: true, declined: HashSet::new() }
+        Onboarding { step: 0, automation: true, compress: true, dedup: true, updates: true, declined: HashSet::new() }
     }
 }
 
@@ -135,7 +137,7 @@ pub fn render(o: &Onboarding, view: &View, scroller: &ui::Scroller, cx: &App) ->
         }
         12 => {
             let approve: Vec<PathBuf> = candidates(view).into_iter().map(|(p, _)| p).filter(|p| !o.declined.contains(p)).collect();
-            let (automation, compress, dedup) = (o.automation, o.compress, o.dedup);
+            let choices = crate::state::Finish { automation: o.automation, compress: o.compress, dedup: o.dedup, updates: o.updates };
             let state = view.state.clone();
             let root = view.root.clone();
             Some(
@@ -145,7 +147,7 @@ pub fn render(o: &Onboarding, view: &View, scroller: &ui::Scroller, cx: &App) ->
                     .icon("check")
                     .on_click(move |_, window, cx| {
                         let approve = approve.clone();
-                        state.update(cx, |s, cx| s.finish_onboarding(automation, compress, dedup, approve, cx));
+                        state.update(cx, |s, cx| s.finish_onboarding(choices, approve, cx));
                         root.update(cx, |r, cx| {
                             r.onboarding = None;
                             cx.notify();
@@ -486,7 +488,7 @@ fn step_content(o: &Onboarding, step: usize, view: &View, cx: &App) -> AnyElemen
                 }
                 card = card.child(ui::small(t(cx, "desk-onb-cleanup-never"), cx));
             }
-            card.into_any_element()
+            card.child(ui::divider(cx)).child(toggle("onb-updates", o.updates, |o, v| o.updates = v, cx)).into_any_element()
         }
         _ => div().into_any_element(),
     }

@@ -43,6 +43,7 @@ mod linux {
         Pause,
         Resume,
         Settings,
+        Update,
         Quit,
     }
 
@@ -60,12 +61,16 @@ mod linux {
         settings: String,
         quit: String,
         busy: bool,
+        /// A new version: what the menu item says.
+        update: Option<String>,
     }
 
     struct Tray {
         tx: UnboundedSender<Command>,
         texts: Texts,
         icons: Vec<ksni::Icon>,
+        /// The same icons with a dot: a new version is waiting.
+        badged: Vec<ksni::Icon>,
     }
 
     impl Tray {
@@ -95,7 +100,11 @@ mod linux {
         }
 
         fn icon_pixmap(&self) -> Vec<ksni::Icon> {
-            self.icons.clone()
+            if self.texts.update.is_some() { self.badged.clone() } else { self.icons.clone() }
+        }
+
+        fn status(&self) -> ksni::Status {
+            if self.texts.update.is_some() { ksni::Status::NeedsAttention } else { ksni::Status::Active }
         }
 
         fn tool_tip(&self) -> ksni::ToolTip {
@@ -108,12 +117,11 @@ mod linux {
 
         fn menu(&self) -> Vec<MenuItem<Self>> {
             let t = &self.texts;
-            let mut items = vec![
-                self.item(&t.open, true, Some(Command::Open)),
-                MenuItem::Separator,
-                self.item(&t.saved, false, None),
-                self.item(&t.daemon, false, None),
-            ];
+            let mut items = vec![self.item(&t.open, true, Some(Command::Open))];
+            if let Some(update) = &t.update {
+                items.push(self.item(update, !t.busy, Some(Command::Update)));
+            }
+            items.extend([MenuItem::Separator, self.item(&t.saved, false, None), self.item(&t.daemon, false, None)]);
             if let Some(progress) = &t.progress {
                 items.push(self.item(progress, false, None));
             }
@@ -132,12 +140,31 @@ mod linux {
         }
     }
 
-    /// The pixmaps the tray host picks from, in ARGB32, network byte order.
-    fn icons() -> Vec<ksni::Icon> {
+    /// The pixmaps the tray host picks from, in ARGB32, network byte order. `badge` adds a dot
+    /// in the top right corner, in the accent colour with a white ring.
+    fn icons(badge: bool) -> Vec<ksni::Icon> {
         [22u32, 32, 48, 64]
             .iter()
             .filter_map(|&size| {
-                let rgba = crate::assets::rasterize(crate::assets::MARK, size)?;
+                let mut rgba = crate::assets::rasterize(crate::assets::MARK, size)?;
+                if badge {
+                    let s = size as f32;
+                    let (cx, cy, r) = (s * 0.78, s * 0.22, s * 0.22);
+                    for y in 0..size {
+                        for x in 0..size {
+                            let d = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt();
+                            let colour = if d <= r * 0.72 {
+                                [0xE1, 0x1D, 0x48, 0xFF]
+                            } else if d <= r {
+                                [0xFF, 0xFF, 0xFF, 0xFF]
+                            } else {
+                                continue;
+                            };
+                            let i = ((y * size + x) * 4) as usize;
+                            rgba[i..i + 4].copy_from_slice(&colour);
+                        }
+                    }
+                }
                 let data = rgba.as_chunks::<4>().0.iter().flat_map(|p| [p[3], p[0], p[1], p[2]]).collect();
                 Some(ksni::Icon { width: size as i32, height: size as i32, data })
             })
@@ -185,6 +212,10 @@ mod linux {
             settings: t("desk-nav-settings"),
             quit: t("desk-tray-quit"),
             busy: job.is_some(),
+            update: state.available_update().map(|r| {
+                let key = if state.update.installation.updates_itself() { "desk-update-install" } else { "desk-notice-update" };
+                i18n.get(key, &[("version", r.version.as_str().into())])
+            }),
         }
     }
 
@@ -210,13 +241,25 @@ mod linux {
                     (false, _) => s.resume_automation(cx),
                 }
             }),
+            Command::Update => {
+                // Where Slimmy can install it, the menu item installs it; the window shows how it goes.
+                state.update(cx, |s, cx| {
+                    if s.update.installation.updates_itself() {
+                        s.install_update(cx);
+                    } else {
+                        s.screen = Screen::Settings;
+                        cx.notify();
+                    }
+                });
+                crate::app::open(state.clone(), false, cx);
+            }
             Command::Quit => cx.quit(),
         }
     }
 
     pub fn start(state: Entity<AppState>, cx: &mut App) -> bool {
         let (tx, mut rx) = unbounded();
-        let tray = Tray { tx, texts: texts(state.read(cx), cx), icons: icons() };
+        let tray = Tray { tx, texts: texts(state.read(cx), cx), icons: icons(false), badged: icons(true) };
         let handle = match tray.spawn() {
             Ok(handle) => handle,
             Err(_) => {

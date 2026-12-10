@@ -13,6 +13,10 @@ contain breaking changes; they are always called out.
   now runs at least every 30 minutes and moves folders left alone for 15 minutes, instead of
   waiting two hours. `automation.act_on_disk_pressure` (on by default) turns it off. Before,
   the setting only brought a run forward and notified, which the documentation overstated.
+- **Desktop**: a new version is offered where it is seen: a bar on every screen with
+  **Install** (or **How to update**) and **Later**, a dot on the tray icon with a menu item
+  that installs it, and **Restart now** once installed. The first-run guide offers the daily
+  check, ticked; the configuration's default stays off.
 - **Desktop**: what an optimization gives back is shown for each disk as a ring, with its
   share of the disk in the middle and the use before and after: estimated on the plan,
   measured on the results.

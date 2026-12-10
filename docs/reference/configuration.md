@@ -141,7 +141,7 @@ Automatic work never deletes: there is no setting for it.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `check_automatically` | `false` | Let the desktop application look for a new version once a day. Nothing is installed without you. |
+| `check_automatically` | `false` | Let the desktop application look for a new version once a day, and offer it in a bar, the tray and a notification. The desktop's first-run guide proposes to turn it on. Nothing is installed without you. |
 | `channel` | `"auto"` | `auto`, `stable` or `pre-release`. `auto` offers pre-releases only while the installed version is one. See [Updating](../guide/updating.md#channels). |
 
 ## `[privacy]`

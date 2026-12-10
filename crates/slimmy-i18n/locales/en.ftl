@@ -1258,3 +1258,11 @@ desk-disk-effect-estimated = ≈ { $size } of { $total } to give back (estimate)
 desk-disk-effect-measured = { $size } of { $total } given back (measured)
 desk-disk-effect-share = of the disk
 desk-disk-effect-label = { $disk }: { $share } of the disk, in use from { $before } to { $after }
+
+## Updates offered
+
+desk-onb-updates = Tell me when a new version is out
+desk-onb-updates-detail = Once a day, Slimmy asks GitHub for the latest version number. Nothing about you is sent, and nothing is installed without you.
+desk-restart = Restart now
+desk-update-how = How to update
+desk-update-later = Later

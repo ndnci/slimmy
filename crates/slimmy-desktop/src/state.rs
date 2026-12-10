@@ -278,6 +278,16 @@ pub struct MigrationSpace {
     pub reserve: u64,
 }
 
+/// The choices of the last step of the first-run guide.
+#[derive(Debug, Clone, Copy)]
+pub struct Finish {
+    pub automation: bool,
+    pub compress: bool,
+    pub dedup: bool,
+    /// Look for a new version once a day.
+    pub updates: bool,
+}
+
 /// What the onboarding and the review screen let the user choose.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Allowed {
@@ -368,6 +378,8 @@ pub struct UpdateView {
     attempted: Option<Instant>,
     /// The version a notification was already shown for.
     notified: Option<String>,
+    /// The version whose bar the user put off with "Later", for this session.
+    pub dismissed: Option<String>,
 }
 
 pub struct AppState {
@@ -428,6 +440,7 @@ impl AppState {
                 error: None,
                 attempted: None,
                 notified: None,
+                dismissed: None,
             },
         };
         // Without the daemon, which does it when it starts, nobody finishes or undoes an
@@ -963,6 +976,14 @@ impl AppState {
         }
     }
 
+    /// The newer release found by the last check, until it is installed.
+    pub fn available_update(&self) -> Option<&slimmy_update::Release> {
+        if self.update.installed.is_some() {
+            return None;
+        }
+        self.update.check.as_ref().filter(|c| c.update_available).and_then(|c| c.latest.as_ref())
+    }
+
     /// Ask GitHub for the releases on a worker thread. `manual` checks show their errors.
     pub fn check_updates(&mut self, manual: bool, cx: &mut Context<Self>) {
         if self.update.checking {
@@ -1089,10 +1110,12 @@ impl AppState {
 
     /// The last step of the onboarding, saved at once: automation, its policies, the approved
     /// folders, and the fact that the onboarding was seen.
-    pub fn finish_onboarding(&mut self, automation: bool, compress: bool, dedup: bool, approve: Vec<PathBuf>, cx: &mut Context<Self>) {
+    pub fn finish_onboarding(&mut self, choices: Finish, approve: Vec<PathBuf>, cx: &mut Context<Self>) {
         let message = crate::state::t(cx, "desk-saved");
+        let Finish { automation, compress, dedup, updates } = choices;
         let apply = move |config: &mut Config| -> Result<()> {
             config.set("general.onboarded", "true")?;
+            config.set("updates.check_automatically", &updates.to_string())?;
             config.set("automation.enabled", &automation.to_string())?;
             config.set("automation.compress", &compress.to_string())?;
             config.set("automation.dedup", &dedup.to_string())?;

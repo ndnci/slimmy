@@ -59,7 +59,8 @@ See [Platforms](./platforms.md).
 ### Does Slimmy send data anywhere?
 
 No. There is no telemetry. The only network request is the [update check](./updating.md#what-the-check-sends),
-which runs when you ask for it, or once a day if you turn it on, and carries no identifier.
+which runs when you ask for it, or once a day if you turn it on (the desktop's first-run guide
+offers it), and carries no identifier.
 The configuration rejects `privacy.telemetry = true`. Read the [threat model](../security/threat-model.md).
 
 ### Does it need root?

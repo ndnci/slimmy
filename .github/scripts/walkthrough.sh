@@ -147,6 +147,9 @@ walk() { # theme, last step to reach (9 or 12)
         import -window root -resize 50% "$out/screen-after-$theme.png"
         wid=$(timeout 30 xdotool search --sync --onlyvisible --name '^Slimmy' | tail -n 1)
         shot "after-onboarding-$theme"
+        # The guide turned the daily check on: the latest release shows as an update.
+        sleep 15
+        shot "update-bar-$theme"
     fi
     quit
 }

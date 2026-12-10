@@ -1,7 +1,8 @@
 # Updating
 
 Slimmy can tell you when a new version is out and, when it was installed with the install
-script, install it for you. Nothing is checked unless you ask, or turn on the automatic check.
+script, install it for you. Nothing is checked unless you ask, or turn on the automatic check
+(the desktop's first-run guide offers it).
 
 ## Check and install
 
@@ -51,14 +52,23 @@ example after a reboot. The configuration, the history and the stores are kept a
 
 ## Automatic check
 
-The automatic check is **off by default**. Turn it on in **Settings**, then **Updates**, or:
+The automatic check is **off by default** in the configuration. The last step of the desktop's
+first-run guide offers it, ticked; you can untick it there. Turn it on or off later in
+**Settings**, then **Updates**, or:
 
 ```sh
 slimmy config set updates.check_automatically true
 ```
 
-The desktop application then looks once a day and shows a notification when a new version is
-out. It never installs anything without you.
+The desktop application then looks once a day. When a new version is out:
+
+* a notification says so, once per version;
+* a bar at the top of every screen offers **Install** where Slimmy can install it (the
+  install script), or **How to update** otherwise; **Later** hides it until the next start;
+* the tray icon gets a dot, and its menu an item that installs the new version.
+
+Once it is installed, the same bar offers **Restart now**, which starts the new version and
+closes the old one. Nothing is installed without your click.
 
 ## Channels
 

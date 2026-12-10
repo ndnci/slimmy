@@ -1170,3 +1170,11 @@ desk-disk-effect-estimated = { $total } içinden ≈ { $size } geri kazanılabil
 desk-disk-effect-measured = { $total } içinden { $size } geri kazanıldı (ölçülen)
 desk-disk-effect-share = diskin
 desk-disk-effect-label = { $disk }: diskin { $share } kadarı, kullanım { $before } → { $after }
+
+## Updates offered
+
+desk-onb-updates = Yeni sürüm çıktığında bana haber ver
+desk-onb-updates-detail = Slimmy günde bir kez GitHub'a en son sürüm numarasını sorar. Sizinle ilgili hiçbir şey gönderilmez ve sizsiz hiçbir şey kurulmaz.
+desk-restart = Şimdi yeniden başlat
+desk-update-how = Nasıl güncellenir
+desk-update-later = Daha sonra

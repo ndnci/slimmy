@@ -1111,3 +1111,11 @@ desk-disk-effect-estimated = { $total } 中约可回收 { $size }（估算）
 desk-disk-effect-measured = { $total } 中已回收 { $size }（实测）
 desk-disk-effect-share = 占磁盘
 desk-disk-effect-label = { $disk }：占磁盘 { $share }，使用率从 { $before } 到 { $after }
+
+## Updates offered
+
+desk-onb-updates = 有新版本时通知我
+desk-onb-updates-detail = Slimmy 每天向 GitHub 查询一次最新版本号。不会发送任何关于您的信息，未经您同意也不会安装任何内容。
+desk-restart = 立即重启
+desk-update-how = 如何更新
+desk-update-later = 稍后

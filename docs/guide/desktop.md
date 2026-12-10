@@ -57,8 +57,8 @@ you start the optimization:
 10. How to move the folders, then the confirmation. Optimizing starts here.
 11. The optimization, which can be paused or cancelled.
 12. The results, measured on disk.
-13. Whether to keep doing it automatically, and in which folders. Deleting is not offered
-    here: automatic work never deletes.
+13. Whether to keep doing it automatically, and in which folders, and whether to be told
+    about new versions. Deleting is not offered here: automatic work never deletes.
 
 ## Screens
 

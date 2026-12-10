@@ -1254,3 +1254,11 @@ desk-disk-effect-estimated = ≈ { $size } su { $total } da recuperare (stima)
 desk-disk-effect-measured = { $size } su { $total } recuperati (misurato)
 desk-disk-effect-share = del disco
 desk-disk-effect-label = { $disk }: { $share } del disco, occupazione da { $before } a { $after }
+
+## Updates offered
+
+desk-onb-updates = Avvisami quando esce una nuova versione
+desk-onb-updates-detail = Una volta al giorno Slimmy chiede a GitHub il numero dell'ultima versione. Non viene inviato nulla su di te e nulla viene installato senza di te.
+desk-restart = Riavvia ora
+desk-update-how = Come aggiornare
+desk-update-later = Più tardi

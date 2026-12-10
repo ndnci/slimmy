@@ -42,6 +42,16 @@ pub fn running() -> bool {
     false
 }
 
+/// Let the next start run on its own: used to restart on a new version, whose start must not
+/// hand over to this one.
+#[cfg(unix)]
+pub fn release() {
+    let _ = std::fs::remove_file(socket());
+}
+
+#[cfg(not(unix))]
+pub fn release() {}
+
 /// Listen for later starts; each request is passed to `deliver`, from a background thread.
 /// Without a socket (another listener won a race, no runtime directory) Slimmy simply runs
 /// on its own.

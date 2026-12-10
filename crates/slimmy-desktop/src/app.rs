@@ -305,6 +305,7 @@ impl Render for Root {
                         .h_full()
                         .when_some(job_panel(&view, cx), |el, panel| el.child(panel))
                         .when_some(flash(&view, cx), |el, flash| el.child(flash))
+                        .when_some(update_bar(&view, cx), |el, bar| el.child(bar))
                         .child(div().id("main").role(Role::Main).flex_1().min_h(px(0.)).child(ui::scroll_area(
                             "content",
                             &self.content_scroll,
@@ -736,6 +737,90 @@ fn flash(view: &View, cx: &App) -> Option<AnyElement> {
             .child(button("flash-close", t(cx, "desk-dismiss")).ghost().on_click(dismiss))
             .into_any_element(),
     )
+}
+
+/// A new version, offered on every screen until it is installed or put off: install it in one
+/// click where Slimmy can, or say how. Once installed, restart in one click.
+fn update_bar(view: &View, cx: &App) -> Option<AnyElement> {
+    let t_ = theme(cx).clone();
+    let u = &view.s.update;
+    let (text, actions): (SharedString, Vec<AnyElement>) = if let Some(version) = &u.installed {
+        let restart = view.act_with_app(|_, cx| restart(cx));
+        (
+            f(cx, "desk-update-restart", &[("version", version.as_str().into())]),
+            vec![
+                button("update-restart", t(cx, "desk-restart"))
+                    .primary()
+                    .icon("refresh")
+                    .disabled(view.s.busy())
+                    .on_click(restart)
+                    .into_any_element(),
+            ],
+        )
+    } else {
+        let release = view.s.available_update()?;
+        if u.dismissed.as_deref() == Some(release.version.as_str()) {
+            return None;
+        }
+        let version = release.version.clone();
+        let later = view.act(move |s, cx| {
+            s.update.dismissed = Some(version.clone());
+            cx.notify();
+        });
+        let main = if u.installation.updates_itself() {
+            let label = if u.installing {
+                f(cx, "desk-update-installing", &[("version", release.version.as_str().into())])
+            } else {
+                f(cx, "desk-update-install", &[("version", release.version.as_str().into())])
+            };
+            let install = view.act(|s, cx| s.install_update(cx));
+            button("update-now", label).primary().icon("bolt").disabled(u.installing || view.s.busy()).on_click(install)
+        } else {
+            let how = view.local(|r, cx| {
+                r.ui.settings_section = "updates";
+                r.go(Screen::Settings, cx);
+            });
+            button("update-how", t(cx, "desk-update-how")).primary().icon("external").on_click(how)
+        };
+        (
+            f(cx, "desk-notice-update", &[("version", release.version.as_str().into())]),
+            vec![
+                main.into_any_element(),
+                button("update-later", t(cx, "desk-update-later")).ghost().disabled(u.installing).on_click(later).into_any_element(),
+            ],
+        )
+    };
+    Some(
+        div()
+            .id("update-bar")
+            .role(Role::Status)
+            .aria_label(text.clone())
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(rems(0.6))
+            .px(rems(1.6))
+            .py(rems(0.55))
+            .bg(t_.info.bg)
+            .border_b_1()
+            .border_color(t_.border)
+            .child(icon("bell", 1.0, t_.info.fg))
+            .child(div().flex_1().min_w(rems(12.)).text_color(t_.text).child(text))
+            .children(actions)
+            .into_any_element(),
+    )
+}
+
+/// Start the installed version again: this process lets go of its single-instance socket,
+/// starts the new executable and quits.
+pub fn restart(cx: &mut App) {
+    crate::instance::release();
+    if let Ok(exe) = std::env::current_exe() {
+        // An executable replaced while running shows as "… (deleted)" on Linux.
+        let path = exe.to_string_lossy().trim_end_matches(" (deleted)").to_string();
+        let _ = std::process::Command::new(path).stdin(std::process::Stdio::null()).spawn();
+    }
+    cx.quit();
 }
 
 fn confirm_dialog(c: &Confirm, view: &View, cx: &App) -> AnyElement {

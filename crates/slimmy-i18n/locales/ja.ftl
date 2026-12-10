@@ -1111,3 +1111,11 @@ desk-disk-effect-estimated = { $total } のうち ≈ { $size } を回収予定�
 desk-disk-effect-measured = { $total } のうち { $size } を回収（実測）
 desk-disk-effect-share = ディスクの割合
 desk-disk-effect-label = { $disk }：ディスクの { $share }、使用率 { $before } → { $after }
+
+## Updates offered
+
+desk-onb-updates = 新しいバージョンが出たら知らせる
+desk-onb-updates-detail = 1 日に 1 回、Slimmy は GitHub に最新バージョンの番号を問い合わせます。あなたに関する情報は送られず、勝手にインストールされることもありません。
+desk-restart = 今すぐ再起動
+desk-update-how = 更新の方法
+desk-update-later = 後で
