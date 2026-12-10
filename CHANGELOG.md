@@ -7,6 +7,8 @@ contain breaking changes; they are always called out.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-10
+
 ### Added
 
 - **Space-saving moves** ([ADR 0013](https://ndnci.github.io/slimmy/adr/0013-in-place-migration)): a folder can move
@@ -86,5 +88,6 @@ support in the documentation).
 
 - SQLite is bundled at version 3.54 (rusqlite 0.41) to avoid RUSTSEC-2026-0459.
 
-[Unreleased]: https://github.com/ndnci/slimmy/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/ndnci/slimmy/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/ndnci/slimmy/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/ndnci/slimmy/releases/tag/v0.1.0

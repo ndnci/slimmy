@@ -10,13 +10,13 @@ authors.workspace = true
 
 [dependencies]
 libc = "0.2.191"
-slimmy-core = { version = "0.1.0", path = "../slimmy-core" }
-slimmy-docker = { version = "0.1.0", path = "../slimmy-docker" }
-slimmy-engine = { version = "0.1.0", path = "../slimmy-engine" }
-slimmy-fuse = { version = "0.1.0", path = "../slimmy-fuse" }
-slimmy-i18n = { version = "0.1.0", path = "../slimmy-i18n" }
-slimmy-ipc = { version = "0.1.0", path = "../slimmy-ipc" }
-slimmy-platform = { version = "0.1.0", path = "../slimmy-platform" }
+slimmy-core = { version = "0.2.0", path = "../slimmy-core" }
+slimmy-docker = { version = "0.2.0", path = "../slimmy-docker" }
+slimmy-engine = { version = "0.2.0", path = "../slimmy-engine" }
+slimmy-fuse = { version = "0.2.0", path = "../slimmy-fuse" }
+slimmy-i18n = { version = "0.2.0", path = "../slimmy-i18n" }
+slimmy-ipc = { version = "0.2.0", path = "../slimmy-ipc" }
+slimmy-platform = { version = "0.2.0", path = "../slimmy-platform" }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 

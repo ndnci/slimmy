@@ -12,9 +12,9 @@ authors.workspace = true
 globset = "0.4.22"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
-slimmy-core = { version = "0.1.0", path = "../slimmy-core" }
-slimmy-engine = { version = "0.1.0", path = "../slimmy-engine" }
-slimmy-platform = { version = "0.1.0", path = "../slimmy-platform" }
+slimmy-core = { version = "0.2.0", path = "../slimmy-core" }
+slimmy-engine = { version = "0.2.0", path = "../slimmy-engine" }
+slimmy-platform = { version = "0.2.0", path = "../slimmy-platform" }
 tempfile = "3.27.0"
 tracing = "0.1.44"
 
