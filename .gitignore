@@ -26,3 +26,6 @@ docs/.vitepress/cache/
 
 # Benchmark charts copied in by the documentation workflow
 docs/public/benchmarks/
+
+# Screenshots copied from the screenshots branch by .github/scripts/fetch-screenshots.sh
+docs/public/screenshots/

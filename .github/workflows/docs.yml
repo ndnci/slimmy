@@ -1,5 +1,6 @@
 # Publishes the documentation site to GitHub Pages from main, with the latest benchmark run
-# from the benchmark-results branch. The Benchmarks workflow starts it after each run.
+# from the benchmark-results branch and the screenshots from the screenshots branch. The
+# Benchmarks and Publish screenshots workflows start it after each run.
 name: Documentation site
 
 on:
@@ -43,6 +44,8 @@ jobs:
           else
             echo "No benchmark-results branch yet."
           fi
+      - name: Include the current screenshots
+        run: sh .github/scripts/fetch-screenshots.sh
       - run: pnpm --dir docs build
       - uses: actions/upload-pages-artifact@v3
         with:

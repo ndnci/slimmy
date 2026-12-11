@@ -83,9 +83,12 @@ you start the optimization:
 </div>
 
 The screenshots are taken by the [Screenshots workflow](https://github.com/ndnci/slimmy/actions/workflows/screenshots.yml)
-on a GitHub-hosted runner, with real projects built there and the runner's own Docker Engine.
-It runs again whenever the desktop application or its texts change on `main`, and commits the
-new images, so that they always show the current version.
+on a GitHub-hosted runner, in English, with real projects built there and the runner's own
+Docker Engine. It runs again whenever the desktop application or its texts change: on a pull
+request, the description shows the screens that changed (before, after and the pixels that
+differ); after a merge to `main`, the new images are stored on the
+[`screenshots` branch](https://github.com/ndnci/slimmy/tree/screenshots), so that they always
+show the current version.
 
 Other shortcuts: <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>O</kbd> opens the review of the plan,
 <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>R</kbd> or <kbd>F5</kbd> refreshes,
