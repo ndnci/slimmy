@@ -176,25 +176,32 @@ EOF
   "dependencies": { "react": "^19.0.0", "react-dom": "^19.0.0", "zod": "^3.24.0", "date-fns": "^4.1.0" },
   "devDependencies": { "vite": "^6.0.0", "typescript": "^5.7.0", "@vitejs/plugin-react": "^4.3.0", "eslint": "^9.0.0" } }
 EOF
-        npm install --silent --no-audit --no-fund --no-update-notifier --before="$npm_before"
+        # The lock file is resolved with a cache of its own: the registry's package documents,
+        # which change every day, stay out of ~/.npm, which keeps the installed packages only.
+        npm install --package-lock-only --silent --no-audit --no-fund --no-update-notifier \
+            --before="$npm_before" --cache=/tmp/npm-resolve
+        npm ci --silent --no-audit --no-fund --no-update-notifier
     )
     ( # Python: a data notebook with its virtual environment, exact versions.
         mkdir forecasting
         cd forecasting
         printf 'numpy==2.5.5\npandas==3.1.2\npython-dateutil==4.0.0\ntzdata==2026.6\n' >requirements.txt
         python3 -m venv .venv
-        # Byte code checked by hash rather than by time.
+        # Byte code checked by hash rather than by time; the index pages pip caches change with
+        # every release, so its cache stays out of the demo home.
         SOURCE_DATE_EPOCH=$(date -d "$built" +%s) PIP_DISABLE_PIP_VERSION_CHECK=1 \
-            .venv/bin/pip install --quiet -r requirements.txt
+            .venv/bin/pip install --quiet --cache-dir=/tmp/pip-cache -r requirements.txt
     )
-    ( # PHP: a Composer project, exact versions for the runner's PHP 8.3.
+    ( # PHP: a Composer project, exact versions for the runner's PHP 8.3. Its cache holds
+        # Packagist's package lists, which change every day: it stays out of the demo home.
         mkdir billing
         cd billing
-        composer require --quiet --no-interaction symfony/console:7.4.26 symfony/http-client:7.4.26 \
-            monolog/monolog:3.13.0 psr/container:2.0.2 psr/log:3.0.2 symfony/deprecation-contracts:3.8.1 \
-            symfony/http-client-contracts:3.8.1 symfony/polyfill-ctype:1.37.0 symfony/polyfill-intl-grapheme:1.44.1 \
-            symfony/polyfill-intl-normalizer:1.43.0 symfony/polyfill-mbstring:1.44.1 symfony/polyfill-php83:1.44.1 \
-            symfony/service-contracts:3.8.1 symfony/string:7.4.26
+        COMPOSER_CACHE_DIR=/tmp/composer-cache composer require --quiet --no-interaction \
+            symfony/console:7.4.26 symfony/http-client:7.4.26 monolog/monolog:3.13.0 psr/container:2.0.2 \
+            psr/log:3.0.2 symfony/deprecation-contracts:3.8.1 symfony/http-client-contracts:3.8.1 \
+            symfony/polyfill-ctype:1.37.0 symfony/polyfill-intl-grapheme:1.44.1 symfony/polyfill-intl-normalizer:1.43.0 \
+            symfony/polyfill-mbstring:1.44.1 symfony/polyfill-php83:1.44.1 symfony/service-contracts:3.8.1 \
+            symfony/string:7.4.26
     )
     cd "$HOME"
 
@@ -223,7 +230,7 @@ EOF
     run slimmy config set appearance.reduce_motion true
     run slimmy config set automation.enabled true
     run slimmy projects add "$HOME/code"
-    projects
+    projects "$HOME/code"
     run slimmy scan >/dev/null
     clock_at "2026-12-01 09:02:00" stopped
     if ! run slimmy optimize --yes; then
@@ -231,11 +238,11 @@ EOF
         find "$XDG_DATA_HOME" -name mount.log -size +0 -exec sh -c 'for f; do echo "-- $f"; tail -n 20 "$f"; done' sh {} +
     fi
     clock_at "2026-12-01 09:10:00"
-    projects
+    projects "$HOME/code"
     # Nothing else starts a process in this namespace meanwhile: the daemon's number is fixed.
     echo "$pid_base" | sudo tee /proc/sys/kernel/ns_last_pid >/dev/null
     run slimmy daemon start
-    run slimmy scan >/dev/null
+    projects
     run slimmy status
 
     say "Screens"
@@ -268,9 +275,10 @@ run() {
         LD_PRELOAD=/usr/lib/x86_64-linux-gnu/faketime/libfaketimeMT.so.1 FAKETIME="$clock" \
         FAKETIME_DONT_FAKE_MONOTONIC="$monotonic" NO_FAKE_STAT=1 SLIMMY_FS_BIN=/tmp/slimmy-fs "$@"
 }
-# What a scan finds, with each target's measured size and estimate (for the log).
+# Scan (the given directories, or everywhere), and log what it finds: each target's measured
+# size and estimate.
 projects() {
-    run slimmy --json scan "$HOME/code" | python3 -c '
+    run slimmy --json scan "$@" | python3 -c '
 import json, sys
 report = json.load(sys.stdin)
 for p in report["projects"]:
