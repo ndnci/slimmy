@@ -31,7 +31,7 @@ Slimmy's sense, and are never offered for deletion.
 
 | Ecosystem | Projects (manifests) | What is found |
 |---|---|---|
-| Rust | `Cargo.toml` | `target`; Cargo registry and Git checkouts, a shared `CARGO_TARGET_DIR`, sccache; rustup toolchains |
+| Rust | `Cargo.toml` | `target`; Cargo registry and Git checkouts, a shared `CARGO_TARGET_DIR`, sccache, the Mr Boxington (`mbx`) cache and the build folders of the huacnlee/cargo fork; rustup toolchains |
 | JavaScript / TypeScript | `package.json`, `deno.json` | `node_modules`; Next.js, Nuxt, SvelteKit, Astro, Turborepo, Vite, Parcel and Angular caches; npm, Yarn, pnpm, Bun and Deno caches; Node versions |
 | PHP | `composer.json` | `vendor`; Composer cache |
 | Python | `pyproject.toml`, `requirements.txt`, `setup.py` and others | virtual environments, `.tox`, `.nox`, mypy, pytest, Ruff caches, `__pycache__`; pip, uv, Poetry caches; Pipenv environments; pyenv versions |

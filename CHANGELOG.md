@@ -19,6 +19,9 @@ contain breaking changes; they are always called out.
 - **Abandoned worktrees.** With `--cleanup`, what tools regenerate in a Git worktree whose branch
   was deleted (usually once merged), or that its repository no longer knows, is offered for
   deletion however recently it was used, for every ecosystem. Never selected, never automatic.
+- **Rust build caches.** The Mr Boxington (`mbx`) cache and the build folders of the
+  huacnlee/cargo fork are recognized. Both hard-link into project targets, so Slimmy shows them
+  and never moves or deletes them; the `mbx` cache can be pruned with `mbx gc` on request.
 
 ### Changed
 

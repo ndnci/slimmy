@@ -307,6 +307,8 @@ fn global_caches_follow_the_tools_configuration() {
             ".gradle/caches/modules-2/",
             ".m2/repository/org/",
             ".local/share/pnpm/store/v3/files/",
+            ".cache/mbx/actions/cas/v1/",
+            ".cargo/targets/app-0123abcd/.cargo-gc-last=",
             // Same names, no markers: not caches.
             ".cache/yarn/",
             ".pub-cache/",
@@ -332,6 +334,11 @@ fn global_caches_follow_the_tools_configuration() {
     let store = found.iter().find(|c| c.rule == "javascript.pnpm-store").unwrap();
     assert!(store.link_source);
     assert_eq!(store.path, home.join(".local/share/pnpm/store"));
+    // Build caches that hard-link into project targets: shown, pruned by their tool, never moved.
+    let mbx = found.iter().find(|c| c.rule == "rust.mbx-cache").unwrap();
+    assert!(mbx.link_source && mbx.path == home.join(".cache/mbx"));
+    let fork = found.iter().find(|c| c.rule == "rust.cargo-fork-targets").unwrap();
+    assert!(fork.link_source && fork.path == home.join(".cargo/targets") && fork.kind == TargetKind::BuildArtifacts);
     let toolchains = found.iter().find(|c| c.rule == "rust.rustup-toolchains").unwrap();
     assert_eq!(toolchains.kind, TargetKind::Toolchain);
     assert!(!toolchains.regenerable, "toolchains are never offered for cleanup");
