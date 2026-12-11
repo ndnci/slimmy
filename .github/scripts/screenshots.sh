@@ -92,6 +92,7 @@ make_machine() { # bin out uid gid user_home temp
     mount --rbind /dev "$r/dev"
     mount --rbind /run "$r/run"
     mount -t tmpfs -o mode=1777 tmp "$r/tmp"
+    mkdir -m 1777 "$r/tmp/.X11-unix"
     status=0
     chroot "$r" setpriv --reuid="$uid" --regid="$gid" --init-groups -- \
         env -i PATH="$user_home/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
@@ -220,6 +221,8 @@ EOF
     run slimmy scan >/dev/null
     clock_at "2026-12-01 09:02:00" stopped
     run slimmy optimize --yes || true
+    # What the FUSE helpers said, when they said anything (a failed mount, for instance).
+    find "$XDG_DATA_HOME" -name mount.log -size +0 -exec sh -c 'for f; do echo "-- $f"; tail -n 20 "$f"; done' sh {} +
     clock_at "2026-12-01 09:10:00"
     projects
     # Nothing else starts a process in this namespace meanwhile: the daemon's number is fixed.

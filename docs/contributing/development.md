@@ -184,6 +184,10 @@ commit so that the repository's history does not grow with images:
   again and the documentation site is republished. When the pull request's branch was up to
   date, its captures are reused instead of being taken again.
 
+Two captures of the same commit give the same images, so that a preview shows only what the
+change does: the demo machine has a disk of its own, a fixed clock and pinned demo content (see
+the comments at the top of `.github/scripts/screenshots.sh`).
+
 Nothing is ever committed to `main` by these workflows, and the screenshots check is not
 required for a merge.
 
