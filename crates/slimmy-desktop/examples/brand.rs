@@ -40,9 +40,9 @@ fn ink(text: &str, options: &usvg::Options) -> tiny_skia::Rect {
     let tree = parse(&svg, options);
     // The outlines' bounds: a text element's own box is its line box, ascent to descent.
     let Some(usvg::Node::Text(node)) = tree.root().children().first() else { panic!("no text node") };
-    let bounds = node.flattened().abs_bounding_box();
-    assert!(bounds.width() > 1.0, "the Lato font is not installed: `{text}` set in a fallback is not the wordmark");
-    bounds
+    // `None` when nothing was drawn, which also means the font is missing.
+    let bounds = node.flattened().abs_bounding_box().filter(|bounds| bounds.width() > 1.0);
+    bounds.unwrap_or_else(|| panic!("the Lato font is not installed: `{text}` set in a fallback is not the wordmark"))
 }
 
 /// The mark's drawing (everything inside its root element), to embed in the logo.
