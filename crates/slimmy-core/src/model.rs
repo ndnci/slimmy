@@ -247,6 +247,32 @@ pub struct VcsInfo {
     pub main_repository: Option<PathBuf>,
     /// The repository lives inside another repository's working tree.
     pub nested: bool,
+    /// A linked worktree nothing will build again: what it holds that tools regenerate is
+    /// offered for deletion, however recently it was used. Never set for a locked worktree.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub abandoned: Option<Abandoned>,
+}
+
+/// Why a linked worktree is abandoned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Abandoned {
+    /// Its repository no longer knows it (`git worktree prune` ran after it was moved, or its
+    /// entry was removed): git commands fail in it. A repository that is missing altogether
+    /// does not count: it may be on a disk that is not mounted.
+    Orphaned,
+    /// The branch it had checked out was deleted, usually once merged.
+    BranchDeleted,
+}
+
+impl Abandoned {
+    /// The plan reason for what it holds.
+    pub fn reason(self) -> &'static str {
+        match self {
+            Abandoned::Orphaned => "worktree-orphaned",
+            Abandoned::BranchDeleted => "worktree-branch-deleted",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

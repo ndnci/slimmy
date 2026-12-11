@@ -84,6 +84,7 @@ fn reason_icon(reason: &str) -> &'static str {
         "unused-regenerable" | "recently-used" => "clock",
         "rebuildable-cache" | "rebuilt-on-next-build" => "refresh",
         "tool-prune" => "broom",
+        "worktree-orphaned" | "worktree-branch-deleted" => "trash",
         "unmovable" => "lock",
         _ => "info",
     }

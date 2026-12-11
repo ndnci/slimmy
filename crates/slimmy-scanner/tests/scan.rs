@@ -236,10 +236,18 @@ fn monorepos_nested_repositories_and_worktrees_are_attributed_correctly() {
     write(&worktree.join(".git"), format!("gitdir: {}\n", mono.join(".git/worktrees/feature").display()).as_bytes());
     write(&worktree.join("Cargo.toml"), b"[workspace]\n");
     write(&worktree.join("target/.rustc_info.json"), b"{}");
+    // Another one, whose branch was merged and deleted.
+    let merged = home.path.join("work/mono-merged");
+    write(&mono.join(".git/worktrees/merged/HEAD"), b"ref: refs/heads/merged\n");
+    write(&mono.join(".git/worktrees/merged/commondir"), b"../..\n");
+    write(&mono.join(".git/worktrees/merged/logs/HEAD"), b"0 1 dev 0 +0000\tcommit\n");
+    write(&merged.join(".git"), format!("gitdir: {}\n", mono.join(".git/worktrees/merged").display()).as_bytes());
+    write(&merged.join("package.json"), b"{}");
+    write(&merged.join("node_modules/z/index.js"), b"z");
 
     let report = run(&home, &options(&home));
     let by_root = |root: &Path| report.projects.iter().find(|p| p.root == root).unwrap_or_else(|| panic!("no project at {}", root.display()));
-    assert_eq!(report.projects.len(), 3);
+    assert_eq!(report.projects.len(), 4);
     let project = by_root(&mono);
     assert!(project.monorepo);
     assert!(project.vcs.is_git && !project.vcs.nested && !project.vcs.is_worktree);
@@ -257,6 +265,11 @@ fn monorepos_nested_repositories_and_worktrees_are_attributed_correctly() {
     assert!(feature.vcs.is_worktree);
     assert_eq!(feature.vcs.main_repository.as_deref(), Some(mono.as_path()));
     assert_eq!(feature.targets.len(), 1);
+    assert_eq!(feature.vcs.abandoned, None, "nothing says its branch is gone");
+
+    let merged = by_root(&merged);
+    assert_eq!(merged.vcs.abandoned, Some(slimmy_core::model::Abandoned::BranchDeleted));
+    assert_eq!(merged.targets.len(), 1);
 }
 
 #[test]

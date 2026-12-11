@@ -16,6 +16,9 @@ contain breaking changes; they are always called out.
   `slimmy-fs` process serves every worktree of the group; a worktree moves in or out, and the
   store is verified or compacted, while the others stay mounted. Turn it off with
   `compression.share_worktrees = false`. See ADR 0015.
+- **Abandoned worktrees.** With `--cleanup`, what tools regenerate in a Git worktree whose branch
+  was deleted (usually once merged), or that its repository no longer knows, is offered for
+  deletion however recently it was used, for every ecosystem. Never selected, never automatic.
 
 ### Changed
 

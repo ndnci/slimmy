@@ -118,6 +118,13 @@ line, from 16 MiB: Cargo's incremental state (`target/debug/incremental`),
 itself; the next build is a little slower, nothing else changes. A cache inside a folder
 Slimmy serves from a store is not deleted on its own.
 
+In a Git worktree nothing will build again, everything regenerable is offered however recently
+it was used, whatever the ecosystem (`target`, `node_modules`, `.venv`, `build`...): a worktree
+whose branch was deleted, which is what usually happens once it is merged, or one that its
+repository no longer knows (`git worktree prune`). Slimmy only reads files to tell: a locked
+worktree, a detached head, a branch with no commit yet or a repository it cannot read are left
+alone. The worktree's own files are never offered, only what tools rebuild.
+
 Shared caches can also be pruned by their own tool, which keeps what is still used and drops
 the rest: `npm cache verify`, `pnpm store prune`, `uv cache prune` and
 `composer clear-cache --gc`. Each is offered on its own line when the tool is installed and

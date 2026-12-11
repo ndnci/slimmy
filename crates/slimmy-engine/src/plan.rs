@@ -2,10 +2,11 @@
 //! whether it can be undone. Building a plan touches nothing.
 
 use slimmy_core::config::Config;
-use slimmy_core::model::{ScanReport, Target, TargetKind, Tier};
+use slimmy_core::model::{Abandoned, ScanReport, Target, TargetKind, Tier};
 use slimmy_core::plan::{Action, ActionKind, Plan, Reversibility, Risk, Skipped};
 use slimmy_platform::volumes;
 use slimmy_storage::backend::{self, BackendId};
+use std::collections::HashMap;
 use std::path::Path;
 
 /// Below this, moving a directory into a store is not worth the disruption.
@@ -84,6 +85,13 @@ pub fn build(report: &ScanReport, config: &Config, options: &PlanOptions) -> Pla
     let skip = |plan: &mut Plan, path: &Path, reason: &str| plan.skipped.push(Skipped { path: path.to_path_buf(), reason: reason.to_string() });
 
     let protected_projects: Vec<&Path> = report.projects.iter().filter(|p| p.protected).map(|p| p.root.as_path()).collect();
+    // What abandoned worktrees hold: nothing will build them again.
+    let abandoned: HashMap<&Path, Abandoned> = report
+        .projects
+        .iter()
+        .filter_map(|p| Some((p, p.vcs.abandoned?)))
+        .flat_map(|(p, why)| p.targets.iter().map(move |t| (t.path.as_path(), why)))
+        .collect();
     let mut targets: Vec<&Target> = report.targets().collect();
     targets.sort_by(|a, b| b.estimate.compression.cmp(&a.estimate.compression).then(a.path.cmp(&b.path)));
 
@@ -130,11 +138,13 @@ pub fn build(report: &ScanReport, config: &Config, options: &PlanOptions) -> Pla
         let offer_cleanup = options.include_cleanup && !options.automatic && target.regenerable && !target.active && !target.link_source;
         // A whole directory once nobody touched it for a long time; build output at any time,
         // since the next build makes it again (what `cargo clean` does).
+        // In an abandoned worktree, anything tools regenerate, however recently it was used.
+        let abandoned = abandoned.get(path).copied();
         let cleanable = offer_cleanup
             && target.kind != TargetKind::Toolchain
-            && (target.tier == Tier::Cold || target.kind == TargetKind::BuildArtifacts)
+            && (target.tier == Tier::Cold || target.kind == TargetKind::BuildArtifacts || abandoned.is_some())
             && target.estimate.cleanup > 0;
-        if offer_cleanup && (!cleanable || target.tier != Tier::Cold) {
+        if offer_cleanup && (!cleanable || (target.tier != Tier::Cold && abandoned.is_none())) {
             // In a target still in use, the tool's own cache alone: the build starts it again
             // by itself, a little slower once. Listed first, so it goes before any move.
             for part in target.caches.iter().filter(|part| part.reclaimable >= MIN_WORTHWHILE_SAVINGS) {
@@ -218,7 +228,11 @@ pub fn build(report: &ScanReport, config: &Config, options: &PlanOptions) -> Pla
             push(
                 &mut plan,
                 ActionKind::CleanDirectory { path: path.to_path_buf() },
-                if target.tier == Tier::Cold { "unused-regenerable" } else { "rebuilt-on-next-build" },
+                match abandoned {
+                    Some(why) => why.reason(),
+                    None if target.tier == Tier::Cold => "unused-regenerable",
+                    None => "rebuilt-on-next-build",
+                },
                 Some(target),
                 target.estimate.cleanup,
                 risk,
@@ -423,6 +437,33 @@ mod tests {
             "dependencies are riskier to delete than build output"
         );
         assert!(!plan.has_irreversible(), "nothing irreversible is selected by default");
+    }
+
+    #[test]
+    fn what_an_abandoned_worktree_holds_is_offered_whatever_its_age() {
+        let mut deps = target("/home/dev/code/app-feature/node_modules", 1 << 30, Tier::Hot);
+        deps.kind = TargetKind::Dependencies;
+        deps.caches = vec![slimmy_core::model::CachePart {
+            path: "/home/dev/code/app-feature/node_modules/.cache".into(),
+            reclaimable: 1 << 30,
+            ..Default::default()
+        }];
+        let mut report = report(vec![deps, target("/home/dev/code/app-feature/target", 1 << 30, Tier::Hot)]);
+        report.projects[0].vcs = VcsInfo { is_git: true, is_worktree: true, abandoned: Some(Abandoned::BranchDeleted), ..Default::default() };
+        let plan = build(&report, &Config::default(), &PlanOptions { include_cleanup: true, ..Default::default() });
+        let cleanups: Vec<(&str, &str)> =
+            plan.actions.iter().filter(|a| a.kind.id() == "clean-directory").map(|a| (subject(a), a.reason.as_str())).collect();
+        assert_eq!(
+            cleanups,
+            [
+                ("/home/dev/code/app-feature/node_modules", "worktree-branch-deleted"),
+                ("/home/dev/code/app-feature/target", "worktree-branch-deleted")
+            ],
+            "the whole directories, not their caches alone"
+        );
+        assert!(plan.actions.iter().filter(|a| a.kind.id() == "clean-directory").all(|a| !a.selected));
+        let automatic = build(&report, &Config::default(), &PlanOptions { include_cleanup: true, automatic: true, ..Default::default() });
+        assert!(automatic.actions.iter().all(|a| a.kind.id() != "clean-directory"), "never on its own");
     }
 
     fn subject(action: &Action) -> &str {
