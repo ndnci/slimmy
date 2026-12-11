@@ -1271,7 +1271,7 @@ fn old_builds_that_newer_ones_replaced_are_deleted_on_request_and_nothing_else()
     let build = |package: &str, hash: &str, days: u64| {
         let dir = target.join("debug/build").join(package).join(hash);
         fs::create_dir_all(dir.join("out")).unwrap();
-        fs::write(dir.join("out/lib.rlib"), source_text(&mut 7, 8 << 20)).unwrap();
+        fs::write(dir.join("out/lib.rlib"), source_text(&mut 7, 20 << 20)).unwrap();
         for path in [dir.join("out/lib.rlib"), dir.join("out"), dir.clone()] {
             age(&path, days);
         }
@@ -1300,5 +1300,5 @@ fn old_builds_that_newer_ones_replaced_are_deleted_on_request_and_nothing_else()
     let applied = bench.engine.apply(&plan, Some(&report), None, &NoProgress, &CancelToken::new());
     assert_eq!(applied.results[0].outcome, Outcome::Done, "{applied:?}");
     assert!(!old.exists() && current.join("out/lib.rlib").exists() && only.exists());
-    assert!(applied.freed_cleanup >= 8 << 20, "{applied:?}");
+    assert!(applied.freed_cleanup >= 20 << 20, "{applied:?}");
 }

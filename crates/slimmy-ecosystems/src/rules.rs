@@ -359,4 +359,19 @@ mod tests {
         assert!(!crate::is_cache(&patterns, Path::new("pkg/.cache")));
         assert!(!crate::is_cache(&[], Path::new(".cache")));
     }
+
+    #[test]
+    fn variants_are_a_few_levels_down_with_a_name_in_something_rebuildable() {
+        let rule = |variants: &str, regenerable: bool| {
+            format!(
+                "[[adapter]]\nid='x'\nmanifests=['X']\n[[adapter.target]]\nid='t'\npath='out'\nkind='build-artifacts'\nregenerable={regenerable}\nvariants=[{variants}]\n"
+            )
+        };
+        assert!(RuleFile::parse(&rule("'*/build/*', '*/*/build/*'", true)).is_ok());
+        for bad in ["'*'", "'*/*'", "'build'", "'a/b/c/d/e'", "'../up'", "''"] {
+            assert!(RuleFile::parse(&rule(bad, true)).is_err(), "{bad}");
+        }
+        assert!(rejected(&rule("'*/build/*'", false)).contains("rebuild"));
+        assert_eq!(crate::Registry::builtin().variants("rust.target"), ["*/build/*", "*/*/build/*"]);
+    }
 }

@@ -124,6 +124,14 @@ whose branch was deleted, which is what usually happens once it is merged, or on
 repository no longer knows (`git worktree prune`). Slimmy only reads files to tell: a locked
 worktree, a detached head, a branch with no commit yet or a repository it cannot read are left
 alone. The worktree's own files are never offered, only what tools rebuild.
+Cargo keeps every build of a package it ever made in `target/<profile>/build/<package>/<hash>`:
+one per set of features, profile, toolchain or version, and never removes one. A build that
+nothing used for a week, while a newer build of the same package was used since, is offered,
+all of them together on one line ("Delete old builds"). Several builds of one package are often
+in use at once (the build, the tests and Clippy each have theirs): those stay. Which builds go
+is decided again from the disk when you confirm, and a build used in between is kept. Use is
+read from access times: Slimmy's own reads leave them alone, and on a filesystem mounted with
+`noatime` a build counts as used when it was last built.
 
 Shared caches can also be pruned by their own tool, which keeps what is still used and drops
 the rest: `npm cache verify`, `pnpm store prune`, `uv cache prune` and

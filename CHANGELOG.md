@@ -9,6 +9,10 @@ contain breaking changes; they are always called out.
 
 ### Added
 
+- **Old Cargo builds.** With `--cleanup`, the builds in `target/<profile>/build/<package>/<hash>`
+  that a newer build of the same package replaced, and that nothing used for a week, are offered
+  for deletion on one line, without touching the rest of `target`. Rules can declare such
+  folders with the new `variants` key. Slimmy's own reads no longer change access times.
 - **Worktrees share a store.** The same folder in the worktrees of one Git repository (the
   `target` of each branch or of each coding agent working in parallel, the `node_modules` of
   each checkout) is kept in one shared store, so what they have in common is stored once.

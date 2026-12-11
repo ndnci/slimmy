@@ -5,8 +5,10 @@
 //! or version a package was built with, and never removes one. Several are in use at the same
 //! time (a build, the tests and Clippy each have theirs), so age decides: a build nothing read
 //! or wrote for [`UNUSED_SECS`], while another build of the same thing was used more recently,
-//! is superseded. Use is the newest access or modification time of anything inside; on a
-//! filesystem mounted with `noatime`, that is the last time it was built.
+//! is superseded. Use is the newest modification inside, or access to a file inside (Cargo
+//! reads a build's fingerprint each time it checks it; Slimmy's own reads leave access times
+//! alone, see `open_unnoticed`). On a filesystem mounted with `noatime`, that is the last time
+//! it was built.
 //!
 //! The scan and the deletion both call [`stale`], so what is deleted is decided again, from the
 //! disk, at the moment it happens.
@@ -35,7 +37,7 @@ pub fn stale(target: &Path, patterns: &[String], now: i64) -> Vec<Variant> {
     let mut out = Vec::new();
     for pattern in patterns {
         for group in expand(target, pattern, root.id.dev) {
-            let builds: Vec<Variant> = subdirs(&group, root.id.dev)
+            let builds: Vec<Variant> = subdirectories(&group, root.id.dev)
                 .into_iter()
                 .filter(|(name, _)| is_hash(name))
                 .filter_map(|(_, path)| measure(&path, root.id.dev))
@@ -61,7 +63,7 @@ fn expand(root: &Path, pattern: &str, dev: u64) -> Vec<PathBuf> {
         let mut next = Vec::new();
         for dir in &level {
             if part == "*" {
-                next.extend(subdirs(dir, dev).into_iter().map(|(_, path)| path));
+                next.extend(subdirectories(dir, dev).into_iter().map(|(_, path)| path));
             } else {
                 let path = dir.join(part);
                 if FileMeta::of(&path).is_ok_and(|md| md.is_dir && md.id.dev == dev) {
@@ -75,7 +77,7 @@ fn expand(root: &Path, pattern: &str, dev: u64) -> Vec<PathBuf> {
 }
 
 /// The real subdirectories of `dir` on device `dev`, by name.
-fn subdirs(dir: &Path, dev: u64) -> Vec<(String, PathBuf)> {
+fn subdirectories(dir: &Path, dev: u64) -> Vec<(String, PathBuf)> {
     let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
     let mut out: Vec<(String, PathBuf)> = entries
         .flatten()
@@ -102,15 +104,19 @@ fn measure(dir: &Path, dev: u64) -> Option<Variant> {
         if meta.id.dev != dev {
             return None;
         }
-        last_use = last_use.max(seconds(md.modified())).max(seconds(md.accessed()));
+        last_use = last_use.max(seconds(md.modified()));
         if meta.is_dir {
             reclaimable += meta.physical;
             for entry in std::fs::read_dir(&current).ok()? {
                 stack.push(entry.ok()?.path());
             }
-        } else if meta.nlink <= 1 {
+        } else {
+            // Listing a directory changes its access time, so only files say what was read.
+            last_use = last_use.max(seconds(md.accessed()));
             // A file with other names stays on disk when this one goes.
-            reclaimable += meta.physical;
+            if meta.nlink <= 1 {
+                reclaimable += meta.physical;
+            }
         }
     }
     Some(Variant { path: dir.to_path_buf(), reclaimable, last_use })

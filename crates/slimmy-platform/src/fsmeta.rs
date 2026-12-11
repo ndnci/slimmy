@@ -10,6 +10,22 @@ pub struct FileId {
     pub ino: u64,
 }
 
+/// Open `path` for reading without changing its access time where the system allows it (on
+/// Linux, for files this user owns). Tools that tell what is still used from access times,
+/// and Slimmy itself when it looks for superseded builds, must not see a scan as a use.
+pub fn open_unnoticed(path: &Path) -> std::io::Result<std::fs::File> {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        match std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOATIME).open(path) {
+            // Only the owner (or an administrator) may ask for it.
+            Err(e) if e.raw_os_error() == Some(libc::EPERM) => {}
+            other => return other,
+        }
+    }
+    std::fs::File::open(path)
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct FileMeta {
     pub id: FileId,

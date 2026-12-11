@@ -81,7 +81,7 @@ fn io(path: &std::path::Path, e: std::io::Error) -> Error {
 /// BLAKE3 of the first and last `partial` bytes. Cheap, and enough to tell most same-sized
 /// files apart without reading them whole.
 fn partial_hash(candidate: &Candidate, partial: u64) -> Result<[u8; 32]> {
-    let mut file = File::open(&candidate.path).map_err(|e| io(&candidate.path, e))?;
+    let mut file = slimmy_platform::fsmeta::open_unnoticed(&candidate.path).map_err(|e| io(&candidate.path, e))?;
     let mut hasher = blake3::Hasher::new();
     let mut buffer = vec![0u8; partial as usize];
     let mut take = |file: &mut File, hasher: &mut blake3::Hasher| -> Result<()> {
@@ -104,7 +104,7 @@ fn partial_hash(candidate: &Candidate, partial: u64) -> Result<[u8; 32]> {
 }
 
 fn full_hash(candidate: &Candidate, cancel: &CancelToken, done: &AtomicU64) -> Result<[u8; 32]> {
-    let mut file = File::open(&candidate.path).map_err(|e| io(&candidate.path, e))?;
+    let mut file = slimmy_platform::fsmeta::open_unnoticed(&candidate.path).map_err(|e| io(&candidate.path, e))?;
     let mut hasher = blake3::Hasher::new();
     let mut buffer = vec![0u8; 1 << 20];
     let mut total = 0u64;
