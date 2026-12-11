@@ -114,6 +114,11 @@ fn dump(db: &Connection, emit: &mut dyn FnMut(&Op) -> Result<()>) -> Result<()> 
 pub type Visitor<'a> = dyn FnMut(&[Vec<u8>], &Attr) -> Result<()> + 'a;
 
 impl Store {
+    /// The number of entries (files, directories, links): one cheap query, nothing flushed.
+    pub fn entry_count(&self) -> Result<u64> {
+        index::count(&self.db, "SELECT COUNT(*) FROM inodes")
+    }
+
     pub fn stats(&mut self) -> Result<Stats> {
         self.seg.flush()?;
         self.log.flush()?;

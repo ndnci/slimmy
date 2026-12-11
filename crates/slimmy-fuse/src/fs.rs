@@ -46,7 +46,13 @@ pub struct SlimFs {
     settings: MountSettings,
     stopping: Arc<AtomicBool>,
     block_size: u32,
+    /// The store's entry count for statfs, and when it was taken: file managers and `df` ask
+    /// often, and the answer only has to be roughly right.
+    entries: Mutex<Option<(std::time::Instant, u64)>>,
 }
+
+/// How long a counted number of entries is reused by statfs.
+const ENTRIES_FRESH: Duration = Duration::from_secs(30);
 
 fn errno(e: &FsError) -> Errno {
     if let FsError::Other(inner) = e {
@@ -88,6 +94,7 @@ impl SlimFs {
             settings,
             stopping: Arc::new(AtomicBool::new(false)),
             block_size,
+            entries: Mutex::new(None),
         }
     }
 
@@ -479,13 +486,22 @@ impl fuser::Filesystem for SlimFs {
 
     fn statfs(&self, _req: &Request, _ino: INodeNo, reply: ReplyStatfs) {
         // Free space is that of the filesystem holding the store.
+        let cached = self.entries.lock().unwrap_or_else(|e| e.into_inner()).filter(|(at, _)| at.elapsed() < ENTRIES_FRESH);
         let (dir, files) = {
-            let mut guard = self.lock();
-            let Some(store) = guard.as_mut() else {
+            let guard = self.lock();
+            let Some(store) = guard.as_ref() else {
                 reply.error(Errno::EIO);
                 return;
             };
-            (store.dir().to_path_buf(), store.stats().map(|s| s.files + s.dirs).unwrap_or(0))
+            let files = match cached {
+                Some((_, n)) => n,
+                None => {
+                    let n = store.entry_count().unwrap_or(0);
+                    *self.entries.lock().unwrap_or_else(|e| e.into_inner()) = Some((std::time::Instant::now(), n));
+                    n
+                }
+            };
+            (store.dir().to_path_buf(), files)
         };
         let Ok(c) = std::ffi::CString::new(dir.as_os_str().as_bytes()) else {
             reply.error(Errno::EIO);
@@ -615,7 +631,11 @@ impl Drop for MountGuard {
 pub fn serve(store: Store, mount_point: &Path, settings: MountSettings, guard: Option<MountGuard>) -> Result<()> {
     let mut config = Config::default();
     config.mount_options = vec![
-        MountOption::FSName("slimmy".into()),
+        // "none" as the source marks the mount as internal for file managers (GIO lists every
+        // other user mount under the home folder as a drive in the sidebar); Slimmy recognizes
+        // its mounts by the type, fuse.slimmy, which the subtype sets. `x-gvfs-hide` is no
+        // option: fusermount3 fails the mount when it cannot record it.
+        MountOption::FSName("none".into()),
         MountOption::Subtype("slimmy".into()),
         MountOption::DefaultPermissions,
         MountOption::NoAtime,
