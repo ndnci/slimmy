@@ -198,7 +198,9 @@ impl State {
                 "done" => match kind.as_str() {
                     "adopt-into-store" | "compress-native" => totals.saved_compression += saved,
                     "dedup-files" => totals.saved_dedup += saved,
-                    "clean-directory" | "docker-remove" | "docker-build-cache-prune" => totals.freed_cleanup += saved,
+                    "clean-directory" | "clean-variants" | "prune-cache" | "docker-remove" | "docker-build-cache-prune" => {
+                        totals.freed_cleanup += saved
+                    }
                     // A restore gives space back on purpose; it is neither a saving nor a loss.
                     _ => {}
                 },

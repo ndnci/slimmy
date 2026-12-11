@@ -1251,3 +1251,54 @@ fn an_interrupted_move_into_a_shared_store_is_finished_or_undone() {
     bench.engine.restore(&main, false, &NoProgress, &CancelToken::new()).unwrap();
     assert!(groups(&bench).is_empty());
 }
+
+/// Sets the access and modification times of `path` to `days` ago.
+fn age(path: &Path, days: u64) {
+    let time = std::time::SystemTime::now() - Duration::from_secs(days * 86_400);
+    let file = fs::File::open(path).unwrap();
+    file.set_times(fs::FileTimes::new().set_accessed(time).set_modified(time)).unwrap();
+}
+
+#[test]
+fn old_builds_that_newer_ones_replaced_are_deleted_on_request_and_nothing_else() {
+    let bench = Bench::single();
+    let project = bench.home().join("app");
+    fs::create_dir_all(project.join("src")).unwrap();
+    fs::write(project.join("Cargo.toml"), "[package]\nname = \"app\"\n").unwrap();
+    let target = project.join("target");
+    fs::create_dir_all(&target).unwrap();
+    fs::write(target.join("CACHEDIR.TAG"), "Signature: 8a477f597d28d172789f06886806bc55\n").unwrap();
+    let build = |package: &str, hash: &str, days: u64| {
+        let dir = target.join("debug/build").join(package).join(hash);
+        fs::create_dir_all(dir.join("out")).unwrap();
+        fs::write(dir.join("out/lib.rlib"), source_text(&mut 7, 8 << 20)).unwrap();
+        for path in [dir.join("out/lib.rlib"), dir.join("out"), dir.clone()] {
+            age(&path, days);
+        }
+        dir
+    };
+    let old = build("serde", "0123456789abcdef", 30);
+    let current = build("serde", "fedcba9876543210", 1);
+    let only = build("syn", "1111111111111111", 30);
+
+    let report = bench.engine.scan(ScanMode::Custom, vec![bench.home()], &NoProgress, &CancelToken::new()).unwrap();
+    let found = report.targets().find(|t| t.path == target).expect("target found");
+    assert_eq!(found.stale_variants.map(|s| s.count), Some(1), "{found:?}");
+    let mut plan = bench.engine.plan(&report, &PlanOptions { include_cleanup: true, ..Default::default() });
+    let offered = plan.actions.iter().find(|a| a.kind == ActionKind::CleanVariants { path: target.clone() }).expect("offered");
+    assert!(!offered.selected && offered.reason == "superseded-builds");
+    // Since the scan, the old build was used again: it stays.
+    age(&old.join("out/lib.rlib"), 0);
+    for action in &mut plan.actions {
+        action.selected = action.kind == ActionKind::CleanVariants { path: target.clone() };
+    }
+    let applied = bench.engine.apply(&plan, Some(&report), None, &NoProgress, &CancelToken::new());
+    assert_eq!(applied.results[0].outcome, Outcome::Done, "{applied:?}");
+    assert!(old.exists(), "used again since the scan");
+
+    age(&old.join("out/lib.rlib"), 30);
+    let applied = bench.engine.apply(&plan, Some(&report), None, &NoProgress, &CancelToken::new());
+    assert_eq!(applied.results[0].outcome, Outcome::Done, "{applied:?}");
+    assert!(!old.exists() && current.join("out/lib.rlib").exists() && only.exists());
+    assert!(applied.freed_cleanup >= 8 << 20, "{applied:?}");
+}

@@ -37,6 +37,7 @@ fn subject(kind: &ActionKind) -> std::path::PathBuf {
         | ActionKind::AdoptIntoStore { path }
         | ActionKind::CleanDirectory { path }
         | ActionKind::PruneCache { path }
+        | ActionKind::CleanVariants { path }
         | ActionKind::FixAccess { path } => path.clone(),
         ActionKind::DedupFiles { paths, .. } => paths.first().cloned().unwrap_or_default(),
         ActionKind::DockerRemove { context, .. } | ActionKind::DockerBuildCachePrune { context, .. } => format!("docker:{context}").into(),
@@ -97,9 +98,10 @@ impl Engine {
                 && needs_fix.iter().any(|p| path.starts_with(p) && !fixed.iter().any(|f| f == p));
             let superseded = match &action.kind {
                 ActionKind::CleanDirectory { path } => deleted.iter().any(|d| path != d && path.starts_with(d)),
-                ActionKind::AdoptIntoStore { path } | ActionKind::CompressNative { path, .. } | ActionKind::PruneCache { path } => {
-                    deleted.iter().any(|d| path.starts_with(d))
-                }
+                ActionKind::AdoptIntoStore { path }
+                | ActionKind::CompressNative { path, .. }
+                | ActionKind::PruneCache { path }
+                | ActionKind::CleanVariants { path } => deleted.iter().any(|d| path.starts_with(d)),
                 _ => false,
             };
             let (outcome, before, after) = if cancel.is_cancelled() {
@@ -189,6 +191,7 @@ impl Engine {
             ActionKind::DedupFiles { hash, paths } => self.dedup(hash, paths, cancel),
             ActionKind::CleanDirectory { path } => self.clean(path, cancel).map(|freed| Done::Measured(freed, 0)),
             ActionKind::PruneCache { path } => self.prune(path, cancel),
+            ActionKind::CleanVariants { path } => self.clean_variants(path, cancel),
             ActionKind::FixAccess { path } => match self.fix_access(&[path.as_path()], cancel).pop() {
                 Some(result) => result.map(|fixed| Done::Fixed(fixed == access::Fixed::WithPassword)),
                 None => Ok(Done::Skipped("changed")),
@@ -374,6 +377,41 @@ impl Engine {
             safefs::fsync_dir(parent)?;
         }
         Ok(before.physical.saturating_sub(before.linked_outside))
+    }
+
+    /// Delete the superseded builds inside the target at `path`, chosen again from the disk
+    /// now by the rule that recognizes it, and measure what that gave back.
+    fn clean_variants(&self, path: &Path, cancel: &CancelToken) -> Result<Done> {
+        let refuse = |why: &str| Err(Error::Refused(format!("{}: {why}", path.display())));
+        let Some(candidate) = self.recognize(path) else { return Ok(Done::Skipped("changed")) };
+        let patterns = self.registry.variants(&candidate.rule);
+        if patterns.is_empty() || !candidate.regenerable || candidate.link_source {
+            return Ok(Done::Skipped("changed"));
+        }
+        if self.config.is_protected(path) {
+            return refuse("protected by the configuration");
+        }
+        if slimmy_core::paths::canonical(path).map_err(|e| Error::io(path.display().to_string(), e))? != path {
+            return refuse("give the real path (no symbolic link on the way)");
+        }
+        if volumes::all_mount_points().iter().any(|(mount, fs_type)| fs_type == volumes::SLIMMY_FUSE_TYPE && path.starts_with(mount)) {
+            return refuse("it is served from a store; clean the whole directory instead");
+        }
+        // A build running now could be using one of them.
+        migrate::ensure_idle(path, false)?;
+        let mut freed = 0;
+        for variant in slimmy_scanner::variants::stale(path, patterns, slimmy_platform::now()) {
+            cancel.checkpoint()?;
+            let md = FileMeta::of(&variant.path).map_err(|e| Error::io(variant.path.display().to_string(), e))?;
+            if !md.is_dir || md.uid != self.uid {
+                continue;
+            }
+            // Tied to the inode just examined: nothing swapped in at the last moment is removed.
+            safefs::remove_tree(&variant.path, md.id)?;
+            freed += variant.reclaimable;
+        }
+        safefs::fsync_dir(path)?;
+        Ok(Done::Measured(freed, 0))
     }
 
     /// Have the tool that owns the cache at `path` remove what nothing uses any more, with

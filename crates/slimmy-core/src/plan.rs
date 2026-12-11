@@ -64,6 +64,10 @@ pub enum ActionKind {
     /// command comes from the adapter rule that recognizes `path` when it runs, never from
     /// the plan.
     PruneCache { path: PathBuf },
+    /// Delete the builds inside a target that newer builds of the same thing replaced and
+    /// that nothing used for a while. Which ones is decided again from the disk when it runs,
+    /// by the rule that recognizes `path`, never taken from the plan.
+    CleanVariants { path: PathBuf },
     /// Give a directory's content back to the user, so that it can be moved or deleted: open
     /// what the user owns but cannot read, and take back what another user (root, from a
     /// container) owns, through the system's own password dialog.
@@ -82,6 +86,7 @@ impl ActionKind {
             ActionKind::DedupFiles { .. } => "dedup-files",
             ActionKind::CleanDirectory { .. } => "clean-directory",
             ActionKind::PruneCache { .. } => "prune-cache",
+            ActionKind::CleanVariants { .. } => "clean-variants",
             ActionKind::FixAccess { .. } => "fix-access",
             ActionKind::DockerRemove { .. } => "docker-remove",
             ActionKind::DockerBuildCachePrune { .. } => "docker-build-cache-prune",

@@ -162,6 +162,7 @@ action-adopt-into-store = 圧縮
 action-dedup-files = 同一ファイルを共有
 action-clean-directory = 削除
 action-prune-cache = ツール自身で整理
+action-clean-variants = 古いビルドを削除
 action-docker-remove = Docker リソースを削除
 action-docker-build-cache-prune = Docker ビルドキャッシュを整理
 action-restore = 復元
@@ -196,6 +197,7 @@ reason-worktree-orphaned = ワークツリーがリポジトリから外され�
 reason-worktree-branch-deleted = ワークツリーのブランチが削除されました（通常はマージ後）
 reason-rebuildable-cache = ツールのキャッシュ（自動で再作成）
 reason-tool-prune = 使われなくなったものだけを、ツール自身が削除
+reason-superseded-builds = 新しいビルドに置き換えられ、1 週間使われていない古いビルド
 estimate-after-run = 実行後に測定
 reason-duplicate-content = 同一ファイル
 

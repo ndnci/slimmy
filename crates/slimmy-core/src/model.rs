@@ -216,6 +216,18 @@ pub struct Target {
     /// deletion could finish, so neither is offered until it is fixed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blocked: Option<Blocked>,
+    /// Builds inside the target that newer builds of the same thing replaced and that nothing
+    /// used for a while (old Cargo package builds).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stale_variants: Option<StaleVariants>,
+}
+
+/// Superseded builds inside a target, offered for deletion together.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StaleVariants {
+    pub count: u64,
+    /// Bytes on disk their files hold alone.
+    pub reclaimable: u64,
 }
 
 /// The first entry of a target that stops it from being moved or deleted.

@@ -162,6 +162,7 @@ action-adopt-into-store = Sıkıştır
 action-dedup-files = Aynı dosyaları paylaştır
 action-clean-directory = Sil
 action-prune-cache = Kendi aracıyla buda
+action-clean-variants = Eski derlemeleri sil
 action-docker-remove = Docker kaynaklarını kaldır
 action-docker-build-cache-prune = Docker derleme önbelleğini temizle
 action-restore = Geri yükle
@@ -196,6 +197,7 @@ reason-worktree-orphaned = worktree deposundan kaldırıldı: artık hiçbir şe
 reason-worktree-branch-deleted = worktree dalı silindi, genellikle birleştirildikten sonra
 reason-rebuildable-cache = araç önbelleği, kendiliğinden yeniden oluşur
 reason-tool-prune = yalnızca artık kullanılmayanlar, aracın kendisi tarafından
+reason-superseded-builds = daha yenileriyle değiştirilmiş ve bir haftadır kullanılmayan eski derlemeler
 estimate-after-run = sonradan ölçülür
 reason-duplicate-content = aynı dosyalar
 

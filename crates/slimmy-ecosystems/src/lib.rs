@@ -209,6 +209,15 @@ impl Registry {
         &[]
     }
 
+    /// The variant directories a target rule (`rust.target`) declares; empty when none.
+    pub fn variants(&self, rule: &str) -> &[String] {
+        self.adapters
+            .iter()
+            .find_map(|adapter| adapter.targets.iter().find(|t| adapter.rule_id(&t.def.id) == rule))
+            .map(|target| target.def.variants.as_slice())
+            .unwrap_or(&[])
+    }
+
     /// Inspect one directory: is it a project, and which of its children are proven targets.
     pub fn inspect(&self, dir: &Path, listing: &Listing) -> DirFindings {
         let mut findings = DirFindings::default();

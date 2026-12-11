@@ -736,6 +736,7 @@ fn action_path(kind: &ActionKind) -> Option<PathBuf> {
         | ActionKind::AdoptIntoStore { path }
         | ActionKind::CleanDirectory { path }
         | ActionKind::PruneCache { path }
+        | ActionKind::CleanVariants { path }
         | ActionKind::FixAccess { path } => Some(path.clone()),
         ActionKind::DedupFiles { paths, .. } => paths.first().cloned(),
         ActionKind::DockerRemove { .. } | ActionKind::DockerBuildCachePrune { .. } => None,

@@ -89,6 +89,12 @@ pub struct TargetDef {
     /// the rest stays. Relative paths; a component may be `*`.
     #[serde(default)]
     pub caches: Vec<String>,
+    /// Directories inside this one, each holding the builds of one thing side by side in
+    /// subdirectories named by a hash (`*/build/*`, Cargo's `<profile>/build/<package>`). A
+    /// build that a newer one of the same thing replaced, and that nothing used for a while,
+    /// can be offered for removal. Relative paths; a component may be `*`.
+    #[serde(default)]
+    pub variants: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -166,6 +172,21 @@ fn check_caches(owner: &str, caches: &[String], regenerable: bool) -> Result<(),
     Ok(())
 }
 
+fn check_variants(owner: &str, variants: &[String], regenerable: bool) -> Result<(), String> {
+    if !variants.is_empty() && !regenerable {
+        return Err(format!("{owner}: `variants` only make sense in something its tools can rebuild"));
+    }
+    for pattern in variants {
+        check_pattern(owner, pattern)?;
+        // `<triple>/<profile>/build/<package>` at most; a bare `*` would be the whole target.
+        let components = pattern.split('/').count();
+        if !(2..=4).contains(&components) || pattern.split('/').all(|c| c.contains('*')) {
+            return Err(format!("{owner}: variants `{pattern}` must be two to four levels down, with at least one literal name"));
+        }
+    }
+    Ok(())
+}
+
 impl RuleFile {
     pub fn parse(text: &str) -> Result<RuleFile, String> {
         let file: RuleFile = toml::from_str(text).map_err(|e| e.to_string())?;
@@ -212,6 +233,7 @@ impl AdapterDef {
                 Condition::parse(spec).map_err(|e| format!("{owner}: {e}"))?;
             }
             check_caches(&owner, &target.caches, target.regenerable)?;
+            check_variants(&owner, &target.variants, target.regenerable)?;
         }
         for tuning in &self.tuning {
             let owner = format!("tuning `{}.{}`", self.id, tuning.id);

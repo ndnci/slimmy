@@ -162,6 +162,7 @@ action-adopt-into-store = 压缩
 action-dedup-files = 共享相同文件
 action-clean-directory = 删除
 action-prune-cache = 用其工具清理
+action-clean-variants = 删除旧的构建
 action-docker-remove = 移除 Docker 资源
 action-docker-build-cache-prune = 清理 Docker 构建缓存
 action-restore = 还原
@@ -196,6 +197,7 @@ reason-worktree-orphaned = 它所在的工作树已从仓库中移除：不会�
 reason-worktree-branch-deleted = 它所在工作树的分支已删除，通常是在合并之后
 reason-rebuildable-cache = 工具缓存，会自动重建
 reason-tool-prune = 仅清除不再使用的内容，由工具自身完成
+reason-superseded-builds = 已被更新的构建取代且一周未使用的旧构建
 estimate-after-run = 执行后测量
 reason-duplicate-content = 相同文件
 

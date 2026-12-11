@@ -339,6 +339,7 @@ pub fn action_path(kind: &ActionKind) -> Option<&Path> {
         | ActionKind::AdoptIntoStore { path }
         | ActionKind::CleanDirectory { path }
         | ActionKind::PruneCache { path }
+        | ActionKind::CleanVariants { path }
         | ActionKind::FixAccess { path } => Some(path),
         ActionKind::DedupFiles { paths, .. } => paths.first().map(PathBuf::as_path),
         ActionKind::DockerRemove { .. } | ActionKind::DockerBuildCachePrune { .. } => None,
@@ -406,7 +407,10 @@ fn follow_choice(plan: &mut Plan, kind: &ActionKind, on: bool) {
             // Deleting P: nothing else on P or inside it.
             (
                 ActionKind::CleanDirectory { .. },
-                ActionKind::AdoptIntoStore { .. } | ActionKind::CompressNative { .. } | ActionKind::PruneCache { .. },
+                ActionKind::AdoptIntoStore { .. }
+                | ActionKind::CompressNative { .. }
+                | ActionKind::PruneCache { .. }
+                | ActionKind::CleanVariants { .. },
             ) => on && other_path.starts_with(&path),
             (ActionKind::CleanDirectory { .. }, ActionKind::CleanDirectory { .. }) => on && other_path != path && other_path.starts_with(&path),
             // Compressing P: P itself is not deleted (its parts may still be cleaned first).
@@ -433,7 +437,7 @@ pub fn category(kind: &ActionKind) -> &'static str {
     match kind {
         ActionKind::CompressNative { .. } | ActionKind::AdoptIntoStore { .. } => "compression",
         ActionKind::DedupFiles { .. } => "dedup",
-        ActionKind::CleanDirectory { .. } | ActionKind::PruneCache { .. } => "cleanup",
+        ActionKind::CleanDirectory { .. } | ActionKind::PruneCache { .. } | ActionKind::CleanVariants { .. } => "cleanup",
         ActionKind::FixAccess { .. } => "access",
         ActionKind::DockerRemove { .. } | ActionKind::DockerBuildCachePrune { .. } => "docker",
     }

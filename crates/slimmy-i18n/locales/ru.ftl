@@ -187,6 +187,7 @@ action-adopt-into-store = Сжать
 action-dedup-files = Объединить одинаковые файлы
 action-clean-directory = Удалить
 action-prune-cache = Почистить его инструментом
+action-clean-variants = Удалить старые сборки
 action-docker-remove = Удалить ресурсы Docker
 action-docker-build-cache-prune = Очистить кэш сборки Docker
 action-restore = Восстановить
@@ -221,6 +222,7 @@ reason-worktree-orphaned = его рабочее дерево удалено и�
 reason-worktree-branch-deleted = ветка его рабочего дерева удалена, обычно после слияния
 reason-rebuildable-cache = кэш инструмента, создаётся заново сам
 reason-tool-prune = только то, что больше не используется, самим инструментом
+reason-superseded-builds = старые сборки, заменённые более новыми и не использовавшиеся неделю
 estimate-after-run = измеряется после
 reason-duplicate-content = одинаковые файлы
 

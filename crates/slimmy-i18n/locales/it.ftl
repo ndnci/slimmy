@@ -204,6 +204,7 @@ action-adopt-into-store = Comprimere
 action-dedup-files = Condividere i file identici
 action-clean-directory = Eliminare
 action-prune-cache = Sfoltire con il suo strumento
+action-clean-variants = Eliminare le vecchie build
 action-docker-remove = Rimuovere risorse Docker
 action-docker-build-cache-prune = Svuotare la cache di build di Docker
 action-restore = Ripristinare
@@ -238,6 +239,7 @@ reason-worktree-orphaned = il suo worktree è stato rimosso dal repository: nien
 reason-worktree-branch-deleted = il branch del suo worktree è stato eliminato, di solito dopo il merge
 reason-rebuildable-cache = cache dello strumento, si ricostruisce da sola
 reason-tool-prune = solo ciò che non serve più, dallo strumento stesso
+reason-superseded-builds = vecchie build sostituite da altre più recenti e inutilizzate da una settimana
 estimate-after-run = misurato dopo
 reason-duplicate-content = file identici
 
