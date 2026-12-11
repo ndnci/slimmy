@@ -360,6 +360,47 @@ fn command_line_finds_describes_and_extracts() {
 }
 
 #[test]
+fn a_shared_store_lists_its_folders_and_extracts_one_directory_each() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (one, two) = (tmp.path().join("repo/target"), tmp.path().join("repo-wt/target"));
+    for (dir, seed) in [(&one, 1), (&two, 2)] {
+        std::fs::create_dir_all(dir.join("debug/deps")).unwrap();
+        std::fs::write(dir.join("debug/deps/common.rlib"), pattern(300_000, 7)).unwrap();
+        std::fs::write(dir.join("debug/own.bin"), pattern(50_000, seed)).unwrap();
+    }
+    let group = tmp.path().join("group");
+    let store_dir = group.join("store");
+    let mut store = Store::create(&store_dir, StoreOptions::default()).unwrap();
+    for (id, dir) in [("aaaa", &one), ("bbbb", &two)] {
+        let root = slimmy_storage::shared::create_member(&mut store, id, 0, 0).unwrap();
+        slimmy_storage::transfer::import_tree_into(&mut store, root, dir, &mut |_, _| Ok(())).unwrap();
+        std::fs::create_dir_all(group.join("members").join(id)).unwrap();
+        let origin = serde_json::json!({ "version": 1, "id": id, "path": dir, "group": "gggg", "created_at": 1 });
+        std::fs::write(group.join("members").join(id).join("ORIGIN.json"), serde_json::to_vec(&origin).unwrap()).unwrap();
+    }
+    store.close().unwrap();
+    for name in ["index.db", "index.db-wal", "index.db-shm"] {
+        let _ = std::fs::remove_file(store_dir.join(name));
+    }
+
+    let located = locate(&group).unwrap();
+    assert_eq!(locate(&store_dir).unwrap(), located);
+    assert!(located.origin.is_none());
+    assert_eq!(located.members.iter().map(|m| (m.id.as_str(), m.path.clone())).collect::<Vec<_>>(), [("aaaa", one.clone()), ("bbbb", two.clone())]);
+
+    let mut snapshot = Snapshot::open(&located.store).unwrap();
+    let dest = tmp.path().join("out");
+    let report = snapshot.extract(&dest, None, &mut |_, _| {}).unwrap();
+    assert!(report.damaged.is_empty(), "{:?}", report.damaged);
+    assert_eq!(describe(&dest.join("aaaa")), describe(&one));
+    assert_eq!(describe(&dest.join("bbbb")), describe(&two));
+    let only = tmp.path().join("only");
+    snapshot.extract(&only, Some(&slimmy_rescue::components(Path::new("bbbb"))), &mut |_, _| {}).unwrap();
+    assert_eq!(describe(&only.join("bbbb")), describe(&two));
+    assert!(!only.join("aaaa").exists());
+}
+
+#[test]
 fn every_rescue_message_exists() {
     let source = include_str!("../src/main.rs");
     let i18n = slimmy_i18n::I18n::new("en");

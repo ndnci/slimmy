@@ -208,7 +208,11 @@ fn find(ctx: &Ctx, dirs: Vec<PathBuf>) -> Result<i32> {
     }
     for located in &found {
         let id = located.origin.as_ref().map(|o| o.id.clone()).unwrap_or_else(|| "-".into());
-        let origin = located.origin.as_ref().map(|o| o.path.display().to_string()).unwrap_or_else(|| ctx.t("rescue-unknown-origin"));
+        let origin = match &located.origin {
+            Some(origin) => origin.path.display().to_string(),
+            None if !located.members.is_empty() => ctx.f("rescue-shared", &[("count", (located.members.len() as u64).into())]),
+            None => ctx.t("rescue-unknown-origin"),
+        };
         let state = if located.interrupted.is_some() {
             ctx.t("rescue-state-interrupted")
         } else if slimmy_rescue::in_use(&located.store) {
@@ -218,6 +222,9 @@ fn find(ctx: &Ctx, dirs: Vec<PathBuf>) -> Result<i32> {
         };
         ctx.say(&format!("{id}  {origin}  [{state}]"));
         ctx.say(&format!("    {}", located.store.display()));
+        for member in &located.members {
+            ctx.say(&format!("    {}  {}", member.id, member.path.display()));
+        }
     }
     Ok(0)
 }
@@ -278,6 +285,9 @@ fn info(ctx: &Ctx, path: &Path) -> Result<i32> {
     ctx.say(&format!("{}: {}", ctx.t("rescue-label-store"), located.store.display()));
     if let Some(origin) = &located.origin {
         ctx.say(&format!("{}: {}", ctx.t("rescue-label-origin"), origin.path.display()));
+    }
+    for member in &located.members {
+        ctx.say(&format!("{}: {} ({})", ctx.t("rescue-label-origin"), member.path.display(), member.id));
     }
     ctx.say(&format!("{}: {}", ctx.t("rescue-label-created"), ctx.i18n.date_time(params.created_at)));
     ctx.say(&ctx.f(
@@ -489,6 +499,14 @@ fn extract(ctx: &Ctx, path: &Path, dest: &Path, only: Option<&Path>, allow_in_us
         && only.is_none()
     {
         ctx.say(&ctx.f("rescue-move-hint", &[("path", origin.path.display().to_string().as_str().into())]));
+    }
+    if only.is_none() {
+        for member in &located.members {
+            let folder = dest.join(&member.id).display().to_string();
+            ctx.say(
+                &ctx.f("rescue-move-member-hint", &[("folder", folder.as_str().into()), ("path", member.path.display().to_string().as_str().into())]),
+            );
+        }
     }
     Ok(if report.damaged.is_empty() && snapshot.log.damaged.is_none() { 0 } else { EXIT_DAMAGED })
 }

@@ -344,8 +344,9 @@ fn mounts_outlive_the_daemon_and_a_dead_one_is_brought_back() {
     assert_eq!(mount::state(&modules), MountState::Mounted);
     assert_eq!(fs::read(modules.join("pkg-0/chunk-0.js")).unwrap(), content);
 
-    // The helper is killed outright: the path must not turn into an empty directory.
-    let pids = Command::new("pgrep").arg("-f").arg(format!("slimmy-fs mount .* {}", modules.display())).output().unwrap();
+    // The helper is killed outright: the path must not turn into an empty directory. The test
+    // runs inside a Git checkout, so the folder may be served by its repository's shared store.
+    let pids = Command::new("pgrep").arg("-f").arg(format!("slimmy-fs (mount|serve) .*{}", modules.display())).output().unwrap();
     let pids = String::from_utf8_lossy(&pids.stdout).split_whitespace().map(str::to_string).collect::<Vec<_>>();
     assert_eq!(pids.len(), 1, "{pids:?}");
     assert!(Command::new("kill").arg("-9").arg(&pids[0]).status().unwrap().success());

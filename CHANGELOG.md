@@ -7,6 +7,16 @@ contain breaking changes; they are always called out.
 
 ## [Unreleased]
 
+### Added
+
+- **Worktrees share a store.** The same folder in the worktrees of one Git repository (the
+  `target` of each branch or of each coding agent working in parallel, the `node_modules` of
+  each checkout) is kept in one shared store, so what they have in common is stored once.
+  Measured on two worktrees of ripgrep: a quarter less space than one store each. One
+  `slimmy-fs` process serves every worktree of the group; a worktree moves in or out, and the
+  store is verified or compacted, while the others stay mounted. Turn it off with
+  `compression.share_worktrees = false`. See ADR 0015.
+
 ### Changed
 
 - **Screenshots live on their own branch.** The README and documentation images are stored on

@@ -84,6 +84,7 @@ Automatic work never deletes: there is no setting for it.
 | `cache_mib` | `64` | Memory for decompressed blocks, per mounted store. |
 | `experimental_backends` | `false` | Allow backends not yet validated: Btrfs and NTFS compression, extent sharing. |
 | `migration` | `"auto"` | How a directory moves into its store: `copy` (copied whole and verified, then switched: the directory stays usable meanwhile, but the copy needs free space), `in-place` (moved one batch of files at a time, each verified before its original is deleted: little free space needed, the directory is unavailable while it moves) or `auto` (`in-place`: the point is to free space). See [How optimization works](../guide/compression.md#how-a-folder-becomes-a-store). |
+| `share_worktrees` | `true` | The same folder in the worktrees of one Git repository (`target`, `node_modules`) shares one store, where what they have in common is kept once. Linux only. See [ADR 0015](../adr/0015-shared-stores-for-worktrees.md). |
 
 ## `[dedup]`
 

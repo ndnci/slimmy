@@ -8,7 +8,12 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 const USAGE: &str = "Usage: slimmy-fs mount <store> <mount-point> [--codec zstd|lz4|none] [--level N] [--cache-mib N] [--no-writeback] [--read-only] [--guard]
+       slimmy-fs serve <store> [--mount <member>=<mount-point>]... [--codec ...] [--level N] [--cache-mib N] [--no-writeback]
        slimmy-fs create <store> [--block-kib 64|128|256]
+
+`serve` serves several members of one store (top-level directories, one per folder), each at
+its own sealed mount point, and takes requests on the store's control socket until nothing is
+mounted any more.
 
 Serves a Slimmy store as a directory. With --guard the directory under the mount is kept at
 mode 000, so that it can never be mistaken for the (empty) real thing while the mount is down. Stop it with `fusermount3 -u <mount-point>` or SIGTERM.";
@@ -24,6 +29,7 @@ fn run(args: Vec<String>) -> slimmy_core::Result<()> {
     let mut options = StoreOptions::default();
     let mut settings = MountSettings::default();
     let mut guarded = false;
+    let mut members: Vec<(String, PathBuf)> = Vec::new();
     let mut iter = args.into_iter();
     let value = |iter: &mut std::vec::IntoIter<String>, flag: &str| iter.next().ok_or_else(|| Error::Invalid(format!("{flag} needs a value")));
     while let Some(arg) = iter.next() {
@@ -47,6 +53,12 @@ fn run(args: Vec<String>) -> slimmy_core::Result<()> {
             "--no-writeback" => settings.writeback_cache = false,
             "--read-only" => settings.read_only = true,
             "--guard" => guarded = true,
+            "--mount" => {
+                let pair = value(&mut iter, "--mount")?;
+                let (member, path) = pair.split_once('=').ok_or_else(|| Error::Invalid("--mount needs <member>=<mount-point>".into()))?;
+                slimmy_storage::shared::check_member(member)?;
+                members.push((member.to_string(), PathBuf::from(path)));
+            }
             flag if flag.starts_with("--") => return Err(Error::Invalid(format!("unknown option {flag}"))),
             _ => positional.push(arg),
         }
@@ -56,6 +68,14 @@ fn run(args: Vec<String>) -> slimmy_core::Result<()> {
         ["create", store] => {
             Store::create(&PathBuf::from(store), options)?.close()?;
             Ok(())
+        }
+        ["serve", store] => {
+            let store = open_patiently(&PathBuf::from(store), options)?;
+            let report = store.recovery().clone();
+            if !report.clean {
+                tracing::warn!(?report, "the store was not closed cleanly and has been recovered");
+            }
+            slimmy_fuse::serve_group(store, &members, settings)
         }
         ["mount", store, mount_point] => {
             let mount_point = PathBuf::from(mount_point);
@@ -70,15 +90,7 @@ fn run(args: Vec<String>) -> slimmy_core::Result<()> {
                 }
                 None
             };
-            // The lock can be held for an instant by whoever just inspected the store (or by a
-            // process forked from it that has not reached exec yet): be patient, briefly.
-            let patience = std::time::Instant::now() + std::time::Duration::from_secs(3);
-            let store = loop {
-                match Store::open(&PathBuf::from(store), options) {
-                    Err(Error::Busy(_)) if std::time::Instant::now() < patience => std::thread::sleep(std::time::Duration::from_millis(50)),
-                    other => break other?,
-                }
-            };
+            let store = open_patiently(&PathBuf::from(store), options)?;
             let report = store.recovery().clone();
             if !report.clean {
                 tracing::warn!(?report, "the store was not closed cleanly and has been recovered");
@@ -86,6 +98,19 @@ fn run(args: Vec<String>) -> slimmy_core::Result<()> {
             serve(store, &mount_point, settings, guard)
         }
         _ => Err(Error::Invalid(USAGE.into())),
+    }
+}
+
+/// Open a store whose lock may be held for an instant by whoever just inspected it (or by a
+/// process forked from it that has not reached exec yet): patiently, briefly.
+#[cfg(target_os = "linux")]
+fn open_patiently(dir: &std::path::Path, options: slimmy_storage::StoreOptions) -> slimmy_core::Result<slimmy_storage::Store> {
+    let patience = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    loop {
+        match slimmy_storage::Store::open(dir, options) {
+            Err(slimmy_core::Error::Busy(_)) if std::time::Instant::now() < patience => std::thread::sleep(std::time::Duration::from_millis(50)),
+            other => return other,
+        }
     }
 }
 

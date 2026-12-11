@@ -1103,3 +1103,139 @@ fn a_directory_chosen_for_deletion_is_not_compressed_first() {
     );
     assert!(!modules.exists() && bench.containers().is_empty());
 }
+
+/// A Git repository at `home/<name>` and a linked worktree of it at `home/<name>-feature`, each
+/// with the same `node_modules` (and a few files of its own).
+fn worktrees(bench: &Bench, name: &str) -> (PathBuf, PathBuf) {
+    let main = bench.project(name, 4);
+    fs::create_dir_all(main.join(".git/worktrees/feature")).unwrap();
+    fs::write(main.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    let feature = bench.home().join(format!("{name}-feature"));
+    fs::create_dir_all(&feature).unwrap();
+    let status = Command::new("cp").arg("-a").arg(main.join("node_modules")).arg(feature.join("node_modules")).status().unwrap();
+    assert!(status.success());
+    fs::write(feature.join(".git"), format!("gitdir: {}\n", main.join(".git/worktrees/feature").display())).unwrap();
+    fs::write(feature.join("package.json"), "{\"name\":\"demo\"}").unwrap();
+    fs::write(feature.join("node_modules/only-feature.js"), "feature\n").unwrap();
+    (main.join("node_modules"), feature.join("node_modules"))
+}
+
+fn groups(bench: &Bench) -> Vec<(PathBuf, managed::GroupRecord)> {
+    managed::groups(&bench.engine.layout, &bench.engine.volumes(), slimmy_platform::current_uid())
+}
+
+#[test]
+fn the_worktrees_of_a_repository_share_one_store_and_come_and_go_independently() {
+    if !fuse_available() {
+        return;
+    }
+    let bench = Bench::new();
+    let (main, feature) = worktrees(&bench, "shop");
+    let (main_content, feature_content) = (bench.digest(&main), bench.digest(&feature));
+
+    let first = bench.adopt(&main).unwrap();
+    let second = bench.adopt(&feature).unwrap();
+    assert_eq!(mount::state(&main), MountState::Mounted);
+    assert_eq!(mount::state(&feature), MountState::Mounted);
+    assert_eq!(bench.digest(&main), main_content);
+    assert_eq!(bench.digest(&feature), feature_content);
+    // One store for both; what the second one adds is what it does not have in common.
+    let all = groups(&bench);
+    assert_eq!(all.len(), 1, "{all:?}");
+    assert_eq!(all[0].1.relative, Path::new("node_modules"));
+    assert!(second.physical_after * 4 < first.physical_after, "{first:?} {second:?}");
+    let status = bench.engine.managed();
+    assert_eq!(status.len(), 2);
+    assert!(status.iter().all(|m| m.state == "mounted" && m.origin.group.as_deref() == Some(all[0].1.id.as_str())), "{status:?}");
+    let total: u64 = status.iter().map(|m| m.disk_bytes).sum();
+    let store = fingerprint(&all[0].0.join("store"), &CancelToken::new()).unwrap().physical;
+    assert!(total.abs_diff(store) <= 2, "the shared store is counted once: {total} vs {store}");
+
+    // Maintenance reaches the store through the process serving it: nothing is unmounted.
+    assert!(bench.engine.verify(&main, &CancelToken::new()).unwrap().is_ok());
+    assert!(bench.engine.store_stats(&feature).unwrap().files > 0);
+    bench.engine.compact(&main).unwrap();
+    assert_eq!(mount::state(&feature), MountState::Mounted);
+
+    // One worktree is restored while the other is in use; it keeps its files.
+    fs::write(feature.join("written-while-mounted.js"), "x\n").unwrap();
+    let feature_live = bench.digest(&feature);
+    let held = fs::File::open(feature.join("only-feature.js")).unwrap();
+    bench.engine.restore(&main, false, &NoProgress, &CancelToken::new()).unwrap();
+    drop(held);
+    assert_eq!(mount::state(&main), MountState::NotMounted);
+    assert!(!mount::is_placeholder(&main));
+    assert_eq!(bench.digest(&main), main_content);
+    assert_eq!(mount::state(&feature), MountState::Mounted);
+    assert_eq!(bench.digest(&feature), feature_live);
+
+    // The process dies: the mount goes stale and comes back with the store intact.
+    let killed = Command::new("pkill").args(["-KILL", "-f", &format!("slimmy-fs serve {}", all[0].0.join("store").display())]).status().unwrap();
+    assert!(killed.success());
+    for _ in 0..100 {
+        if mount::state(&feature) == MountState::Stale {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(mount::state(&feature), MountState::Stale);
+    let remounted = bench.engine.mount_all();
+    assert!(remounted.iter().all(|(_, r)| r.is_ok()), "{remounted:?}");
+    assert_eq!(bench.digest(&feature), feature_live);
+
+    // The main worktree joins again; then both leave and nothing remains.
+    bench.adopt(&main).unwrap();
+    assert_eq!(groups(&bench).len(), 1);
+    bench.engine.restore(&main, false, &NoProgress, &CancelToken::new()).unwrap();
+    bench.engine.restore(&feature, false, &NoProgress, &CancelToken::new()).unwrap();
+    assert_eq!(bench.digest(&main), main_content);
+    assert_eq!(bench.digest(&feature), feature_live);
+    assert!(bench.engine.managed().is_empty());
+    assert!(groups(&bench).is_empty());
+    assert!(bench.containers().is_empty());
+}
+
+#[test]
+fn an_interrupted_move_into_a_shared_store_is_finished_or_undone() {
+    if !fuse_available() {
+        return;
+    }
+    let bench = Bench::new();
+    let (main, feature) = worktrees(&bench, "mill");
+    let feature_content = bench.digest(&feature);
+    bench.adopt(&main).unwrap();
+    let main_live = bench.digest(&main);
+
+    // In place, interrupted: the move is finished at the next start, while the other
+    // worktree stays mounted throughout.
+    // A crash in the middle cannot be produced from inside the process; the journal is written
+    // by hand instead, the way the move leaves it: original set aside, placeholder at the path.
+    let group = groups(&bench).pop().unwrap().0;
+    let id = "00ff00ff00ff00ff";
+    let member = managed::create_member_dir(&group, id, &feature).unwrap();
+    let mut journal = Journal::new(Operation::Adopt, Stage::Draining, id, &feature, &member.join("original"));
+    journal.advance(&member, Stage::Draining).unwrap();
+    fs::rename(&feature, member.join("original")).unwrap();
+    mount::create_placeholder(&feature).unwrap();
+    let recovered = bench.engine.recover();
+    assert_eq!(recovered.len(), 1, "{recovered:?}");
+    assert_eq!(recovered[0].1.as_ref().unwrap().outcome, "completed");
+    assert_eq!(mount::state(&feature), MountState::Mounted);
+    assert_eq!(bench.digest(&feature), feature_content);
+    assert_eq!(bench.digest(&main), main_live);
+    assert!(!member.join("original").exists());
+
+    // Copying, stopped before the switch: undone, the original never moved.
+    bench.engine.restore(&feature, false, &NoProgress, &CancelToken::new()).unwrap();
+    let id = "11ee11ee11ee11ee";
+    let member = managed::create_member_dir(&group, id, &feature).unwrap();
+    let mut journal = Journal::new(Operation::Adopt, Stage::Importing, id, &feature, &member.join("original"));
+    journal.advance(&member, Stage::Importing).unwrap();
+    let recovered = bench.engine.recover();
+    assert_eq!(recovered[0].1.as_ref().unwrap().outcome, "rolled-back");
+    assert!(!member.exists());
+    assert_eq!(bench.digest(&feature), feature_content);
+    assert_eq!(mount::state(&main), MountState::Mounted);
+    bench.engine.restore(&main, false, &NoProgress, &CancelToken::new()).unwrap();
+    assert!(groups(&bench).is_empty());
+}

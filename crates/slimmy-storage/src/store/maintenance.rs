@@ -152,7 +152,13 @@ impl Store {
 
     /// Visit every entry of the tree, parents before children. The path is given as components.
     pub fn walk(&self, visit: &mut Visitor<'_>) -> Result<()> {
-        let mut stack: Vec<(Vec<Vec<u8>>, u64)> = vec![(Vec::new(), ROOT_INO)];
+        self.walk_from(ROOT_INO, visit)
+    }
+
+    /// Visit `root` and everything below it, parents before children. Paths are relative to
+    /// `root`, which itself is visited with an empty path.
+    pub fn walk_from(&self, root: u64, visit: &mut Visitor<'_>) -> Result<()> {
+        let mut stack: Vec<(Vec<Vec<u8>>, u64)> = vec![(Vec::new(), root)];
         while let Some((path, ino)) = stack.pop() {
             let attr = self.getattr(ino).map_err(Error::from)?;
             visit(&path, &attr)?;

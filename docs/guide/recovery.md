@@ -69,6 +69,10 @@ slimmy-rescue extract <store> ~/rescued/app --only src/index.js
 * A store's folder is `<data>/stores/<id>/store` for folders on the same volume as Slimmy's
   data folder (`~/.local/share/slimmy` on Linux), and `<mount point>/.slimmy-<uid>/stores/<id>/store`
   for folders on other volumes. `find` looks in both places.
+* A store shared by the worktrees of one repository holds one top-level folder per worktree,
+  named by an id. `find` and `info` show which path each id belongs to (from
+  `members/<id>/ORIGIN.json` next to the store); `extract` writes them all, `--only <id>` one
+  of them.
 * `extract` writes into a folder that must not exist yet or be empty. It never overwrites.
 * Every block is checked before it is written out. A block that is missing or damaged leaves
   zeros in its place and the file is reported as damaged; the extraction continues.

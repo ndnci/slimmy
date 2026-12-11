@@ -6,7 +6,8 @@ use fuser::{
     ReplyStatfs, ReplyWrite, ReplyXattr, Request, Session, TimeOrNow, WriteFlags,
 };
 use slimmy_core::Result;
-use slimmy_storage::format::Kind;
+use slimmy_storage::format::{Kind, ROOT_INO};
+use slimmy_storage::shared::SharedStore;
 use slimmy_storage::store::{SetAttr, now_ns};
 use slimmy_storage::{Attr, FsError, Store};
 use std::collections::HashMap;
@@ -21,6 +22,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 /// cached for a long time.
 const TTL: Duration = Duration::from_secs(60);
 const GENERATION: Generation = Generation(0);
+/// The inode number the kernel gives the root of every mount.
+const FUSE_ROOT: u64 = 1;
 
 #[derive(Debug, Clone, Copy)]
 pub struct MountSettings {
@@ -40,7 +43,13 @@ impl Default for MountSettings {
 type DirListing = Arc<Vec<(Vec<u8>, u64, Kind)>>;
 
 pub struct SlimFs {
-    store: Arc<Mutex<Option<Store>>>,
+    store: SharedStore,
+    /// The directory of the store this mount shows as its root: the store's own root, or a
+    /// member's directory when one process serves several folders from one store.
+    root: u64,
+    /// This mount is the store's only user: it makes the store durable in the background and
+    /// closes it when it is unmounted. Otherwise the process serving the store does both.
+    owns_store: bool,
     dirs: Mutex<HashMap<u64, DirListing>>,
     next_handle: AtomicU64,
     settings: MountSettings,
@@ -87,8 +96,20 @@ fn file_type(kind: Kind) -> FileType {
 impl SlimFs {
     pub fn new(store: Store, settings: MountSettings) -> SlimFs {
         let block_size = store.block_size() as u32;
+        SlimFs::with_root(SharedStore::new(store), ROOT_INO, true, block_size, settings)
+    }
+
+    /// A mount of the member directory `root` of a store served by a process that serves
+    /// other members too.
+    pub fn member(store: SharedStore, root: u64, block_size: u32, settings: MountSettings) -> SlimFs {
+        SlimFs::with_root(store, root, false, block_size, settings)
+    }
+
+    fn with_root(store: SharedStore, root: u64, owns_store: bool, block_size: u32, settings: MountSettings) -> SlimFs {
         SlimFs {
-            store: Arc::new(Mutex::new(Some(store))),
+            store,
+            root,
+            owns_store,
             dirs: Mutex::new(HashMap::new()),
             next_handle: AtomicU64::new(1),
             settings,
@@ -99,12 +120,25 @@ impl SlimFs {
     }
 
     fn lock(&self) -> MutexGuard<'_, Option<Store>> {
-        self.store.lock().unwrap_or_else(|e| e.into_inner())
+        self.store.lock()
+    }
+
+    /// The store inode of a kernel inode. The kernel calls the mount's root 1; every other
+    /// number is the store's own. The store's root is never reachable from a member's mount:
+    /// no reply ever names it (see [`SlimFs::k`]).
+    fn s(&self, ino: INodeNo) -> u64 {
+        if ino.0 == FUSE_ROOT { self.root } else { ino.0 }
+    }
+
+    /// The kernel inode of a store inode: the inverse of [`SlimFs::s`]. The store's own root,
+    /// which a member's directory has as its parent, is shown as the mount's root.
+    fn k(&self, ino: u64) -> INodeNo {
+        if ino == self.root || ino == ROOT_INO { INodeNo(FUSE_ROOT) } else { INodeNo(ino) }
     }
 
     fn attr(&self, a: &Attr) -> FileAttr {
         FileAttr {
-            ino: INodeNo(a.ino),
+            ino: self.k(a.ino),
             size: a.size,
             blocks: a.size.div_ceil(512),
             atime: time(a.atime),
@@ -130,31 +164,32 @@ impl SlimFs {
             _ => (owner.gid, mode),
         }
     }
+}
 
-    /// Start the thread that periodically makes the store durable.
-    fn start_sync_thread(&self) {
-        let (store, stopping, every) = (self.store.clone(), self.stopping.clone(), self.settings.sync_interval_secs.max(1));
-        let spawned = std::thread::Builder::new().name("slimmy-sync".into()).spawn(move || {
-            let mut elapsed = 0u64;
-            while !stopping.load(Ordering::Relaxed) {
-                std::thread::sleep(Duration::from_millis(250));
-                elapsed += 250;
-                let mut guard = store.lock().unwrap_or_else(|e| e.into_inner());
-                let Some(store) = guard.as_mut() else { break };
-                let result = if elapsed >= every * 1000 {
-                    elapsed = 0;
-                    store.sync()
-                } else {
-                    store.tick()
-                };
-                if let Err(e) = result {
-                    tracing::error!(error = %e, "background sync failed");
-                }
+/// Start the thread that makes `store` durable every `every_secs` seconds (and lets it do its
+/// small upkeep in between) until `stopping` is set or the store is closed.
+pub(crate) fn spawn_sync(store: SharedStore, stopping: Arc<AtomicBool>, every_secs: u64) {
+    let every = every_secs.max(1);
+    let spawned = std::thread::Builder::new().name("slimmy-sync".into()).spawn(move || {
+        let mut elapsed = 0u64;
+        while !stopping.load(Ordering::Relaxed) {
+            std::thread::sleep(Duration::from_millis(250));
+            elapsed += 250;
+            let mut guard = store.lock();
+            let Some(store) = guard.as_mut() else { break };
+            let result = if elapsed >= every * 1000 {
+                elapsed = 0;
+                store.sync()
+            } else {
+                store.tick()
+            };
+            if let Err(e) = result {
+                tracing::error!(error = %e, "background sync failed");
             }
-        });
-        if let Err(e) = spawned {
-            tracing::error!(error = %e, "could not start the sync thread");
         }
+    });
+    if let Err(e) = spawned {
+        tracing::error!(error = %e, "could not start the sync thread");
     }
 }
 
@@ -188,11 +223,16 @@ impl fuser::Filesystem for SlimFs {
         if let Err(unsupported) = config.add_capabilities(wanted) {
             let _ = config.add_capabilities(wanted & !unsupported);
         }
-        self.start_sync_thread();
+        if self.owns_store {
+            spawn_sync(self.store.clone(), self.stopping.clone(), self.settings.sync_interval_secs);
+        }
         Ok(())
     }
 
     fn destroy(&mut self) {
+        if !self.owns_store {
+            return;
+        }
         self.stopping.store(true, Ordering::Relaxed);
         if let Some(store) = self.lock().take()
             && let Err(e) = store.close()
@@ -202,12 +242,12 @@ impl fuser::Filesystem for SlimFs {
     }
 
     fn lookup(&self, _req: &Request, parent: INodeNo, name: &OsStr, reply: ReplyEntry) {
-        let attr = with_store!(self, reply, |store| store.lookup(parent.0, name.as_bytes()));
+        let attr = with_store!(self, reply, |store| store.lookup(self.s(parent), name.as_bytes()));
         reply.entry(&TTL, &self.attr(&attr), GENERATION);
     }
 
     fn getattr(&self, _req: &Request, ino: INodeNo, _fh: Option<FileHandle>, reply: ReplyAttr) {
-        let attr = with_store!(self, reply, |store| store.getattr(ino.0));
+        let attr = with_store!(self, reply, |store| store.getattr(self.s(ino)));
         reply.attr(&TTL, &self.attr(&attr));
     }
 
@@ -239,19 +279,19 @@ impl fuser::Filesystem for SlimFs {
             // Truncating or changing the owner of a set-user-ID file drops the privilege bits.
             if mode.is_none()
                 && (kill_suid_gid || uid.is_some() || gid.is_some())
-                && let Ok(current) = store.getattr(ino.0)
+                && let Ok(current) = store.getattr(self.s(ino))
                 && current.kind == Kind::File
                 && current.mode & 0o6000 != 0
             {
                 mode = Some(current.mode & !0o6000);
             }
-            store.setattr(ino.0, SetAttr { mode, uid, gid, size, atime: atime.map(resolve), mtime: mtime.map(resolve) })
+            store.setattr(self.s(ino), SetAttr { mode, uid, gid, size, atime: atime.map(resolve), mtime: mtime.map(resolve) })
         });
         reply.attr(&TTL, &self.attr(&attr));
     }
 
     fn readlink(&self, _req: &Request, ino: INodeNo, reply: ReplyData) {
-        let target = with_store!(self, reply, |store| store.readlink(ino.0));
+        let target = with_store!(self, reply, |store| store.readlink(self.s(ino)));
         reply.data(&target);
     }
 
@@ -268,34 +308,34 @@ impl fuser::Filesystem for SlimFs {
             }
         };
         let attr = with_store!(self, reply, |store| {
-            let (gid, mode) = Self::inherit(store, parent.0, owner, mode, false);
-            store.mknod(parent.0, name.as_bytes(), kind, mode, owner.uid, gid, rdev, None)
+            let (gid, mode) = Self::inherit(store, self.s(parent), owner, mode, false);
+            store.mknod(self.s(parent), name.as_bytes(), kind, mode, owner.uid, gid, rdev, None)
         });
         reply.entry(&TTL, &self.attr(&attr), GENERATION);
     }
 
     fn mkdir(&self, _req: &Request, parent: INodeNo, name: &OsStr, mode: u32, _umask: u32, owner: Owner, reply: ReplyEntry) {
         let attr = with_store!(self, reply, |store| {
-            let (gid, mode) = Self::inherit(store, parent.0, owner, mode, true);
-            store.mknod(parent.0, name.as_bytes(), Kind::Dir, mode, owner.uid, gid, 0, None)
+            let (gid, mode) = Self::inherit(store, self.s(parent), owner, mode, true);
+            store.mknod(self.s(parent), name.as_bytes(), Kind::Dir, mode, owner.uid, gid, 0, None)
         });
         reply.entry(&TTL, &self.attr(&attr), GENERATION);
     }
 
     fn unlink(&self, _req: &Request, parent: INodeNo, name: &OsStr, reply: ReplyEmpty) {
-        with_store!(self, reply, |store| store.unlink(parent.0, name.as_bytes()));
+        with_store!(self, reply, |store| store.unlink(self.s(parent), name.as_bytes()));
         reply.ok();
     }
 
     fn rmdir(&self, _req: &Request, parent: INodeNo, name: &OsStr, reply: ReplyEmpty) {
-        with_store!(self, reply, |store| store.rmdir(parent.0, name.as_bytes()));
+        with_store!(self, reply, |store| store.rmdir(self.s(parent), name.as_bytes()));
         reply.ok();
     }
 
     fn symlink(&self, _req: &Request, parent: INodeNo, link_name: &OsStr, target: &Path, owner: Owner, reply: ReplyEntry) {
         let attr = with_store!(self, reply, |store| {
-            let (gid, _) = Self::inherit(store, parent.0, owner, 0, false);
-            store.mknod(parent.0, link_name.as_bytes(), Kind::Symlink, 0o777, owner.uid, gid, 0, Some(target.as_os_str().as_bytes()))
+            let (gid, _) = Self::inherit(store, self.s(parent), owner, 0, false);
+            store.mknod(self.s(parent), link_name.as_bytes(), Kind::Symlink, 0o777, owner.uid, gid, 0, Some(target.as_os_str().as_bytes()))
         });
         reply.entry(&TTL, &self.attr(&attr), GENERATION);
     }
@@ -317,17 +357,17 @@ impl fuser::Filesystem for SlimFs {
             reply.error(Errno::EINVAL);
             return;
         }
-        with_store!(self, reply, |store| store.rename(parent.0, name.as_bytes(), newparent.0, newname.as_bytes(), no_replace, exchange));
+        with_store!(self, reply, |store| store.rename(self.s(parent), name.as_bytes(), self.s(newparent), newname.as_bytes(), no_replace, exchange));
         reply.ok();
     }
 
     fn link(&self, _req: &Request, ino: INodeNo, newparent: INodeNo, newname: &OsStr, reply: ReplyEntry) {
-        let attr = with_store!(self, reply, |store| store.link(ino.0, newparent.0, newname.as_bytes()));
+        let attr = with_store!(self, reply, |store| store.link(self.s(ino), self.s(newparent), newname.as_bytes()));
         reply.entry(&TTL, &self.attr(&attr), GENERATION);
     }
 
     fn open(&self, _req: &Request, ino: INodeNo, _flags: OpenFlags, _kill_suid_gid: bool, reply: ReplyOpen) {
-        with_store!(self, reply, |store| store.open_file(ino.0));
+        with_store!(self, reply, |store| store.open_file(self.s(ino)));
         let handle = self.next_handle.fetch_add(1, Ordering::Relaxed);
         reply.opened(FileHandle(handle), FopenFlags::FOPEN_KEEP_CACHE);
     }
@@ -345,8 +385,8 @@ impl fuser::Filesystem for SlimFs {
         reply: ReplyCreate,
     ) {
         let attr = with_store!(self, reply, |store| {
-            let (gid, mode) = Self::inherit(store, parent.0, owner, mode, false);
-            store.mknod(parent.0, name.as_bytes(), Kind::File, mode, owner.uid, gid, 0, None).and_then(|attr| {
+            let (gid, mode) = Self::inherit(store, self.s(parent), owner, mode, false);
+            store.mknod(self.s(parent), name.as_bytes(), Kind::File, mode, owner.uid, gid, 0, None).and_then(|attr| {
                 store.open_file(attr.ino)?;
                 Ok(attr)
             })
@@ -366,7 +406,7 @@ impl fuser::Filesystem for SlimFs {
         _lock: Option<LockOwner>,
         reply: ReplyData,
     ) {
-        let data = with_store!(self, reply, |store| store.read(ino.0, offset, size as usize));
+        let data = with_store!(self, reply, |store| store.read(self.s(ino), offset, size as usize));
         reply.data(&data);
     }
 
@@ -384,12 +424,12 @@ impl fuser::Filesystem for SlimFs {
     ) {
         let written = with_store!(self, reply, |store| {
             if write_flags.contains(WriteFlags::FUSE_WRITE_KILL_SUIDGID)
-                && let Ok(current) = store.getattr(ino.0)
+                && let Ok(current) = store.getattr(self.s(ino))
                 && current.mode & 0o6000 != 0
             {
-                let _ = store.setattr(ino.0, SetAttr { mode: Some(current.mode & !0o6000), ..Default::default() });
+                let _ = store.setattr(self.s(ino), SetAttr { mode: Some(current.mode & !0o6000), ..Default::default() });
             }
-            store.write(ino.0, offset, data)
+            store.write(self.s(ino), offset, data)
         });
         reply.written(written as u32);
     }
@@ -401,17 +441,17 @@ impl fuser::Filesystem for SlimFs {
     }
 
     fn release(&self, _req: &Request, ino: INodeNo, _fh: FileHandle, _flags: OpenFlags, _lock: Option<LockOwner>, _flush: bool, reply: ReplyEmpty) {
-        with_store!(self, reply, |store| store.release(ino.0));
+        with_store!(self, reply, |store| store.release(self.s(ino)));
         reply.ok();
     }
 
     fn fsync(&self, _req: &Request, ino: INodeNo, _fh: FileHandle, _datasync: bool, reply: ReplyEmpty) {
-        with_store!(self, reply, |store| store.fsync(ino.0));
+        with_store!(self, reply, |store| store.fsync(self.s(ino)));
         reply.ok();
     }
 
     fn opendir(&self, _req: &Request, ino: INodeNo, _flags: OpenFlags, reply: ReplyOpen) {
-        let entries = with_store!(self, reply, |store| store.list(ino.0));
+        let entries = with_store!(self, reply, |store| store.list(self.s(ino)));
         let handle = self.next_handle.fetch_add(1, Ordering::Relaxed);
         self.dirs.lock().unwrap_or_else(|e| e.into_inner()).insert(handle, Arc::new(entries));
         reply.opened(FileHandle(handle), FopenFlags::empty());
@@ -432,7 +472,7 @@ impl fuser::Filesystem for SlimFs {
             return;
         }
         for (i, (name, child, kind)) in entries.iter().enumerate().skip(offset.saturating_sub(2) as usize) {
-            if reply.add(INodeNo(*child), i as u64 + 3, file_type(*kind), OsStr::from_bytes(name)) {
+            if reply.add(self.k(*child), i as u64 + 3, file_type(*kind), OsStr::from_bytes(name)) {
                 break;
             }
         }
@@ -449,7 +489,7 @@ impl fuser::Filesystem for SlimFs {
             reply.error(Errno::EIO);
             return;
         };
-        let own = match store.getattr(ino.0) {
+        let own = match store.getattr(self.s(ino)) {
             Ok(attr) => self.attr(&attr),
             Err(e) => {
                 reply.error(errno(&e));
@@ -467,7 +507,7 @@ impl fuser::Filesystem for SlimFs {
         for (i, (name, child, _)) in entries.iter().enumerate().skip(offset.saturating_sub(2) as usize) {
             // An entry deleted since the directory was opened is simply skipped.
             let Ok(attr) = store.getattr(*child) else { continue };
-            if reply.add(INodeNo(*child), i as u64 + 3, OsStr::from_bytes(name), &TTL, &self.attr(&attr), GENERATION) {
+            if reply.add(self.k(*child), i as u64 + 3, OsStr::from_bytes(name), &TTL, &self.attr(&attr), GENERATION) {
                 break;
             }
         }
@@ -519,12 +559,12 @@ impl fuser::Filesystem for SlimFs {
 
     fn setxattr(&self, _req: &Request, ino: INodeNo, name: &OsStr, value: &[u8], flags: i32, _position: u32, reply: ReplyEmpty) {
         let (create, replace) = (flags & libc::XATTR_CREATE != 0, flags & libc::XATTR_REPLACE != 0);
-        with_store!(self, reply, |store| store.setxattr(ino.0, name.as_bytes(), value, create, replace));
+        with_store!(self, reply, |store| store.setxattr(self.s(ino), name.as_bytes(), value, create, replace));
         reply.ok();
     }
 
     fn getxattr(&self, _req: &Request, ino: INodeNo, name: &OsStr, size: u32, reply: ReplyXattr) {
-        let value = with_store!(self, reply, |store| store.getxattr(ino.0, name.as_bytes()));
+        let value = with_store!(self, reply, |store| store.getxattr(self.s(ino), name.as_bytes()));
         if size == 0 {
             reply.size(value.len() as u32);
         } else if value.len() > size as usize {
@@ -535,7 +575,7 @@ impl fuser::Filesystem for SlimFs {
     }
 
     fn listxattr(&self, _req: &Request, ino: INodeNo, size: u32, reply: ReplyXattr) {
-        let names = with_store!(self, reply, |store| store.listxattr(ino.0));
+        let names = with_store!(self, reply, |store| store.listxattr(self.s(ino)));
         let mut joined = Vec::new();
         for name in names {
             joined.extend_from_slice(&name);
@@ -551,13 +591,13 @@ impl fuser::Filesystem for SlimFs {
     }
 
     fn removexattr(&self, _req: &Request, ino: INodeNo, name: &OsStr, reply: ReplyEmpty) {
-        with_store!(self, reply, |store| store.removexattr(ino.0, name.as_bytes()));
+        with_store!(self, reply, |store| store.removexattr(self.s(ino), name.as_bytes()));
         reply.ok();
     }
 
     fn access(&self, _req: &Request, ino: INodeNo, _mask: AccessFlags, reply: ReplyEmpty) {
         // Permission checks are done by the kernel (`default_permissions`).
-        with_store!(self, reply, |store| store.getattr(ino.0));
+        with_store!(self, reply, |store| store.getattr(self.s(ino)));
         reply.ok();
     }
 
@@ -568,8 +608,8 @@ impl fuser::Filesystem for SlimFs {
             return;
         }
         let end = offset.saturating_add(length);
-        with_store!(self, reply, |store| store.getattr(ino.0).and_then(|current| {
-            if end > current.size { store.setattr(ino.0, SetAttr { size: Some(end), ..Default::default() }).map(|_| ()) } else { Ok(()) }
+        with_store!(self, reply, |store| store.getattr(self.s(ino)).and_then(|current| {
+            if end > current.size { store.setattr(self.s(ino), SetAttr { size: Some(end), ..Default::default() }).map(|_| ()) } else { Ok(()) }
         }));
         reply.ok();
     }
@@ -629,19 +669,7 @@ impl Drop for MountGuard {
 /// With a `guard`, the directory under the mount is sealed as soon as the mount attempt is
 /// over, whether it succeeded or not.
 pub fn serve(store: Store, mount_point: &Path, settings: MountSettings, guard: Option<MountGuard>) -> Result<()> {
-    let mut config = Config::default();
-    config.mount_options = vec![
-        // "none" as the source marks the mount as internal for file managers (GIO lists every
-        // other user mount under the home folder as a drive in the sidebar); Slimmy recognizes
-        // its mounts by the type, fuse.slimmy, which the subtype sets. `x-gvfs-hide` is no
-        // option: fusermount3 fails the mount when it cannot record it.
-        MountOption::FSName("none".into()),
-        MountOption::Subtype("slimmy".into()),
-        MountOption::DefaultPermissions,
-        MountOption::NoAtime,
-        MountOption::NoDev,
-        if settings.read_only { MountOption::RO } else { MountOption::RW },
-    ];
+    let config = mount_config(settings);
     let fs = SlimFs::new(store, settings);
     let session = Session::new(fs, mount_point, &config);
     drop(guard);
@@ -656,4 +684,22 @@ pub fn serve(store: Store, mount_point: &Path, settings: MountSettings, guard: O
         tracing::warn!(error = %e, "no signal handler; unmount with fusermount3 -u");
     }
     session.run().map_err(|e| slimmy_core::Error::io("FUSE session", e))
+}
+
+/// The options of every Slimmy mount.
+pub(crate) fn mount_config(settings: MountSettings) -> Config {
+    let mut config = Config::default();
+    config.mount_options = vec![
+        // "none" as the source marks the mount as internal for file managers (GIO lists every
+        // other user mount under the home folder as a drive in the sidebar); Slimmy recognizes
+        // its mounts by the type, fuse.slimmy, which the subtype sets. `x-gvfs-hide` is no
+        // option: fusermount3 fails the mount when it cannot record it.
+        MountOption::FSName("none".into()),
+        MountOption::Subtype("slimmy".into()),
+        MountOption::DefaultPermissions,
+        MountOption::NoAtime,
+        MountOption::NoDev,
+        if settings.read_only { MountOption::RO } else { MountOption::RW },
+    ];
+    config
 }

@@ -598,6 +598,11 @@ rescue-help-verify = Прочитать каждый блок и сверить 
 rescue-help-extract = Скопировать файлы хранилища в новую пустую папку
 rescue-none = Хранилища Slimmy не найдены. Проверенные места:
 rescue-unknown-origin = источник неизвестен
+rescue-shared = общее хранилище, { $count ->
+    [one] { $count } папка
+    [few] { $count } папки
+   *[many] { $count } папок
+}
 rescue-state-ready = читается
 rescue-state-interrupted = операция прервана
 rescue-state-in-use = используется
@@ -623,6 +628,7 @@ rescue-bad-blocks = нечитаемых блоков: { $count }
 rescue-warnings = Воспроизведено не в точности: { $count }
 rescue-store-untouched = Хранилище было только прочитано; в нём ничего не изменилось.
 rescue-move-hint = Проверьте результат, затем переместите его в { $path }, если ему место там.
+rescue-move-member-hint = Проверьте { $folder }, затем переместите его в { $path }, если ему место там.
 rescue-verify-ok = Каждый блок из { $files } прочитан и совпал со своей контрольной суммой ({ $size }).
 
 ## Desktop application (slimmy-desktop)

@@ -656,6 +656,10 @@ rescue-help-verify = Read every block and check it against its checksum, without
 rescue-help-extract = Copy the files of a store into a new, empty folder
 rescue-none = No Slimmy store found. Searched:
 rescue-unknown-origin = origin unknown
+rescue-shared = shared store, { $count ->
+    [one] one folder
+   *[other] { $count } folders
+}
 rescue-state-ready = readable
 rescue-state-interrupted = operation interrupted
 rescue-state-in-use = in use
@@ -681,6 +685,7 @@ rescue-bad-blocks = unreadable blocks: { $count }
 rescue-warnings = Not reproduced exactly: { $count }
 rescue-store-untouched = The store was only read; nothing in it changed.
 rescue-move-hint = Check the result, then move it to { $path } if that is where it belongs.
+rescue-move-member-hint = Check { $folder }, then move it to { $path } if that is where it belongs.
 rescue-verify-ok = Every block of { $files } was read and matched its checksum ({ $size }).
 
 ## Desktop application (slimmy-desktop)

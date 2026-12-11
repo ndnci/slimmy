@@ -41,6 +41,9 @@ use slimmy_storage::{Store, StoreOptions, transfer};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+#[cfg(target_os = "linux")]
+pub(crate) mod members;
+
 /// Free space that must remain on the volume while a migration writes to it.
 /// Free space every move leaves on the volume: 1 % of it, between 64 MiB and 2 GiB.
 pub fn reserve(volume_total: u64) -> u64 {
@@ -396,8 +399,17 @@ impl Context<'_> {
             Migration::InPlace if available < reserve + IN_PLACE_BATCH.bytes => {
                 return Err(Error::NoSpace { needed: reserve + IN_PLACE_BATCH.bytes, available });
             }
-            Migration::InPlace => return self.adopt_in_place(path, options, level, before, reserve, &throttle, &mut progress, started, cancel),
-            Migration::Copy => {}
+            _ => {}
+        }
+        // The same directory of the other worktrees of its repository shares its store.
+        #[cfg(target_os = "linux")]
+        if self.config.compression.share_worktrees
+            && let Some(key) = members::share_key(path)
+        {
+            return self.adopt_member(path, key, options, migration, before, reserve, &throttle, &mut progress, started, cancel);
+        }
+        if migration == Migration::InPlace {
+            return self.adopt_in_place(path, options, level, before, reserve, &throttle, &mut progress, started, cancel);
         }
 
         let id = managed::new_id(path);
@@ -689,6 +701,10 @@ impl Context<'_> {
         if !managed.is_store() {
             return Err(Error::Invalid("this directory is compressed by its filesystem, not held in a store".into()));
         }
+        #[cfg(target_os = "linux")]
+        if managed.origin.group.is_some() {
+            return self.restore_member(managed, assume_idle, sink, cancel);
+        }
         if Journal::load(container).is_some() {
             return Err(Error::Busy(format!("an interrupted operation on {} must be repaired first", path.display())));
         }
@@ -821,7 +837,7 @@ impl Context<'_> {
             let Some(journal) = Journal::load(container) else { continue };
             let path = journal.path.clone();
             let operation = journal.operation;
-            let outcome = self.recover_one(&journal, container).map(|outcome| Recovered { path: path.clone(), operation, outcome });
+            let outcome = self.recover_any(&journal, container).map(|outcome| Recovered { path: path.clone(), operation, outcome });
             out.push((path, outcome));
         }
         for container in &containers {
@@ -830,8 +846,18 @@ impl Context<'_> {
             }
             match self.orphan_home(container, candidates) {
                 Some(path) => {
+                    let group = managed::group_of_member(container);
                     let outcome =
                         self.return_orphan(container, &path).map(|outcome| Recovered { path: path.clone(), operation: Operation::Adopt, outcome });
+                    // Whatever of it had reached a shared store goes too.
+                    #[cfg(target_os = "linux")]
+                    if outcome.is_ok()
+                        && let (Some(group), Some(id)) = (group, container.file_name().and_then(|n| n.to_str()))
+                    {
+                        self.forget_member(&group, id);
+                    }
+                    #[cfg(not(target_os = "linux"))]
+                    let _ = group;
                     out.push((path, outcome));
                 }
                 None => out.push((
@@ -892,6 +918,14 @@ impl Context<'_> {
         std::fs::remove_dir(container).at(container)?;
         sync_parent(container)?;
         Ok(if drained { "returned-incomplete" } else { "rolled-back" })
+    }
+
+    fn recover_any(&self, journal: &Journal, container: &Path) -> Result<&'static str> {
+        #[cfg(target_os = "linux")]
+        if managed::group_of_member(container).is_some() {
+            return self.recover_member(journal, container);
+        }
+        self.recover_one(journal, container)
     }
 
     fn recover_one(&self, journal: &Journal, container: &Path) -> Result<&'static str> {
@@ -964,6 +998,10 @@ impl Context<'_> {
         if !managed.is_store() || Journal::load(&managed.location).is_some() {
             return Ok(MountState::NotMounted);
         }
+        #[cfg(target_os = "linux")]
+        if managed.origin.group.is_some() {
+            return self.ensure_member_mounted(managed);
+        }
         let found = mount::state(path);
         match found {
             MountState::Mounted => return Ok(found),
@@ -985,7 +1023,10 @@ impl Context<'_> {
     /// Stop serving a managed directory (it must be idle). The data stays in its store.
     pub fn unmount(&self, managed: &Managed) -> Result<()> {
         mount::stop(&managed.origin.path)?;
-        mount::wait_store_released(&managed.store_dir(), Duration::from_secs(60));
+        // The process serving a shared store stays for the other members.
+        if managed.origin.group.is_none() {
+            mount::wait_store_released(&managed.store_dir(), Duration::from_secs(60));
+        }
         Ok(())
     }
 }

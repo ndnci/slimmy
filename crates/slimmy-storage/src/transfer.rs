@@ -5,6 +5,7 @@
 //! from the directory it replaces is worse than no store.
 
 use crate::format::{Kind, ROOT_INO};
+use crate::shared::Tree;
 use crate::store::{SetAttr, Store};
 use serde::{Deserialize, Serialize};
 use slimmy_core::error::IoContext;
@@ -134,7 +135,7 @@ fn set_times(path: &Path, atime: i64, mtime: i64) -> std::io::Result<()> {
     }
 }
 
-fn copy_xattrs_in(store: &mut Store, ino: u64, path: &Path) -> Result<()> {
+fn copy_xattrs_in(store: &mut dyn Tree, ino: u64, path: &Path) -> Result<()> {
     for (name, value) in xattr::list(path) {
         store.setxattr(ino, &name, &value, false, false).map_err(Error::from)?;
     }
@@ -143,23 +144,29 @@ fn copy_xattrs_in(store: &mut Store, ino: u64, path: &Path) -> Result<()> {
 
 /// Copy the tree at `src` into an empty store. The store's root takes the attributes of `src`.
 pub fn import_tree(store: &mut Store, src: &Path, progress: Progress<'_>) -> Result<TransferReport> {
+    import_tree_into(store, ROOT_INO, src, progress)
+}
+
+/// Copy the tree at `src` into the empty directory `root` of a store, which takes the
+/// attributes of `src`.
+pub fn import_tree_into(store: &mut dyn Tree, root: u64, src: &Path, progress: Progress<'_>) -> Result<TransferReport> {
     let root_md = std::fs::symlink_metadata(src).at(src)?;
     if !root_md.is_dir() {
         return Err(Error::Invalid(format!("{} is not a directory", src.display())));
     }
-    if !store.list(ROOT_INO).map_err(Error::from)?.is_empty() {
+    if !store.list(root).map_err(Error::from)?.is_empty() {
         return Err(Error::Invalid("the destination store is not empty".into()));
     }
     let device = root_md.dev();
     let mut report = TransferReport::default();
     let mut links: HashMap<(u64, u64), u64> = HashMap::new();
-    let mut dir_times: Vec<(u64, i64, i64)> = vec![(ROOT_INO, atime_ns(&root_md), mtime_ns(&root_md))];
+    let mut dir_times: Vec<(u64, i64, i64)> = vec![(root, atime_ns(&root_md), mtime_ns(&root_md))];
     store
-        .setattr(ROOT_INO, SetAttr { mode: Some(root_md.mode()), uid: Some(root_md.uid()), gid: Some(root_md.gid()), ..Default::default() })
+        .setattr(root, SetAttr { mode: Some(root_md.mode()), uid: Some(root_md.uid()), gid: Some(root_md.gid()), ..Default::default() })
         .map_err(Error::from)?;
-    copy_xattrs_in(store, ROOT_INO, src)?;
+    copy_xattrs_in(store, root, src)?;
     let mut buffer = vec![0u8; 1 << 20];
-    let mut stack: Vec<(PathBuf, u64)> = vec![(src.to_path_buf(), ROOT_INO)];
+    let mut stack: Vec<(PathBuf, u64)> = vec![(src.to_path_buf(), root)];
     while let Some((dir, parent)) = stack.pop() {
         let mut entries: Vec<_> = std::fs::read_dir(&dir).at(&dir)?.collect::<std::io::Result<_>>().at(&dir)?;
         entries.sort_by_key(|e| e.file_name());
@@ -262,15 +269,17 @@ fn apply_owner(path: &Path, uid: u32, gid: u32, report: &mut TransferReport) {
 
 /// Write the whole tree of a store into `dst`, which must be an empty or absent directory.
 pub fn export_tree(store: &mut Store, dst: &Path, progress: Progress<'_>) -> Result<TransferReport> {
+    export_tree_from(store, ROOT_INO, dst, progress)
+}
+
+/// Write the tree below the directory `root` of a store into `dst`, which must be an empty or
+/// absent directory and takes the attributes of `root`.
+pub fn export_tree_from(store: &mut dyn Tree, root: u64, dst: &Path, progress: Progress<'_>) -> Result<TransferReport> {
     std::fs::create_dir_all(dst).at(dst)?;
     if std::fs::read_dir(dst).at(dst)?.next().is_some() {
         return Err(Error::Invalid(format!("{} is not empty", dst.display())));
     }
-    let mut entries = Vec::new();
-    store.walk(&mut |path, attr| {
-        entries.push((path.to_vec(), *attr));
-        Ok(())
-    })?;
+    let entries = store.entries(root)?;
     let mut report = TransferReport::default();
     let mut first_path: HashMap<u64, PathBuf> = HashMap::new();
     let mut dirs = Vec::new();
@@ -397,11 +406,12 @@ fn file_hash(path: &Path) -> Result<[u8; 32]> {
 /// link targets, hard-link structure, extended attributes and the full content of every file.
 /// Returns the differences found (at most 100); an empty list means the two are identical.
 pub fn compare_tree(store: &mut Store, dir: &Path, progress: Progress<'_>) -> Result<Vec<String>> {
-    let mut entries = Vec::new();
-    store.walk(&mut |path, attr| {
-        entries.push((path.to_vec(), *attr));
-        Ok(())
-    })?;
+    compare_tree_at(store, ROOT_INO, dir, progress)
+}
+
+/// [`compare_tree`] for the tree below the directory `root` of a store.
+pub fn compare_tree_at(store: &mut dyn Tree, root: u64, dir: &Path, progress: Progress<'_>) -> Result<Vec<String>> {
+    let entries = store.entries(root)?;
     let mut diffs: Vec<String> = Vec::new();
     let mut bytes = 0u64;
     let mut link_groups: HashMap<u64, (u64, u64)> = HashMap::new();
@@ -513,7 +523,12 @@ impl Default for Batch {
 
 /// Make the store durable, prove every copied file identical to its original, then delete
 /// the originals. A file that changed or does not match stops everything, its original kept.
-fn settle(store: &mut Store, moved: &mut Vec<Moved>, opened: &mut HashMap<PathBuf, u32>, before_each: &mut dyn FnMut() -> Result<()>) -> Result<()> {
+fn settle(
+    store: &mut dyn Tree,
+    moved: &mut Vec<Moved>,
+    opened: &mut HashMap<PathBuf, u32>,
+    before_each: &mut dyn FnMut() -> Result<()>,
+) -> Result<()> {
     if moved.is_empty() {
         return Ok(());
     }
@@ -617,11 +632,24 @@ pub fn drain_tree(
     before_batch: &mut dyn FnMut(u64) -> Result<()>,
     progress: Progress<'_>,
 ) -> Result<TransferReport> {
+    drain_tree_into(store, ROOT_INO, src, times, batch, before_batch, progress)
+}
+
+/// [`drain_tree`] into the directory `root` of a store.
+pub fn drain_tree_into(
+    store: &mut dyn Tree,
+    root: u64,
+    src: &Path,
+    times: &Path,
+    batch: Batch,
+    before_batch: &mut dyn FnMut(u64) -> Result<()>,
+    progress: Progress<'_>,
+) -> Result<TransferReport> {
     let root_md = std::fs::symlink_metadata(src).at(src)?;
     if !root_md.is_dir() {
         return Err(Error::Invalid(format!("{} is not a directory", src.display())));
     }
-    let resumed = !store.list(ROOT_INO).map_err(Error::from)?.is_empty();
+    let resumed = !store.list(root).map_err(Error::from)?.is_empty();
     let saved_times = directory_times(src, times)?;
     let device = root_md.dev();
     let mut report = TransferReport::default();
@@ -632,12 +660,12 @@ pub fn drain_tree(
         saved_times.get(&relative).copied()
     };
     if let Some((atime, mtime)) = times_of(src) {
-        dir_times.push((ROOT_INO, atime, mtime));
+        dir_times.push((root, atime, mtime));
     }
     store
-        .setattr(ROOT_INO, SetAttr { mode: Some(root_md.mode()), uid: Some(root_md.uid()), gid: Some(root_md.gid()), ..Default::default() })
+        .setattr(root, SetAttr { mode: Some(root_md.mode()), uid: Some(root_md.uid()), gid: Some(root_md.gid()), ..Default::default() })
         .map_err(Error::from)?;
-    copy_xattrs_in(store, ROOT_INO, src)?;
+    copy_xattrs_in(store, root, src)?;
     let mut buffer = vec![0u8; 1 << 20];
     let mut moved: Vec<Moved> = Vec::new();
     let mut pending = 0u64;
@@ -645,7 +673,7 @@ pub fn drain_tree(
     let mut unlinked_after_resume = false;
     let mut opened: HashMap<PathBuf, u32> = HashMap::new();
     before_batch(batch.bytes)?;
-    let mut stack: Vec<(PathBuf, u64)> = vec![(src.to_path_buf(), ROOT_INO)];
+    let mut stack: Vec<(PathBuf, u64)> = vec![(src.to_path_buf(), root)];
     while let Some((dir, parent)) = stack.pop() {
         let mut entries: Vec<_> = std::fs::read_dir(&dir).at(&dir)?.collect::<std::io::Result<_>>().at(&dir)?;
         entries.sort_by_key(|e| e.file_name());
@@ -787,7 +815,7 @@ pub fn drain_tree(
     }
     store.sync()?;
     // What is left in `src` (directories, links, special files) must be in the store as is.
-    let differences = compare_tree_structure(store, src)?;
+    let differences = compare_tree_structure(store, root, src)?;
     if let Some(first) = differences.first() {
         return Err(Error::Integrity(format!("{} does not match its store after the move ({first})", src.display())));
     }
@@ -834,9 +862,9 @@ fn directory_times(src: &Path, file: &Path) -> Result<HashMap<Vec<u8>, (i64, i64
 /// Compare what is left of a drained directory with its store: every directory, symbolic link
 /// and special file on disk must be in the store with the same type, mode, owner and target,
 /// and no regular file may be left on disk.
-fn compare_tree_structure(store: &mut Store, dir: &Path) -> Result<Vec<String>> {
+fn compare_tree_structure(store: &mut dyn Tree, root: u64, dir: &Path) -> Result<Vec<String>> {
     let mut diffs = Vec::new();
-    let mut stack: Vec<(PathBuf, u64)> = vec![(dir.to_path_buf(), ROOT_INO)];
+    let mut stack: Vec<(PathBuf, u64)> = vec![(dir.to_path_buf(), root)];
     while let Some((path, ino)) = stack.pop() {
         for entry in std::fs::read_dir(&path).at(&path)? {
             let entry = entry.at(&path)?;
