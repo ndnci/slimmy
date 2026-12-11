@@ -652,6 +652,10 @@ rescue-help-verify = Relire chaque bloc et le comparer à sa somme de contrôle,
 rescue-help-extract = Copier les fichiers d'un stockage dans un nouveau dossier vide
 rescue-none = Aucun stockage Slimmy trouvé. Emplacements examinés :
 rescue-unknown-origin = origine inconnue
+rescue-shared = store partagé, { $count ->
+    [one] un dossier
+   *[other] { $count } dossiers
+}
 rescue-state-ready = lisible
 rescue-state-interrupted = opération interrompue
 rescue-state-in-use = en cours d'utilisation
@@ -677,6 +681,7 @@ rescue-bad-blocks = blocs illisibles : { $count }
 rescue-warnings = Non reproduit à l'identique : { $count }
 rescue-store-untouched = Le stockage a seulement été lu ; rien n'y a changé.
 rescue-move-hint = Vérifiez le résultat, puis déplacez-le vers { $path } si c'est là qu'il doit aller.
+rescue-move-member-hint = Vérifiez { $folder }, puis déplacez-le vers { $path } si c'est là qu'il doit aller.
 rescue-verify-ok = Chaque bloc de { $files } a été lu et correspond à sa somme de contrôle ({ $size }).
 
 ## Desktop application (slimmy-desktop)

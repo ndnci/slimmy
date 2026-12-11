@@ -131,6 +131,76 @@ pub fn start(request: &MountRequest) -> Result<u32> {
     }
 }
 
+/// What it takes to start the process serving the members of a shared store.
+#[derive(Debug, Clone, Default)]
+pub struct GroupRequest {
+    pub store: PathBuf,
+    /// Members to mount right away, each at its sealed placeholder.
+    pub mounts: Vec<(String, PathBuf)>,
+    pub codec: Option<String>,
+    pub level: Option<i32>,
+    pub cache_mib: Option<u32>,
+    pub log_file: Option<PathBuf>,
+    pub helper: Option<PathBuf>,
+}
+
+/// Start a detached `slimmy-fs serve` for a shared store and wait until each requested member
+/// is mounted. Like [`start`], the process outlives the caller.
+pub fn start_group(request: &GroupRequest) -> Result<u32> {
+    if let Some((_, path)) = request.mounts.iter().find(|(_, path)| state(path) == MountState::Mounted) {
+        return Err(Error::Busy(format!("{} is already mounted", path.display())));
+    }
+    let helper = request.helper.clone().or_else(helper_path).ok_or_else(|| Error::NotFound("the slimmy-fs helper".into()))?;
+    let mut command = Command::new(helper);
+    command.arg("serve").arg(&request.store);
+    for (member, path) in &request.mounts {
+        let mut pair = std::ffi::OsString::from(format!("{member}="));
+        pair.push(path.as_os_str());
+        command.arg("--mount").arg(pair);
+    }
+    if let Some(codec) = &request.codec {
+        command.args(["--codec", codec]);
+    }
+    if let Some(level) = request.level {
+        command.args(["--level", &level.to_string()]);
+    }
+    if let Some(cache) = request.cache_mib {
+        command.args(["--cache-mib", &cache.to_string()]);
+    }
+    let stderr = match &request.log_file {
+        Some(path) => std::fs::OpenOptions::new().create(true).append(true).open(path).map(Stdio::from).unwrap_or_else(|_| Stdio::null()),
+        None => Stdio::null(),
+    };
+    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(stderr);
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        // SAFETY: setsid is async-signal-safe and is the only call made between fork and exec.
+        unsafe {
+            command.pre_exec(|| {
+                libc::setsid();
+                Ok(())
+            });
+        }
+    }
+    let mut child = command.spawn().map_err(|e| Error::io("starting slimmy-fs", e))?;
+    let pid = child.id();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        if request.mounts.iter().all(|(_, path)| state(path) == MountState::Mounted) {
+            return Ok(pid);
+        }
+        if let Ok(Some(status)) = child.try_wait() {
+            return Err(Error::Unsupported(format!("slimmy-fs exited before the mounts were ready ({status})")));
+        }
+        if Instant::now() > deadline {
+            let _ = child.kill();
+            return Err(Error::Busy(format!("mounting the members of {} timed out", request.store.display())));
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 fn fusermount() -> Option<PathBuf> {
     slimmy_platform::which("fusermount3").or_else(|| slimmy_platform::which("fusermount"))
 }

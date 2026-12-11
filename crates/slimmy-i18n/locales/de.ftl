@@ -652,6 +652,10 @@ rescue-help-verify = Jeden Block lesen und mit seiner Prüfsumme vergleichen, oh
 rescue-help-extract = Die Dateien eines Speichers in einen neuen, leeren Ordner kopieren
 rescue-none = Kein Slimmy-Speicher gefunden. Durchsucht:
 rescue-unknown-origin = Herkunft unbekannt
+rescue-shared = gemeinsamer Speicher, { $count ->
+    [one] ein Ordner
+   *[other] { $count } Ordner
+}
 rescue-state-ready = lesbar
 rescue-state-interrupted = Vorgang unterbrochen
 rescue-state-in-use = in Benutzung
@@ -677,6 +681,7 @@ rescue-bad-blocks = unlesbare Blöcke: { $count }
 rescue-warnings = Nicht exakt nachgebildet: { $count }
 rescue-store-untouched = Der Speicher wurde nur gelesen; darin hat sich nichts geändert.
 rescue-move-hint = Prüfen Sie das Ergebnis und verschieben Sie es dann nach { $path }, falls es dorthin gehört.
+rescue-move-member-hint = Prüfen Sie { $folder } und verschieben Sie es dann nach { $path }, falls es dorthin gehört.
 rescue-verify-ok = Jeder Block von { $files } wurde gelesen und stimmte mit seiner Prüfsumme überein ({ $size }).
 
 ## Desktop application (slimmy-desktop)

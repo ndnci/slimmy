@@ -4,6 +4,12 @@
 //! `ORIGIN.json` saying where the store belongs, and, while a migration is in flight, a
 //! `JOURNAL.json`. These plain files are the source of truth. The SQLite state database only
 //! holds history and caches, so losing it never loses track of anyone's data.
+//!
+//! Folders that share a store (the same build directory in the worktrees of one Git
+//! repository, ADR 0015) live in a *group container* instead: its `GROUP.json` says what the
+//! group is for, `store/` holds one top-level directory per folder, and `members/<id>/` holds
+//! each folder's own `ORIGIN.json`, `JOURNAL.json` and migration leftovers, exactly as a
+//! container of its own would.
 
 use crate::layout::Layout;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -23,6 +29,10 @@ pub const TARGET_FILE: &str = "TARGET.json";
 /// The store proper, inside its container.
 pub const STORE_DIR: &str = "store";
 pub const MOUNT_LOG: &str = "mount.log";
+/// What a group container is for; its presence makes a container a group.
+pub const GROUP_FILE: &str = "GROUP.json";
+/// The folder records of a group, one directory per member.
+pub const MEMBERS_DIR: &str = "members";
 const FORMAT_VERSION: u32 = 1;
 
 /// Where a store came from and how it was made.
@@ -45,6 +55,24 @@ pub struct Origin {
     pub physical_after: u64,
     pub codec: String,
     pub level: i32,
+    /// The group whose store holds this directory, next to the same directory of the other
+    /// worktrees of its repository. `None`: the directory has a store of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+}
+
+/// What a group container is for: one directory (`relative`) of the checkouts of one Git
+/// repository (`repository`, its main working tree).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GroupRecord {
+    pub version: u32,
+    pub id: String,
+    pub repository: PathBuf,
+    pub relative: PathBuf,
+    /// Seconds since the Unix epoch.
+    pub created_at: i64,
+    pub codec: String,
+    pub level: i32,
 }
 
 /// A managed directory and the place its record lives.
@@ -57,11 +85,17 @@ pub struct Managed {
 
 impl Managed {
     pub fn store_dir(&self) -> PathBuf {
-        self.location.join(STORE_DIR)
+        self.group_dir().unwrap_or_else(|| self.location.clone()).join(STORE_DIR)
     }
 
     pub fn mount_log(&self) -> PathBuf {
-        self.location.join(MOUNT_LOG)
+        self.group_dir().unwrap_or_else(|| self.location.clone()).join(MOUNT_LOG)
+    }
+
+    /// The group container, for a directory that shares its store.
+    pub fn group_dir(&self) -> Option<PathBuf> {
+        self.origin.group.as_ref()?;
+        group_of_member(&self.location)
     }
 
     pub fn is_store(&self) -> bool {
@@ -162,6 +196,7 @@ impl Origin {
             physical_after: 0,
             codec: codec.to_string(),
             level,
+            group: None,
         }
     }
 }
@@ -206,19 +241,57 @@ pub fn store_roots(layout: &Layout, volumes: &[Volume], uid: u32) -> Vec<PathBuf
     roots
 }
 
-/// Containers found below the store roots, whatever their state.
+/// Containers found below the store roots, whatever their state, and the member records of
+/// group containers: everything that may hold a journal or an origin.
 pub fn containers(layout: &Layout, volumes: &[Volume], uid: u32) -> Vec<PathBuf> {
     let mut out = Vec::new();
     for root in store_roots(layout, volumes, uid) {
         let Ok(entries) = std::fs::read_dir(&root) else { continue };
         for entry in entries.flatten() {
-            if entry.file_type().is_ok_and(|t| t.is_dir()) {
-                out.push(entry.path());
+            if !entry.file_type().is_ok_and(|t| t.is_dir()) {
+                continue;
+            }
+            let container = entry.path();
+            if container.join(GROUP_FILE).exists() {
+                out.extend(members_of(&container));
+            } else {
+                out.push(container);
             }
         }
     }
     out.sort();
     out
+}
+
+/// Group containers below the store roots, with what each is for.
+pub fn groups(layout: &Layout, volumes: &[Volume], uid: u32) -> Vec<(PathBuf, GroupRecord)> {
+    let mut out = Vec::new();
+    for root in store_roots(layout, volumes, uid) {
+        let Ok(entries) = std::fs::read_dir(&root) else { continue };
+        for entry in entries.flatten() {
+            let container = entry.path();
+            if let Ok(record) = read_json::<GroupRecord>(&container.join(GROUP_FILE)) {
+                out.push((container, record));
+            }
+        }
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
+
+/// The member record directories of a group container.
+pub fn members_of(group: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(group.join(MEMBERS_DIR)) else { return Vec::new() };
+    let mut out: Vec<PathBuf> = entries.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()).collect();
+    out.sort();
+    out
+}
+
+/// The group container a member record directory belongs to.
+pub fn group_of_member(member: &Path) -> Option<PathBuf> {
+    let members = member.parent()?;
+    let group = members.parent()?;
+    (members.file_name().is_some_and(|n| n == MEMBERS_DIR) && group.join(GROUP_FILE).exists()).then(|| group.to_path_buf())
 }
 
 /// Everything Slimmy manages, read from the containers and native records themselves.
@@ -259,6 +332,37 @@ fn device_of(path: &Path) -> Option<u64> {
 /// Create the container for a new store of `target`, on the filesystem `target` is on: that is
 /// the disk whose space is to be saved, and renames between the two must stay atomic.
 pub fn create_container(layout: &Layout, volumes: &[Volume], uid: u32, target: &Path, id: &str) -> Result<PathBuf> {
+    let root = store_root_for(layout, volumes, uid, target)?;
+    let container = root.join(id);
+    std::fs::create_dir(&container).at(&container)?;
+    safefs::create_private_dir(&container)?;
+    write_json(&container.join(TARGET_FILE), &TargetRecord { path: target.to_path_buf() })?;
+    Ok(container)
+}
+
+/// Create an empty group container for `record`, where the stores of `target` belong.
+pub fn create_group(layout: &Layout, volumes: &[Volume], uid: u32, target: &Path, record: &GroupRecord) -> Result<PathBuf> {
+    let root = store_root_for(layout, volumes, uid, target)?;
+    let container = root.join(&record.id);
+    std::fs::create_dir(&container).at(&container)?;
+    safefs::create_private_dir(&container)?;
+    safefs::create_private_dir(&container.join(MEMBERS_DIR))?;
+    write_json(&container.join(GROUP_FILE), record)?;
+    Ok(container)
+}
+
+/// Create the record directory of a new member of `group`, for the folder `target`.
+pub fn create_member_dir(group: &Path, id: &str, target: &Path) -> Result<PathBuf> {
+    let dir = group.join(MEMBERS_DIR).join(id);
+    std::fs::create_dir(&dir).at(&dir)?;
+    safefs::create_private_dir(&dir)?;
+    write_json(&dir.join(TARGET_FILE), &TargetRecord { path: target.to_path_buf() })?;
+    Ok(dir)
+}
+
+/// The directory below which the containers of `target`'s stores live: on the filesystem
+/// `target` is on.
+pub fn store_root_for(layout: &Layout, volumes: &[Volume], uid: u32, target: &Path) -> Result<PathBuf> {
     let parent = target.parent().ok_or_else(|| Error::Refused("a filesystem root cannot be managed".into()))?;
     let device = device_of(parent).ok_or_else(|| Error::NotFound(parent.display().to_string()))?;
     safefs::create_private_dir(&layout.stores_dir())?;
@@ -275,11 +379,7 @@ pub fn create_container(layout: &Layout, volumes: &[Volume], uid: u32, target: &
         }
         root
     };
-    let container = root.join(id);
-    std::fs::create_dir(&container).at(&container)?;
-    safefs::create_private_dir(&container)?;
-    write_json(&container.join(TARGET_FILE), &TargetRecord { path: target.to_path_buf() })?;
-    Ok(container)
+    Ok(root)
 }
 
 /// The content of `TARGET.json`.

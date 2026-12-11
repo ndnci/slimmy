@@ -568,6 +568,7 @@ rescue-help-verify = 读取每个块并与其校验和比对，不写入任何�
 rescue-help-extract = 将存储中的文件复制到一个新的空文件夹
 rescue-none = 未找到 Slimmy 存储。已查找：
 rescue-unknown-origin = 来源未知
+rescue-shared = 共享存储，{ $count } 个文件夹
 rescue-state-ready = 可读
 rescue-state-interrupted = 操作被中断
 rescue-state-in-use = 使用中
@@ -593,6 +594,7 @@ rescue-bad-blocks = 无法读取的块：{ $count }
 rescue-warnings = 未能完全还原：{ $count }
 rescue-store-untouched = 存储只被读取，其中没有任何更改。
 rescue-move-hint = 请检查结果；如果它属于 { $path }，再将其移动过去。
+rescue-move-member-hint = 请检查 { $folder }；如果它属于 { $path }，再将其移动过去。
 rescue-verify-ok = { $files } 的每个块都已读取并与校验和一致（{ $size }）。
 
 ## Desktop application (slimmy-desktop)

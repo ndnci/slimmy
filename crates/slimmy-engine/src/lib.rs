@@ -199,12 +199,13 @@ impl Engine {
         if managed.is_empty() {
             return;
         }
+        let shares = store_shares(&managed);
         let fix = |target: &mut slimmy_core::model::Target| {
             if let Some(m) = managed.iter().find(|m| m.origin.path == target.path) {
                 target.managed = true;
                 target.estimate = Default::default();
                 if m.is_store() {
-                    target.size.physical = fingerprint(&m.store_dir(), &CancelToken::new()).map(|f| f.physical).unwrap_or(target.size.physical);
+                    target.size.physical = shares.get(&m.origin.path).copied().unwrap_or(target.size.physical);
                     target.size.shared = 0;
                 }
             }
@@ -266,8 +267,9 @@ impl Engine {
 
     pub fn managed(&self) -> Vec<ManagedStatus> {
         let volumes = self.volumes();
-        managed::list(&self.layout, &volumes, self.uid)
-            .into_iter()
+        let all = managed::list(&self.layout, &volumes, self.uid);
+        let shares = store_shares(&all);
+        all.into_iter()
             .map(|m| {
                 let state = if !m.is_store() {
                     "native"
@@ -281,7 +283,7 @@ impl Engine {
                         MountState::NotMounted => "obstructed",
                     }
                 };
-                let disk_bytes = if m.is_store() { fingerprint(&m.store_dir(), &CancelToken::new()).map(|f| f.physical).unwrap_or(0) } else { 0 };
+                let disk_bytes = shares.get(&m.origin.path).copied().unwrap_or(0);
                 ManagedStatus { origin: m.origin, location: m.location, state: state.to_string(), disk_bytes }
             })
             .collect()
@@ -427,17 +429,42 @@ impl Engine {
         result
     }
 
+    /// The access to the store a directory shares with its repository's other worktrees,
+    /// which stay mounted meanwhile. `None` for a directory with a store of its own.
+    #[cfg(target_os = "linux")]
+    fn member_access(&self, path: &Path) -> Result<Option<migrate::members::Access>> {
+        let volumes = self.volumes();
+        let m = self.find_managed(&volumes, path)?;
+        if m.origin.group.is_none() {
+            return Ok(None);
+        }
+        self.context(&volumes).member_access(&m).map(Some)
+    }
+
     /// Check every block of a managed directory against its checksum.
     pub fn verify(&self, path: &Path, cancel: &CancelToken) -> Result<VerifyReport> {
+        #[cfg(target_os = "linux")]
+        if let Some(access) = self.member_access(path)? {
+            return access.verify();
+        }
         self.with_store(path, |store| store.verify(&mut |_, _| cancel.checkpoint()))
     }
 
     pub fn store_stats(&self, path: &Path) -> Result<Stats> {
+        #[cfg(target_os = "linux")]
+        if let Some(access) = self.member_access(path)? {
+            return access.stats();
+        }
         self.with_store(path, |store| store.stats())
     }
 
-    /// Reclaim the space of blocks no file refers to any more.
+    /// Reclaim the space of blocks no file refers to any more. A store shared by several
+    /// worktrees is compacted while they stay mounted; their file operations wait meanwhile.
     pub fn compact(&self, path: &Path) -> Result<u64> {
+        #[cfg(target_os = "linux")]
+        if let Some(access) = self.member_access(path)? {
+            return access.gc().map(|report| report.bytes_reclaimed);
+        }
         self.with_store(path, |store| store.gc().map(|report| report.bytes_reclaimed))
     }
 
@@ -463,4 +490,26 @@ impl Engine {
     pub fn clear_history(&self) -> Result<u64> {
         self.state().clear_history()
     }
+}
+
+/// The space each managed directory takes on disk, measured: its store, or for directories that
+/// share a store, that store split between them in proportion to their size.
+fn store_shares(all: &[Managed]) -> std::collections::HashMap<PathBuf, u64> {
+    use std::collections::HashMap;
+    let mut measured: HashMap<PathBuf, u64> = HashMap::new();
+    let mut weights: HashMap<PathBuf, u64> = HashMap::new();
+    for m in all.iter().filter(|m| m.is_store()) {
+        let store = m.store_dir();
+        measured.entry(store.clone()).or_insert_with(|| fingerprint(&store, &CancelToken::new()).map(|f| f.physical).unwrap_or(0));
+        *weights.entry(store).or_default() += m.origin.logical_bytes.max(1);
+    }
+    all.iter()
+        .filter(|m| m.is_store())
+        .map(|m| {
+            let store = m.store_dir();
+            let (total, weight) = (measured[&store], weights[&store]);
+            let share = (u128::from(total) * u128::from(m.origin.logical_bytes.max(1)) / u128::from(weight.max(1))) as u64;
+            (m.origin.path.clone(), share)
+        })
+        .collect()
 }

@@ -488,7 +488,9 @@ fn only_the_owner_reaches_the_mount_and_permissions_are_enforced() {
     std::os::unix::fs::symlink("secret", m.mnt.join("link")).unwrap();
     assert!(OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW).open(m.mnt.join("link")).is_err());
     let table = fs::read_to_string("/proc/self/mountinfo").unwrap();
-    let line = table.lines().find(|l| l.contains(m.mnt.to_str().unwrap())).unwrap();
+    // The table escapes spaces, tabs, newlines and backslashes as octal.
+    let escaped = m.mnt.to_str().unwrap().replace('\\', "\\134").replace(' ', "\\040").replace('\t', "\\011").replace('\n', "\\012");
+    let line = table.lines().find(|l| l.contains(&escaped)).unwrap();
     assert!(line.contains("nosuid") && line.contains("nodev"), "{line}");
     assert!(!line.contains("allow_other"), "other users cannot enter the mount");
 }
@@ -553,4 +555,118 @@ fn a_guarded_mount_point_never_looks_like_an_empty_directory() {
     fs::set_permissions(&mnt, fs::Permissions::from_mode(0o000)).unwrap();
     mount::remove_placeholder(&mnt).unwrap();
     assert!(!mnt.exists());
+}
+
+/// A member's mount point: a sealed placeholder, as the engine makes them.
+fn placeholder(path: &Path) {
+    use std::os::unix::fs::DirBuilderExt;
+    std::fs::DirBuilder::new().mode(0o000).create(path).unwrap();
+}
+
+#[test]
+fn one_process_serves_several_members_and_moves_folders_in_while_they_are_used() {
+    use slimmy_fuse::control::{Client, Request};
+    use slimmy_storage::shared::{self, MemberStats};
+    if !slimmy_platform::volumes::fuse_available() {
+        eprintln!("SKIPPED: FUSE is not available here");
+        return;
+    }
+    let root = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let store_dir = root.path().join("store");
+    let (uid, gid) = (slimmy_platform::current_uid(), fs::metadata(root.path()).unwrap().gid());
+    // Two folders with much in common: the second one's blocks are shared with the first's.
+    let source = |name: &str, extra: &[u8]| {
+        let dir = root.path().join(name);
+        fs::create_dir_all(dir.join("deps")).unwrap();
+        for i in 0..6u64 {
+            fs::write(dir.join(format!("deps/lib{i}.rlib")), source_like(i, 512 << 10)).unwrap();
+        }
+        fs::write(dir.join("own.bin"), extra).unwrap();
+        dir
+    };
+    let first = source("first-src", b"first");
+    {
+        let mut store = Store::create(&store_dir, StoreOptions::default()).unwrap();
+        let member = shared::create_member(&mut store, "aa01", uid, gid).unwrap();
+        slimmy_storage::transfer::import_tree_into(&mut store, member, &first, &mut |_, _| Ok(())).unwrap();
+        store.close().unwrap();
+    }
+    let a = root.path().join("a");
+    let b = root.path().join("b");
+    placeholder(&a);
+    placeholder(&b);
+    let request = mount::GroupRequest {
+        store: store_dir.clone(),
+        mounts: vec![("aa01".into(), a.clone())],
+        helper: Some(PathBuf::from(HELPER)),
+        log_file: Some(root.path().join("serve.log")),
+        ..Default::default()
+    };
+    if let Err(e) = mount::start_group(&request) {
+        panic!("serve: {e}\n{}", fs::read_to_string(root.path().join("serve.log")).unwrap_or_default());
+    }
+    assert_eq!(mount::state(&a), MountState::Mounted);
+    assert_eq!(fs::read(a.join("own.bin")).unwrap(), b"first");
+    // The mount shows the member, never the store's root or the other members.
+    let names: Vec<_> = fs::read_dir(&a).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert_eq!(names.len(), 2, "{names:?}");
+    assert_eq!(fs::canonicalize(a.join("..")).unwrap(), root.path().canonicalize().unwrap());
+
+    // Another folder moves in while the first member is being written to.
+    let second = source("second-src", b"second");
+    let mut client = Client::connect(&store_dir).unwrap().expect("the process answers");
+    let _: u64 = client.call(&Request::Create { member: "bb02".into(), uid, gid }, &mut |_, _| Ok(())).unwrap();
+    let writer = {
+        let a = a.clone();
+        std::thread::spawn(move || {
+            for i in 0..50 {
+                fs::write(a.join(format!("new-{i}.o")), vec![i as u8; 64 << 10]).unwrap();
+            }
+        })
+    };
+    let mut ticks = 0;
+    let _: serde_json::Value = client
+        .call(&Request::Import { member: "bb02".into(), src: second.clone() }, &mut |_, _| {
+            ticks += 1;
+            Ok(())
+        })
+        .unwrap();
+    writer.join().unwrap();
+    assert!(ticks > 0, "progress is reported");
+    let differences: Vec<String> = client.call(&Request::Compare { member: "bb02".into(), dir: second.clone() }, &mut |_, _| Ok(())).unwrap();
+    assert!(differences.is_empty(), "{differences:?}");
+    // A mounted member is not exported, removed or compared from under its users.
+    let refused = client.call::<serde_json::Value>(&Request::Remove { member: "aa01".into() }, &mut |_, _| Ok(()));
+    assert_eq!(refused.unwrap_err().code(), "busy");
+    let () = client.call(&Request::Mount { member: "bb02".into(), path: b.clone() }, &mut |_, _| Ok(())).unwrap();
+    assert_eq!(fs::read(b.join("own.bin")).unwrap(), b"second");
+    assert_eq!(fs::read(b.join("deps/lib3.rlib")).unwrap(), source_like(3, 512 << 10));
+    assert_eq!(fs::read(a.join("new-49.o")).unwrap(), vec![49u8; 64 << 10]);
+    let stats: MemberStats = client.call(&Request::MemberStats { member: "bb02".into() }, &mut |_, _| Ok(())).unwrap();
+    assert_eq!((stats.files, stats.logical_bytes), (7, 6 * (512 << 10) + 6));
+    // The shared blocks are stored once.
+    let whole: slimmy_storage::store::Stats = client.call(&Request::Stats, &mut |_, _| Ok(())).unwrap();
+    assert!(whole.unique_uncompressed_bytes < 2 * 6 * (512 << 10), "{whole:?}");
+    drop(client);
+
+    // Unmounting one member leaves the other served; the process leaves with the last one.
+    mount::stop(&a).unwrap();
+    assert_eq!(mount::state(&b), MountState::Mounted);
+    assert_eq!(fs::read(b.join("own.bin")).unwrap(), b"second");
+    let mut client = Client::connect(&store_dir).unwrap().expect("still serving b");
+    let exported = root.path().join("a-out");
+    let _: serde_json::Value = client.call(&Request::Export { member: "aa01".into(), dst: exported.clone() }, &mut |_, _| Ok(())).unwrap();
+    assert_eq!(fs::read(exported.join("new-0.o")).unwrap(), vec![0u8; 64 << 10]);
+    let _: serde_json::Value = client.call(&Request::Remove { member: "aa01".into() }, &mut |_, _| Ok(())).unwrap();
+    let members: Vec<String> = client.call(&Request::Members, &mut |_, _| Ok(())).unwrap();
+    assert_eq!(members, ["bb02"]);
+    drop(client);
+    mount::stop(&b).unwrap();
+    assert!(mount::wait_store_released(&store_dir, Duration::from_secs(30)), "the process exits once nothing is mounted");
+    assert!(Client::connect(&store_dir).unwrap().is_none());
+    let mut store = Store::open(&store_dir, StoreOptions::default()).unwrap();
+    assert!(store.verify(&mut |_, _| Ok(())).unwrap().is_ok());
+    store.close().unwrap();
+    // Sealed again underneath.
+    assert_eq!(fs::read_dir(&a).unwrap_err().kind(), std::io::ErrorKind::PermissionDenied);
 }

@@ -652,6 +652,10 @@ rescue-help-verify = Ler cada bloco e compará-lo com sua soma de verificação,
 rescue-help-extract = Copiar os arquivos de um armazenamento para uma pasta nova e vazia
 rescue-none = Nenhum armazenamento do Slimmy encontrado. Locais verificados:
 rescue-unknown-origin = origem desconhecida
+rescue-shared = armazenamento compartilhado, { $count ->
+    [one] uma pasta
+   *[other] { $count } pastas
+}
 rescue-state-ready = legível
 rescue-state-interrupted = operação interrompida
 rescue-state-in-use = em uso
@@ -677,6 +681,7 @@ rescue-bad-blocks = blocos ilegíveis: { $count }
 rescue-warnings = Não reproduzido exatamente: { $count }
 rescue-store-untouched = O armazenamento foi apenas lido; nada nele mudou.
 rescue-move-hint = Confira o resultado e depois mova-o para { $path } se for lá o seu lugar.
+rescue-move-member-hint = Confira { $folder } e depois mova-o para { $path } se for lá o seu lugar.
 rescue-verify-ok = Cada bloco de { $files } foi lido e corresponde à sua soma de verificação ({ $size }).
 
 ## Desktop application (slimmy-desktop)

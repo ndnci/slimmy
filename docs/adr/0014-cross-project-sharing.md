@@ -1,6 +1,7 @@
 # 0014 — Sharing content across projects on volumes without extent sharing
 
-**Status:** deferred. Revisit with the criteria below.
+**Status:** deferred between unrelated projects. Superseded for the worktrees of one Git
+repository by [0015](./0015-shared-stores-for-worktrees.md).
 
 ## Context
 

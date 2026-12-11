@@ -568,6 +568,7 @@ rescue-help-verify = 何も書き込まずに、すべてのブロックを読�
 rescue-help-extract = ストアのファイルを新しい空のフォルダーにコピーする
 rescue-none = Slimmy ストアが見つかりません。確認した場所:
 rescue-unknown-origin = 出所不明
+rescue-shared = 共有ストア、{ $count } 個のフォルダー
 rescue-state-ready = 読み取り可能
 rescue-state-interrupted = 操作が中断
 rescue-state-in-use = 使用中
@@ -593,6 +594,7 @@ rescue-bad-blocks = 読み取れないブロック: { $count }
 rescue-warnings = 完全には再現できなかったもの: { $count }
 rescue-store-untouched = ストアは読み取っただけで、中身は何も変わっていません。
 rescue-move-hint = 結果を確認し、{ $path } に置くべきものなら移動してください。
+rescue-move-member-hint = { $folder } を確認し、{ $path } に置くべきものなら移動してください。
 rescue-verify-ok = { $files } のすべてのブロックを読み取り、チェックサムと一致しました（{ $size }）。
 
 ## Desktop application (slimmy-desktop)

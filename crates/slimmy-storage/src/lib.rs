@@ -15,6 +15,8 @@ pub mod backend;
 #[cfg(feature = "index")]
 pub mod native;
 #[cfg(feature = "index")]
+pub mod shared;
+#[cfg(feature = "index")]
 pub mod store;
 #[cfg(all(feature = "index", unix))]
 pub mod transfer;

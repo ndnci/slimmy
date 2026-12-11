@@ -568,6 +568,7 @@ rescue-help-verify = Hiçbir şey yazmadan her bloğu oku ve sağlama toplamıyl
 rescue-help-extract = Bir deponun dosyalarını yeni ve boş bir klasöre kopyala
 rescue-none = Hiç Slimmy deposu bulunamadı. Bakılan yerler:
 rescue-unknown-origin = kaynağı bilinmiyor
+rescue-shared = paylaşılan depo, { $count } klasör
 rescue-state-ready = okunabilir
 rescue-state-interrupted = işlem yarıda kaldı
 rescue-state-in-use = kullanımda
@@ -593,6 +594,7 @@ rescue-bad-blocks = okunamayan bloklar: { $count }
 rescue-warnings = Birebir yeniden oluşturulamayanlar: { $count }
 rescue-store-untouched = Depo yalnızca okundu; içinde hiçbir şey değişmedi.
 rescue-move-hint = Sonucu denetleyin, ardından yeri orasıysa { $path } konumuna taşıyın.
+rescue-move-member-hint = { $folder } konumunu denetleyin, ardından yeri orasıysa { $path } konumuna taşıyın.
 rescue-verify-ok = { $files } içindeki her blok okundu ve sağlama toplamıyla eşleşti ({ $size }).
 
 ## Desktop application (slimmy-desktop)

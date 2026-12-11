@@ -652,6 +652,10 @@ rescue-help-verify = Leer cada bloque y compararlo con su suma de comprobación,
 rescue-help-extract = Copiar los archivos de un almacén a una carpeta nueva y vacía
 rescue-none = No se encontró ningún almacén de Slimmy. Lugares revisados:
 rescue-unknown-origin = origen desconocido
+rescue-shared = almacén compartido, { $count ->
+    [one] una carpeta
+   *[other] { $count } carpetas
+}
 rescue-state-ready = legible
 rescue-state-interrupted = operación interrumpida
 rescue-state-in-use = en uso
@@ -677,6 +681,7 @@ rescue-bad-blocks = bloques ilegibles: { $count }
 rescue-warnings = No reproducido exactamente: { $count }
 rescue-store-untouched = El almacén solo se leyó; no cambió nada en él.
 rescue-move-hint = Compruebe el resultado y luego muévalo a { $path } si es ahí donde corresponde.
+rescue-move-member-hint = Compruebe { $folder } y luego muévalo a { $path } si es ahí donde corresponde.
 rescue-verify-ok = Se leyó cada bloque de { $files } y coincidió con su suma de comprobación ({ $size }).
 
 ## Desktop application (slimmy-desktop)

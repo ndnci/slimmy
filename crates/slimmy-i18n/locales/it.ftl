@@ -652,6 +652,10 @@ rescue-help-verify = Leggere ogni blocco e confrontarlo con il suo checksum, sen
 rescue-help-extract = Copiare i file di un archivio in una cartella nuova e vuota
 rescue-none = Nessun archivio Slimmy trovato. Posizioni esaminate:
 rescue-unknown-origin = origine sconosciuta
+rescue-shared = archivio condiviso, { $count ->
+    [one] una cartella
+   *[other] { $count } cartelle
+}
 rescue-state-ready = leggibile
 rescue-state-interrupted = operazione interrotta
 rescue-state-in-use = in uso
@@ -677,6 +681,7 @@ rescue-bad-blocks = blocchi illeggibili: { $count }
 rescue-warnings = Non riprodotto esattamente: { $count }
 rescue-store-untouched = L'archivio è stato solo letto; non è cambiato nulla.
 rescue-move-hint = Controllare il risultato, poi spostarlo in { $path } se è lì che deve stare.
+rescue-move-member-hint = Controllare { $folder }, poi spostarlo in { $path } se è lì che deve stare.
 rescue-verify-ok = Ogni blocco di { $files } è stato letto e corrisponde al suo checksum ({ $size }).
 
 ## Desktop application (slimmy-desktop)

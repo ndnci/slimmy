@@ -28,6 +28,10 @@ pub const ORIGIN_FILE: &str = "ORIGIN.json";
 pub const JOURNAL_FILE: &str = "JOURNAL.json";
 /// The store proper, inside its container.
 pub const STORE_DIR: &str = "store";
+/// In the container of a store shared by several folders (the worktrees of one repository),
+/// one directory per folder, holding its `ORIGIN.json`. The folder's files are below the
+/// top-level directory of the same name in the store.
+pub const MEMBERS_DIR: &str = "members";
 
 /// The part of `ORIGIN.json` the rescue tool shows. Unknown fields are ignored, so a newer
 /// Slimmy can add some without breaking this reader.
@@ -52,6 +56,10 @@ pub struct Located {
     /// The container (holding `ORIGIN.json` and `store/`), when there is one.
     pub container: Option<PathBuf>,
     pub origin: Option<Origin>,
+    /// For a shared store, the folders it serves: each one is the top-level directory named
+    /// by its `id` in the store.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub members: Vec<Origin>,
     /// `"<operation> <stage>"` of an unfinished operation, as the journal records it.
     pub interrupted: Option<String>,
 }
@@ -68,10 +76,17 @@ fn read_journal(container: &Path) -> Option<String> {
     Some(format!("{} {}", field("operation"), field("stage")))
 }
 
+fn read_members(container: &Path) -> Vec<Origin> {
+    let Ok(entries) = std::fs::read_dir(container.join(MEMBERS_DIR)) else { return Vec::new() };
+    let mut members: Vec<Origin> = entries.flatten().filter_map(|entry| read_origin(&entry.path())).collect();
+    members.sort_by(|a, b| a.path.cmp(&b.path));
+    members
+}
+
 /// Accept either a store directory or a container, and describe it.
 pub fn locate(path: &Path) -> Result<Located> {
     let (store, container) = if path.join("FORMAT").is_file() {
-        let parent = path.parent().filter(|p| p.join(ORIGIN_FILE).is_file()).map(Path::to_path_buf);
+        let parent = path.parent().filter(|p| p.join(ORIGIN_FILE).is_file() || p.join(MEMBERS_DIR).is_dir()).map(Path::to_path_buf);
         (path.to_path_buf(), parent)
     } else if path.join(STORE_DIR).join("FORMAT").is_file() {
         (path.join(STORE_DIR), Some(path.to_path_buf()))
@@ -79,8 +94,9 @@ pub fn locate(path: &Path) -> Result<Located> {
         return Err(Error::NotFound(format!("no Slimmy store at {}", path.display())));
     };
     let origin = container.as_deref().and_then(read_origin);
+    let members = container.as_deref().map(read_members).unwrap_or_default();
     let interrupted = container.as_deref().and_then(read_journal);
-    Ok(Located { store, container, origin, interrupted })
+    Ok(Located { store, container, origin, members, interrupted })
 }
 
 /// Where Slimmy keeps containers for the current user: its data directory, and a

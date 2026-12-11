@@ -80,6 +80,23 @@ Each mounted store keeps a cache of decompressed blocks bounded by `compression.
 (64 MiB). The [store format](../reference/store-format.md) is documented, and
 [`slimmy-rescue`](./recovery.md) can read it without Slimmy.
 
+## Worktrees share a store
+
+The same folder in the worktrees of one Git repository, such as the `target` of each branch
+checked out with `git worktree add`, or of each coding agent working in parallel, shares one
+store. What the worktrees have in common, mostly compiled dependencies, is kept once. Measured
+on two worktrees of ripgrep, one shared store took a quarter less space than two stores of
+their own (36 % less without Cargo's `incremental/`); every further worktree saves about as
+much again. See [ADR 0015](../adr/0015-shared-stores-for-worktrees.md) for the measurement and
+its limits.
+
+* One `slimmy-fs` process serves every worktree of the group. Moving a worktree's folder in or
+  out, verifying or compacting the store leaves the other worktrees mounted and usable.
+* Only the same folder is grouped: `target` with `target`, `node_modules` with `node_modules`.
+* A restored worktree's folder leaves the store, and the blocks only it used come back.
+* Turn it off with `compression.share_worktrees = false`. Folders already in a store keep it
+  until they are restored.
+
 ## Living with a managed folder
 
 * Tools keep working: `npm install`, `cargo build` and the like write into the store, which
@@ -93,7 +110,8 @@ Each mounted store keeps a cache of decompressed blocks bounded by `compression.
   segments that are less than half used. The segment being written to (up to 64 MiB) is not
   compacted.
 * `slimmy verify` reads every block back and checks it. Both commands take the folder offline
-  for a moment and skip folders in use.
+  for a moment and skip folders in use, except for folders that share a store with other
+  worktrees: those stay mounted, and their file operations wait while compaction runs.
 
 ```sh
 slimmy compression status          # managed folders, methods, measured savings

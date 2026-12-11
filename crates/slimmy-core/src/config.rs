@@ -138,6 +138,9 @@ pub struct Compression {
     /// deleted; it needs little free space, and the directory is unavailable meanwhile.
     /// `auto`: `copy` when the volume has room for it, `in-place` otherwise.
     pub migration: String,
+    /// The same directory in the worktrees of one Git repository (`target`, `node_modules`)
+    /// shares one store, where what they have in common is kept once (ADR 0015).
+    pub share_worktrees: bool,
 }
 
 impl Default for Compression {
@@ -152,6 +155,7 @@ impl Default for Compression {
             cache_mib: 64,
             experimental_backends: false,
             migration: "auto".into(),
+            share_worktrees: true,
         }
     }
 }
