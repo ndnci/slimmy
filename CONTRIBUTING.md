@@ -62,6 +62,10 @@ that the engine, the daemon and the CLI build on machines without a graphical st
 
 ## Commits and pull requests
 
+`main` is protected: every change goes through a pull request, which must pass the **CI ok**
+check and is squash-merged by the maintainer, so the pull request title becomes the commit
+message.
+
 * Use [Conventional Commits](https://www.conventionalcommits.org/): `feat(scanner): …`,
   `fix(fuse): …`, `docs: …`. The scope is the crate or area.
 * Keep commits small and self-contained; each one builds and passes the tests.
