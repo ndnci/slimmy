@@ -78,7 +78,7 @@ jobs:
             "finished_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           }
           EOF
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: benchmark-results
           path: target/bench/results
