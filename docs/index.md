@@ -8,16 +8,20 @@ hero:
   image:
     src: /mark.svg
     alt: The Slimmy mark
-  actions:
-    - theme: brand
-      text: Get started
-      link: /guide/getting-started
-    - theme: alt
-      text: How it works
-      link: /guide/introduction
-    - theme: alt
-      text: GitHub
-      link: https://github.com/ndnci/slimmy
+
+heroActions:
+  - theme: brand
+    text: Get started
+    link: /guide/getting-started
+    icon: rocket
+  - theme: alt
+    text: How it works
+    link: /guide/introduction
+    icon: settings
+  - theme: alt
+    text: View on GitHub
+    link: https://github.com/ndnci/slimmy
+    icon: github
 
 featureCards:
   - icon: search
