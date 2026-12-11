@@ -1,3 +1,5 @@
+<!-- cspell:ignore Français Español Italiano Português Türkçe Русский -->
+
 # Translation guide
 
 Slimmy speaks ten languages in every interface — the command line, the daemon's notifications,

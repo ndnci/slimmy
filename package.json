@@ -4,7 +4,9 @@
   "description": "Workspace root for Slimmy's JavaScript tooling (the documentation site).",
   "scripts": {
     "docs:dev": "pnpm --dir docs dev",
-    "docs:build": "pnpm --dir docs build"
+    "docs:build": "pnpm --dir docs build",
+    "spellcheck": "sh .github/scripts/spellcheck.sh",
+    "prepare": "git config core.hooksPath .githooks || exit 0"
   },
   "packageManager": "pnpm@12.28.0",
   "engines": {

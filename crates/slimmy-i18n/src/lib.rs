@@ -4,6 +4,8 @@
 //!
 //! Adding a language is adding one file and one line in [`LANGUAGES`]; the tests then check
 //! that it has every message, with the same variables, and nothing else.
+// Language names are written in their own language; the tests check French output.
+// cspell:ignore Français Español Italiano Português Türkçe Русский dans
 
 use fluent_bundle::concurrent::FluentBundle;
 use fluent_bundle::{FluentArgs, FluentResource, FluentValue};

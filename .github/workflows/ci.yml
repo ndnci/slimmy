@@ -231,8 +231,9 @@ jobs:
           mkdir -p "$home/run" && chmod 700 "$home/run"
           run() { env -i PATH="$home/.local/bin:/usr/bin:/bin" HOME="$home" XDG_RUNTIME_DIR="$home/run" SLIMMY_LANG=en "$@"; }
 
-          # A damaged archive is refused and nothing is installed.
-          sed 's/^./0/' target/dist/SHA256SUMS >"$RUNNER_TEMP/BAD"
+          # A damaged archive is refused and nothing is installed. The first hex digit is
+          # always changed, even when the real hash starts with 0.
+          sed -e 's/^0/1/;t' -e 's/^./0/' target/dist/SHA256SUMS >"$RUNNER_TEMP/BAD"
           if run sh scripts/install.sh --edition headless --archive "$archive" --checksums "$RUNNER_TEMP/BAD"; then
             echo "a wrong checksum was accepted" >&2; exit 1
           fi
@@ -247,10 +248,23 @@ jobs:
           left=$(find "$home/.local" -mindepth 1 -not -path "$home/.local/share" -not -path "$home/.local/share/slimmy*")
           if [ -n "$left" ]; then echo "left behind:"; echo "$left"; exit 1; fi
 
+  # Code, comments and documentation are written in English (cspell.json).
+  spelling:
+    name: Spelling
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: sh .github/scripts/spellcheck.sh
+
   # The required check of the main ruleset: one stable name, whatever jobs run above.
   ok:
     name: CI ok
-    needs: [changes, fmt, clippy, test, msrv, filesystems, deny, docs, docker, packaging]
+    needs: [changes, fmt, clippy, test, msrv, filesystems, deny, docs, docker, packaging, spelling]
     if: always()
     runs-on: ubuntu-latest
     steps:
