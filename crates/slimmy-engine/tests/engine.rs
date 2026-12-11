@@ -61,15 +61,27 @@ struct Bench {
 }
 
 impl Bench {
-    /// A private world on the real disk (not a tmpfs): its own home, data and projects.
+    /// A private world on the real disk (not a tmpfs): its own home, data and projects, in a
+    /// Git repository of its own, so that its folders go to shared stores (one per folder,
+    /// unless a test makes worktrees) wherever the tests run.
     fn new() -> Bench {
         Bench::with_config(Config::default())
+    }
+
+    /// As `new`, with a store of its own for each folder.
+    fn single() -> Bench {
+        let mut config = Config::default();
+        config.compression.share_worktrees = false;
+        Bench::with_config(config)
     }
 
     fn with_config(config: Config) -> Bench {
         let root = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
         let home = root.path().join("home");
         fs::create_dir_all(&home).unwrap();
+        if config.compression.share_worktrees {
+            fs::create_dir_all(root.path().join(".git")).unwrap();
+        }
         let mut engine = Engine::with(Layout::under(&root.path().join("slimmy")), config, Registry::builtin(), Env::new(&home, Os::Linux)).unwrap();
         engine.helper = Some(helper());
         Bench { root, engine }
@@ -551,7 +563,7 @@ fn an_interrupted_restoration_is_rolled_back_or_completed() {
     if !fuse_available() {
         return;
     }
-    let bench = Bench::new();
+    let bench = Bench::single();
     let engine = &bench.engine;
     let modules = bench.project("app", 1).join("node_modules");
     let before = bench.digest(&modules);

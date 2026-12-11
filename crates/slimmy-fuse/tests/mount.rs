@@ -488,7 +488,9 @@ fn only_the_owner_reaches_the_mount_and_permissions_are_enforced() {
     std::os::unix::fs::symlink("secret", m.mnt.join("link")).unwrap();
     assert!(OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW).open(m.mnt.join("link")).is_err());
     let table = fs::read_to_string("/proc/self/mountinfo").unwrap();
-    let line = table.lines().find(|l| l.contains(m.mnt.to_str().unwrap())).unwrap();
+    // The table escapes spaces, tabs, newlines and backslashes as octal.
+    let escaped = m.mnt.to_str().unwrap().replace('\\', "\\134").replace(' ', "\\040").replace('\t', "\\011").replace('\n', "\\012");
+    let line = table.lines().find(|l| l.contains(&escaped)).unwrap();
     assert!(line.contains("nosuid") && line.contains("nodev"), "{line}");
     assert!(!line.contains("allow_other"), "other users cannot enter the mount");
 }
