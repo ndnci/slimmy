@@ -118,6 +118,8 @@ on_demo_machine() { # bin out
     mkdir -p "$HOME/code" "$XDG_RUNTIME_DIR" "$XDG_CONFIG_HOME/fontconfig"
     chmod 700 "$XDG_RUNTIME_DIR"
     export PATH="$bin:$PATH"
+    printf '#!/bin/sh\nunset LD_PRELOAD FAKETIME FAKETIME_DONT_FAKE_MONOTONIC NO_FAKE_STAT\nexec "%s/slimmy-fs" "$@"\n' "$bin" >/tmp/slimmy-fs
+    chmod +x /tmp/slimmy-fs
 
     say "The demo machine's disks"
     findmnt -rno TARGET,SOURCE,FSTYPE,SIZE,USED -t ext2,ext3,ext4,xfs,btrfs,vfat,fuseblk
@@ -251,14 +253,15 @@ clock_at() { # "YYYY-MM-DD hh:mm:ss" [stopped]
     if [ "${2:-}" = stopped ]; then monotonic=0; fi
 }
 # Slimmy runs with a clean environment: the runner's own variables (ANDROID_HOME and the like)
-# would point the scan at its preinstalled SDKs. The FUSE helpers keep the real clock.
+# would point the scan at its preinstalled SDKs. The FUSE helpers (SLIMMY_FS_BIN) keep the real
+# clock: they show no time, and the standard library does not accept libfaketime's clocks there.
 run() {
     env -i PATH="$bin:/usr/local/bin:/usr/bin:/bin" HOME="$HOME" LANG=C.UTF-8 TZ=UTC SLIMMY_LANG=en \
         XDG_CONFIG_HOME="$XDG_CONFIG_HOME" XDG_DATA_HOME="$XDG_DATA_HOME" XDG_STATE_HOME="$XDG_STATE_HOME" \
         XDG_CACHE_HOME="$XDG_CACHE_HOME" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
         DISPLAY="${DISPLAY:-}" GPUI_X11_SCALE_FACTOR=2 \
         LD_PRELOAD=/usr/lib/x86_64-linux-gnu/faketime/libfaketimeMT.so.1 FAKETIME="$clock" \
-        FAKETIME_DONT_FAKE_MONOTONIC="$monotonic" FAKETIME_SKIP_CMDS=slimmy-fs NO_FAKE_STAT=1 "$@"
+        FAKETIME_DONT_FAKE_MONOTONIC="$monotonic" NO_FAKE_STAT=1 SLIMMY_FS_BIN=/tmp/slimmy-fs "$@"
 }
 # What a scan finds, with each target's measured size and estimate (for the log).
 projects() {
