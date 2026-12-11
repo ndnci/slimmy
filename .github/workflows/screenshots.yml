@@ -72,9 +72,12 @@ jobs:
             libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev fuse3 \
             xvfb x11-xserver-utils xdotool imagemagick dbus-x11 \
             mesa-vulkan-drivers libvulkan1 vulkan-tools \
-            fonts-inter fonts-jetbrains-mono composer python3-venv
+            fonts-inter fonts-jetbrains-mono composer python3-venv faketime
       - if: steps.reuse.outputs.done != 'true'
-        run: rustup toolchain install stable --profile minimal && rustup default stable
+        # stable builds Slimmy; the demo Rust project is built with a pinned version.
+        run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          rustup toolchain install 1.100.1 --profile minimal
       - uses: Swatinem/rust-cache@v2
         if: steps.reuse.outputs.done != 'true'
       - name: Build Slimmy
