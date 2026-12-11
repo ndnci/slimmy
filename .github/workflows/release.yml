@@ -27,7 +27,7 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       prerelease: ${{ steps.v.outputs.prerelease }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - id: v
@@ -46,7 +46,7 @@ jobs:
     needs: version
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal && rustup default stable
@@ -55,7 +55,7 @@ jobs:
       - run: cargo install cargo-about --locked --features cli
       - run: packaging/dist.sh target/release/slimmy
       - run: test -f target/dist/THIRD-PARTY-LICENSES.html
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: common
           path: target/dist/
@@ -82,14 +82,14 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES
       - run: rustup toolchain install stable --profile minimal --target "$TARGET" && rustup default stable
       - run: cargo build --release --locked --workspace --target "$TARGET"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: common
           path: target/dist/
@@ -106,7 +106,7 @@ jobs:
           done
 
       - if: runner.os == 'Linux'
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version: stable
           cache: false
@@ -186,7 +186,7 @@ jobs:
             -d "BinDir=target\\$TARGET\\release" -o "target\\dist\\Slimmy-$VERSION-x64.msi"
           echo "* Windows: the installer is **not code-signed**; SmartScreen may warn the first time." >target/notes/windows.md
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: build-${{ matrix.target }}
           if-no-files-found: error
@@ -214,10 +214,10 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
       PRERELEASE: ${{ needs.version.outputs.prerelease }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: build-*
           path: artifacts/
@@ -236,7 +236,7 @@ jobs:
           upload-release-assets: false
       - name: Checksums
         run: cd dist && sha256sum -- * >SHA256SUMS
-      - uses: actions/attest-build-provenance@v2
+      - uses: actions/attest-build-provenance@v4
         with:
           subject-path: dist/*
       - name: Release notes
