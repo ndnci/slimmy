@@ -17,7 +17,21 @@ use std::time::Duration;
 
 actions!(
     slimmy,
-    [FocusNext, FocusPrevious, GoDashboard, GoProjects, GoDocker, GoStorage, GoActivity, GoSettings, Refresh, CloseWindow, Dismiss, ToggleFullScreen]
+    [
+        FocusNext,
+        FocusPrevious,
+        GoDashboard,
+        GoProjects,
+        GoDocker,
+        GoStorage,
+        GoActivity,
+        GoSettings,
+        OpenReview,
+        Refresh,
+        CloseWindow,
+        Dismiss,
+        ToggleFullScreen
+    ]
 );
 
 const CONTEXT: &str = "Slimmy";
@@ -49,6 +63,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(primary!("6"), GoSettings, Some(CONTEXT)),
         KeyBinding::new(primary!(","), GoSettings, Some(CONTEXT)),
         KeyBinding::new(primary!("r"), Refresh, Some(CONTEXT)),
+        KeyBinding::new(primary!("o"), OpenReview, Some(CONTEXT)),
         KeyBinding::new("f5", Refresh, Some(CONTEXT)),
         KeyBinding::new(primary!("w"), CloseWindow, Some(CONTEXT)),
         KeyBinding::new("escape", Dismiss, Some(CONTEXT)),
@@ -300,28 +315,23 @@ impl Render for Root {
                 .flex()
                 .size_full()
                 .child(sidebar(&view, cx))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_w(px(0.))
-                        .h_full()
-                        .when_some(job_panel(&view, cx), |el, panel| el.child(panel))
-                        .when_some(flash(&view, cx), |el, flash| el.child(flash))
-                        .when_some(update_bar(&view, cx), |el, bar| el.child(bar))
-                        .child(div().id("main").role(Role::Main).flex_1().min_h(px(0.)).child(ui::scroll_area(
-                            "content",
-                            &self.content_scroll,
-                            // On a wide window the content takes the room and stays centred; text keeps
-                            // its own measure inside.
-                            div().p(rems(1.6)).max_w(rems(112.)).w_full().mx_auto().child(crate::screens::render(&view, cx)),
-                            cx,
-                        ))),
-                )
+                .child(div().flex().flex_col().flex_1().min_w(px(0.)).h_full().when_some(update_bar(&view, cx), |el, bar| el.child(bar)).child(
+                    div().id("main").role(Role::Main).flex_1().min_h(px(0.)).child(ui::scroll_area(
+                        "content",
+                        &self.content_scroll,
+                        // On a wide window the content takes the room and stays centred; text keeps
+                        // its own measure inside.
+                        div().p(rems(1.6)).max_w(rems(112.)).w_full().mx_auto().child(crate::screens::render(&view, cx)),
+                        cx,
+                    )),
+                ))
                 .into_any_element(),
         };
         let confirm = self.confirm.as_ref().map(|c| confirm_dialog(c, &view, cx));
+        // The guide shows its own progress and results.
+        let main = self.onboarding.is_none();
+        let review = main.then(|| crate::screens::review::modal(&view, cx)).flatten();
+        let toasts = main.then(|| crate::toast::stack(&view, cx)).flatten();
         let client_side = crate::chrome::client_side(window);
         let title_bar = client_side.then(|| crate::chrome::title_bar("Slimmy".into(), self.drag.clone(), window, cx));
         let body = div().flex().flex_col().size_full().children(title_bar).child(div().flex().flex_col().flex_1().min_h(px(0.)).child(body));
@@ -338,6 +348,11 @@ impl Render for Root {
             .on_action(cx.listener(|r, _: &GoActivity, _, cx| r.go(Screen::Activity, cx)))
             .on_action(cx.listener(|r, _: &GoSettings, _, cx| r.go(Screen::Settings, cx)))
             .on_action(cx.listener(|r, _: &Refresh, _, cx| r.state.update(cx, |s, cx| s.refresh(cx))))
+            .on_action(cx.listener(|r, _: &OpenReview, _, cx| {
+                if r.onboarding.is_none() {
+                    r.state.update(cx, |s, cx| s.open_review(cx));
+                }
+            }))
             .on_action(cx.listener(|_, _: &ToggleFullScreen, window, _| window.toggle_fullscreen()))
             .on_action(cx.listener(|_, _: &CloseWindow, window, cx| {
                 if may_close(&cx.entity(), cx) {
@@ -347,6 +362,8 @@ impl Render for Root {
             .on_action(cx.listener(|r, _: &Dismiss, _, cx| {
                 if r.confirm.take().is_some() {
                     cx.notify();
+                } else {
+                    r.state.update(cx, |s, cx| s.close_review(cx));
                 }
             }))
             .relative()
@@ -356,6 +373,8 @@ impl Render for Root {
             .text_size(rems(size::BODY))
             .font_family(crate::assets::UI_FONT)
             .child(body)
+            .children(review)
+            .children(toasts)
             .when_some(confirm, |el, c| el.child(c))
             .children(crate::chrome::resize_borders(window))
     }
@@ -555,40 +574,34 @@ fn daemon_card(view: &View, cx: &App) -> impl IntoElement {
     };
     let running = matches!(data.daemon, Daemon::Running(_));
     let paused = data.paused();
-    let action: Option<AnyElement> = if !running && matches!(data.service, "installed" | "not-installed") {
+    let pending = view.s.pending.contains("pause");
+    // Icons only, each saying what it does when the pointer rests on it.
+    let mut actions: Vec<AnyElement> = Vec::new();
+    if !running && matches!(data.service, "installed" | "not-installed") {
         let args: &'static [&'static str] = if data.service == "installed" { &["daemon", "start"] } else { &["daemon", "install"] };
+        let key = format!("daemon-{}", args.join("-"));
         let act = view.act(move |s, cx| s.daemon_command(args, cx));
-        Some(button("daemon-start", t(cx, "desk-daemon-start")).icon("play").on_click(act).into_any_element())
+        actions.push(
+            ui::icon_button("daemon-start", "play", t(cx, "desk-daemon-start"))
+                .loading(view.s.pending.contains(&key))
+                .on_click(act)
+                .into_any_element(),
+        );
     } else if paused {
         let act = view.act(|s, cx| s.resume_automation(cx));
-        Some(button("daemon-resume", t(cx, "desk-resume")).icon("play").ghost().on_click(act).into_any_element())
+        actions.push(ui::icon_button("daemon-resume", "play", t(cx, "desk-resume")).loading(pending).on_click(act).into_any_element());
     } else if running {
         // Two lengths of pause: an hour (it comes back by itself) or until the person resumes.
         let hour = view.act(|s, cx| s.pause_automation(Some(60), cx));
         let forever = view.act(|s, cx| s.pause_automation(None, cx));
-        Some(
-            div()
-                .flex()
-                .flex_wrap()
-                .gap(rems(0.3))
-                .child(
-                    button("daemon-pause", t(cx, "desk-pause-hour"))
-                        .icon("pause")
-                        .ghost()
-                        .description(t(cx, "desk-pause-hour-detail"))
-                        .on_click(hour),
-                )
-                .child(
-                    button("daemon-pause-forever", t(cx, "desk-pause-forever"))
-                        .ghost()
-                        .description(t(cx, "desk-pause-forever-detail"))
-                        .on_click(forever),
-                )
+        actions.push(ui::icon_button("daemon-pause", "clock", t(cx, "desk-pause-hour-detail")).loading(pending).on_click(hour).into_any_element());
+        actions.push(
+            ui::icon_button("daemon-pause-forever", "pause", t(cx, "desk-pause-forever-detail"))
+                .disabled(pending)
+                .on_click(forever)
                 .into_any_element(),
-        )
-    } else {
-        None
-    };
+        );
+    }
     let dot_size = rems(0.62);
     let halo = div().absolute().size(dot_size).rounded(px(999.)).bg(color);
     let halo: AnyElement = if alive && !cx.reduce_motion() {
@@ -602,44 +615,68 @@ fn daemon_card(view: &View, cx: &App) -> impl IntoElement {
         halo.opacity(0.).into_any_element()
     };
     let dot = div().relative().flex_none().size(dot_size).child(halo).child(div().absolute().size(dot_size).rounded(px(999.)).bg(color));
+    let said = SharedString::from(format!("{}: {title}. {}", t(cx, "desk-daemon"), detail.clone().unwrap_or_default()));
     div()
         .id("daemon-status")
         .role(Role::Status)
-        .aria_label(SharedString::from(format!("{}: {title}. {}", t(cx, "desk-daemon"), detail.clone().unwrap_or_default())))
+        .aria_label(said.clone())
+        .tooltip(ui::tip(said))
         .flex()
         .flex_col()
-        .gap(rems(0.35))
+        .gap(rems(0.1))
         .px(rems(0.6))
-        .py(rems(0.55))
+        .py(rems(0.45))
         .child(
-            div().flex().items_center().gap(rems(0.6)).child(dot).child(
+            div()
+                .flex()
+                .items_center()
+                .gap(rems(0.55))
+                .child(dot)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .text_size(rems(size::BODY))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(t_.text)
+                        .truncate()
+                        .child(title),
+                )
+                .children(actions),
+        )
+        .when_some(detail, |el, d| {
+            el.child(
                 div()
                     .flex()
-                    .flex_col()
-                    .min_w(px(0.))
-                    .child(div().text_size(rems(size::BODY)).font_weight(FontWeight::MEDIUM).text_color(t_.text).truncate().child(title))
-                    .child(
-                        div()
-                            .text_size(rems(size::SMALL))
-                            .text_color(t_.text_faint)
-                            .truncate()
-                            .child(ui::capitalized(detail.unwrap_or_else(|| t(cx, "desk-daemon")))),
-                    ),
-            ),
-        )
-        .when_some(action, |el, a| el.child(a))
+                    .items_center()
+                    .gap(rems(0.35))
+                    .pl(rems(1.15))
+                    .text_size(rems(size::SMALL))
+                    .text_color(t_.text_faint)
+                    .child(icon("clock", 0.8, t_.text_faint))
+                    .child(div().min_w(px(0.)).truncate().child(ui::capitalized(d))),
+            )
+        })
         .into_any_element()
 }
 
 // -- Job progress -------------------------------------------------------------------------------
 
-/// The running job, with the real figures the engine reports, and pause and cancel when the
-/// job can stop at a safe point.
-fn job_panel(view: &View, cx: &App) -> Option<AnyElement> {
-    let job = view.s.job.as_ref()?;
-    Some(job_progress(job, view, cx).into_any_element())
+/// A progress bar; without a known fraction it breathes, so that it does not look stuck.
+pub fn progress_bar(fraction: Option<f64>, paused: bool, label: SharedString, cx: &App) -> AnyElement {
+    let bar = ui::progress(fraction, label, cx);
+    if fraction.is_none() && !paused && !cx.reduce_motion() {
+        bar.with_animation("job-pulse", Animation::new(Duration::from_millis(1400)).repeat().with_easing(pulsating_between(0.35, 0.9)), |el, v| {
+            el.opacity(v)
+        })
+        .into_any_element()
+    } else {
+        bar.into_any_element()
+    }
 }
 
+/// The running job, with the real figures the engine reports, and pause and cancel when the
+/// job can stop at a safe point.
 pub fn job_progress(job: &Job, view: &View, cx: &App) -> impl IntoElement {
     let t_ = theme(cx).clone();
     let i18n = i18n(cx);
@@ -689,15 +726,7 @@ pub fn job_progress(job: &Job, view: &View, cx: &App) -> impl IntoElement {
     } else {
         phase.clone().unwrap_or_else(|| t(cx, "desk-starting"))
     };
-    let bar = ui::progress(fraction, title.clone(), cx);
-    let bar: AnyElement = if fraction.is_none() && !paused {
-        bar.with_animation("job-pulse", Animation::new(Duration::from_millis(1400)).repeat().with_easing(pulsating_between(0.35, 0.9)), |el, v| {
-            el.opacity(v)
-        })
-        .into_any_element()
-    } else {
-        bar.into_any_element()
-    };
+    let bar = progress_bar(fraction, paused, title.clone(), cx);
     let interruptible = job.kind.interruptible() && !cancelling;
     let pause = view.act(|s, cx| s.toggle_job_pause(cx));
     let cancel = view.act(|s, cx| s.cancel_job(cx));
@@ -745,33 +774,6 @@ pub fn job_progress(job: &Job, view: &View, cx: &App) -> impl IntoElement {
             )
         })
         .when_some(current, |el, c| el.child(div().text_size(rems(size::SMALL)).text_color(t_.text_faint).truncate().child(c)))
-}
-
-fn flash(view: &View, cx: &App) -> Option<AnyElement> {
-    let (message, ok) = view.s.flash.clone()?;
-    let t_ = theme(cx).clone();
-    let dismiss = view.act(|s, cx| {
-        s.flash = None;
-        cx.notify();
-    });
-    Some(
-        div()
-            .id("flash")
-            .role(Role::Alert)
-            .aria_label(message.clone())
-            .flex()
-            .items_center()
-            .gap(rems(0.6))
-            .px(rems(1.6))
-            .py(rems(0.55))
-            .bg(if ok { t_.success.bg } else { t_.danger.bg })
-            .border_b_1()
-            .border_color(t_.border)
-            .child(icon(if ok { "check" } else { "alert" }, 1.0, if ok { t_.success.fg } else { t_.danger.fg }))
-            .child(div().flex_1().text_color(t_.text).child(message))
-            .child(button("flash-close", t(cx, "desk-dismiss")).ghost().on_click(dismiss))
-            .into_any_element(),
-    )
 }
 
 /// A new version, offered on every screen until it is installed or put off: install it in one
@@ -932,7 +934,7 @@ pub fn outcome(view: &View, cx: &App) -> Option<AnyElement> {
                 ],
             )),
         ),
-        Finished::Plan(_) => return None,
+        Finished::Plan(_) | Finished::FixAccess(..) => return None,
         Finished::Optimize(report) => {
             let saved = report.saved_compression + report.saved_dedup;
             let failed = report.failed();

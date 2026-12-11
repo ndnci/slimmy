@@ -1,5 +1,6 @@
 //! The plan under review: what would happen, why, how much it should save, whether it can be
-//! undone, and the user's choices. Shared by the dashboard and the onboarding.
+//! undone, and the user's choices. Shown in a window of steps over the application, and in
+//! the first-run guide.
 
 use crate::app::View;
 use crate::state::{AppState, category, f, i18n, t};
@@ -75,9 +76,28 @@ fn select_all(view: &View, id: &str, ids: Vec<u32>, check: ui::Check, label: Sha
         .into_any_element()
 }
 
-/// The plan, grouped by category, each action with its checkbox. Each category has a box
-/// that ticks all of it, and shift-click ticks every row between two clicks.
-pub fn plan(view: &View, technical: bool, cx: &App) -> AnyElement {
+/// What an action is for, as a small icon: why it is proposed.
+fn reason_icon(reason: &str) -> &'static str {
+    match reason {
+        "compressible-content" => "compress",
+        "duplicate-content" => "duplicate",
+        "unused-regenerable" | "recently-used" => "clock",
+        "rebuildable-cache" | "rebuilt-on-next-build" => "refresh",
+        "tool-prune" => "broom",
+        "unmovable" => "lock",
+        _ => "info",
+    }
+}
+
+/// Whether the group `cat` of `len` rows is open: as the user left it, otherwise open when short.
+pub fn group_open(view: &View, cat: &str, len: usize) -> bool {
+    view.s.groups.get(cat).copied().unwrap_or(len <= 10)
+}
+
+/// The plan's categories `cats`, each action with its checkbox on one line. Each category has
+/// a box that ticks all of it and opens or closes, and shift-click ticks every row between two
+/// clicks.
+pub fn plan(view: &View, technical: bool, cats: &[&str], cx: &App) -> AnyElement {
     let Some(plan) = view.s.plan.as_ref() else {
         return ui::state_view("search", t(cx, "desk-no-plan"), t(cx, "desk-no-plan-detail"), None, cx).into_any_element();
     };
@@ -101,7 +121,10 @@ pub fn plan(view: &View, technical: bool, cx: &App) -> AnyElement {
     let safe: Vec<&Action> = plan
         .actions
         .iter()
-        .filter(|a| matches!(category(&a.kind), "compression" | "dedup") && enabled(category(&a.kind)) && !waits_for_fix(plan, a))
+        .filter(|a| {
+            let cat = category(&a.kind);
+            matches!(cat, "compression" | "dedup") && cats.contains(&cat) && enabled(cat) && !waits_for_fix(plan, a)
+        })
         .collect();
     if safe.len() > 1 {
         let on = safe.iter().filter(|a| a.selected).count();
@@ -116,17 +139,29 @@ pub fn plan(view: &View, technical: bool, cx: &App) -> AnyElement {
         )));
     }
 
-    for cat in CATEGORIES {
+    let mut shown = 0;
+    for &cat in CATEGORIES.iter().filter(|c| cats.contains(c)) {
         let actions: Vec<&Action> = plan.actions.iter().filter(|a| category(&a.kind) == cat).collect();
         if actions.is_empty() {
             continue;
         }
+        shown += 1;
+        let open = group_open(view, cat, actions.len());
         let title = f(cx, &format!("desk-category-{cat}"), &[("count", (actions.len() as u64).into())]);
-        let mut group = div().flex().flex_col();
-        if enabled(cat) && actions.len() > 1 {
+        let toggle = view.act(move |s, cx| {
+            s.groups.insert(cat.to_string(), !open);
+            cx.notify();
+        });
+        let opener = ui::icon_button(
+            SharedString::from(format!("open-{cat}")),
+            if open { "chevron-down" } else { "chevron-right" },
+            if open { t(cx, "desk-collapse") } else { t(cx, "desk-expand") },
+        )
+        .on_click(toggle);
+        let head: AnyElement = if enabled(cat) && actions.len() > 1 {
             let on = actions.iter().filter(|a| a.selected).count();
             let savings: u64 = actions.iter().filter(|a| a.selected).map(|a| a.estimated_savings).sum();
-            group = group.child(select_all(
+            select_all(
                 view,
                 &format!("select-{cat}"),
                 actions.iter().map(|a| a.id).collect(),
@@ -134,26 +169,24 @@ pub fn plan(view: &View, technical: bool, cx: &App) -> AnyElement {
                 title,
                 Some(f(cx, "desk-category-selected", &[("selected", (on as u64).into()), ("size", i18n.bytes(savings).as_str().into())])),
                 cx,
-            ));
+            )
         } else {
-            group = group.child(ui::section(title, cx));
-        }
+            ui::section(title, cx).into_any_element()
+        };
+        let mut group =
+            div().flex().flex_col().child(div().flex().items_center().gap(rems(0.2)).child(opener).child(div().flex_1().min_w(px(0.)).child(head)));
         if !enabled(cat) {
-            group = group.child(ui::small(t(cx, "desk-category-not-allowed"), cx));
+            group = group.child(ui::small(t(cx, "desk-category-not-allowed"), cx).pl(rems(2.4)));
+        }
+        if !open {
+            groups = groups.child(group);
+            continue;
         }
         let order: Rc<Vec<u32>> = Rc::new(actions.iter().take(SHOWN).map(|a| a.id).collect());
         for action in actions.iter().take(SHOWN) {
             let id = action.id;
-            let mut details = vec![i18n.id("reason", &action.reason)];
-            details.push(f(cx, "desk-undo", &[("value", i18n.id("reversibility", action.reversibility.id()).as_str().into())]).to_string());
-            if technical {
-                details.push(format!(
-                    "{} · {} · {}",
-                    action.kind.id(),
-                    i18n.id("risk", action.risk.id()),
-                    action.ecosystem.clone().unwrap_or_default()
-                ));
-            }
+            let reason = i18n.id("reason", &action.reason);
+            let undo = f(cx, "desk-undo", &[("value", i18n.id("reversibility", action.reversibility.id()).as_str().into())]);
             let irreversible = action.reversibility == Reversibility::Irreversible;
             let state = view.state.clone();
             let order = order.clone();
@@ -162,28 +195,49 @@ pub fn plan(view: &View, technical: bool, cx: &App) -> AnyElement {
                 state.update(cx, |s, cx| s.click_action(id, shift, &order, cx));
             });
             let label = format!("{} — {}", i18n.id("action", action.kind.id()), subject(view, action));
-            let row = ui::checkbox(
-                SharedString::from(format!("action-{id}")),
-                action.selected,
-                label,
-                Some(details.join(" · ").into()),
-                Some(if matches!(action.kind, ActionKind::PruneCache { .. }) {
-                    t(cx, "estimate-after-run")
+            let size: SharedString = if matches!(action.kind, ActionKind::PruneCache { .. }) {
+                t(cx, "estimate-after-run")
+            } else {
+                format!("≈ {}", i18n.bytes(action.estimated_savings)).into()
+            };
+            let mut trailing: Vec<AnyElement> = vec![
+                ui::icon_tip(SharedString::from(format!("why-{id}")), reason_icon(&action.reason), t_.text_muted, ui::capitalized(reason.clone()))
+                    .into_any_element(),
+                if irreversible {
+                    ui::icon_tip(SharedString::from(format!("undo-{id}")), "trash", t_.danger.fg, t(cx, "desk-irreversible")).into_any_element()
                 } else {
-                    format!("≈ {}", i18n.bytes(action.estimated_savings)).into()
-                }),
+                    ui::icon_tip(SharedString::from(format!("undo-{id}")), "undo", t_.text_faint, undo.clone()).into_any_element()
+                },
+            ];
+            if technical {
+                let facts =
+                    format!("{} · {} · {}", action.kind.id(), i18n.id("risk", action.risk.id()), action.ecosystem.clone().unwrap_or_default());
+                trailing.push(ui::icon_tip(SharedString::from(format!("tech-{id}")), "info", t_.text_faint, facts).into_any_element());
+            }
+            trailing.push(
+                div().min_w(rems(5.2)).text_size(rems(size::SMALL)).text_color(t_.text_muted).flex().justify_end().child(size).into_any_element(),
+            );
+            let row = ui::check_row(
+                SharedString::from(format!("action-{id}")),
+                if action.selected { ui::Check::On } else { ui::Check::Off },
+                label,
+                Some(SharedString::from(format!("{reason}. {undo}"))),
+                trailing,
                 click,
                 cx,
             )
-            .pl(rems(1.6));
-            group = group.child(if irreversible { row.child(ui::badge(t_.danger, "trash", t(cx, "desk-irreversible"))) } else { row });
+            .pl(rems(2.4));
+            group = group.child(row);
         }
         if actions.len() > SHOWN {
-            group = group.child(ui::small(i18n.get("list-more", &[("count", ((actions.len() - SHOWN) as u64).into())]), cx).pl(rems(2.1)));
+            group = group.child(ui::small(i18n.get("list-more", &[("count", ((actions.len() - SHOWN) as u64).into())]), cx).pl(rems(2.9)));
         }
         groups = groups.child(group);
     }
-    if !plan.skipped.is_empty() {
+    if shown == 0 {
+        return ui::state_view("check", t(cx, "plan-empty"), t(cx, "desk-plan-empty-detail"), None, cx).into_any_element();
+    }
+    if !plan.skipped.is_empty() && cats.contains(&"compression") {
         let mut skipped =
             div().flex().flex_col().gap(rems(0.2)).child(ui::section(i18n.get("plan-skipped", &[("count", (plan.skipped.len() as u64).into())]), cx));
         if technical {
@@ -231,48 +285,127 @@ pub fn plan_effects(view: &View, cx: &App) -> Option<gpui::Div> {
     ui::disk_effects(&crate::state::disk_effects(&data.volumes, items, false), cx)
 }
 
-pub fn footer(view: &View, cx: &App) -> AnyElement {
-    let Some(plan) = view.s.plan.as_ref() else { return div().into_any_element() };
+/// The steps of the review window: what Slimmy may do, the folders, the deletions when the
+/// plan offers any, and the confirmation.
+pub fn steps(view: &View) -> Vec<&'static str> {
+    let deletions = view.s.plan.as_ref().is_some_and(|p| p.actions.iter().any(|a| matches!(category(&a.kind), "cleanup" | "docker")));
+    let mut steps = vec!["allow", "folders"];
+    if deletions {
+        steps.push("deletions");
+    }
+    steps.push("confirm");
+    steps
+}
+
+/// The review, in a window over the application, one step at a time.
+pub fn modal(view: &View, cx: &App) -> Option<AnyElement> {
+    let step = view.s.review_step?;
+    let steps = steps(view);
+    let step = step.min(steps.len() - 1);
+    let name = steps[step];
+    let last = step + 1 == steps.len();
     let i18n = i18n(cx);
-    let selected = plan.selected().count();
-    let blocked = selected == 0 || view.s.busy();
-    let go = view.act(|s, cx| s.optimize(cx));
-    div()
+    let t_ = theme(cx).clone();
+    let technical = view.data().is_some_and(|d| d.config.appearance.show_technical_details);
+    let close: ui::Handler = Rc::from(view.act(|s, cx| s.close_review(cx)));
+    let header = div()
         .flex()
-        .flex_col()
-        .gap(rems(0.8))
-        .children(plan_effects(view, cx))
-        .child(deletion_summary(view, cx))
-        .child(mode_choice(view, cx))
+        .items_center()
+        .justify_between()
+        .gap(rems(1.))
         .child(
             div()
                 .flex()
-                .flex_wrap()
-                .items_center()
-                .justify_between()
-                .gap(rems(1.))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .child(div().text_size(rems(size::LEAD)).font_weight(FontWeight::SEMIBOLD).child(f(
-                            cx,
-                            "desk-plan-total",
-                            &[("count", (selected as u64).into()), ("size", i18n.bytes(plan.estimated_savings()).as_str().into())],
-                        )))
-                        .child(ui::small(t(cx, "scan-estimates-note"), cx)),
-                )
-                .child(
+                .flex_col()
+                .gap(rems(0.15))
+                .child(div().font_weight(FontWeight::SEMIBOLD).child(t(cx, &format!("desk-review-step-{name}"))))
+                .child(ui::small(t(cx, &format!("desk-review-step-{name}-detail")), cx)),
+        )
+        .child(ui::stepper(
+            step,
+            steps.len(),
+            f(cx, "desk-onb-step", &[("step", (step as u64 + 1).into()), ("total", (steps.len() as u64).into())]),
+            cx,
+        ))
+        .into_any_element();
+    let body: AnyElement = match (&view.s.plan, name) {
+        (None, _) => div()
+            .flex()
+            .flex_col()
+            .gap(rems(0.8))
+            .child(ui::state_view("search", t(cx, "desk-job-plan"), t(cx, "desk-plan-preparing"), None, cx))
+            .child(crate::app::progress_bar(None, false, t(cx, "desk-job-plan"), cx))
+            .into_any_element(),
+        (Some(_), "allow") => allowed_switches(view, cx).into_any_element(),
+        (Some(_), "folders") => plan(view, technical, &["access", "compression", "dedup"], cx),
+        (Some(_), "deletions") => div()
+            .flex()
+            .flex_col()
+            .gap(rems(0.8))
+            .child(plan(view, technical, &["cleanup", "docker"], cx))
+            .child(deletion_summary(view, cx))
+            .into_any_element(),
+        (Some(_), _) => div()
+            .flex()
+            .flex_col()
+            .gap(rems(1.))
+            .children(plan_effects(view, cx))
+            .child(deletion_summary(view, cx))
+            .child(mode_choice(view, cx))
+            .into_any_element(),
+    };
+    let (selected, savings) = view.s.plan.as_ref().map_or((0, 0), |p| (p.selected().count(), p.estimated_savings()));
+    let back = view.act(move |s, cx| {
+        s.review_step = Some(step.saturating_sub(1));
+        cx.notify();
+    });
+    let next = view.act(move |s, cx| {
+        s.review_step = Some(step + 1);
+        cx.notify();
+    });
+    let go = view.act(|s, cx| s.optimize(cx));
+    let blocked = selected == 0 || view.s.busy();
+    let footer = div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .justify_between()
+        .gap(rems(1.))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .child(div().font_weight(FontWeight::SEMIBOLD).child(f(
+                    cx,
+                    "desk-plan-total",
+                    &[("count", (selected as u64).into()), ("size", i18n.bytes(savings).as_str().into())],
+                )))
+                .child(div().text_size(rems(size::SMALL)).text_color(t_.text_faint).child(t(cx, "scan-estimates-note"))),
+        )
+        .child(
+            div()
+                .flex()
+                .gap(rems(0.5))
+                .when(step > 0, |el| el.child(button("review-back", t(cx, "desk-back")).icon("chevron-left").ghost().on_click(back)))
+                .child(if last {
                     button("optimize-now", t(cx, "desk-optimize-now"))
                         .primary()
-                        .large()
                         .icon("bolt")
                         .disabled(blocked)
                         .description(if selected == 0 { t(cx, "desk-nothing-selected") } else { t(cx, "apply-downtime-note") })
-                        .on_click(go),
-                ),
+                        .on_click(go)
+                        .into_any_element()
+                } else {
+                    button("review-next", t(cx, "desk-next"))
+                        .primary()
+                        .icon("chevron-right")
+                        .disabled(view.s.plan.is_none())
+                        .on_click(next)
+                        .into_any_element()
+                }),
         )
-        .into_any_element()
+        .into_any_element();
+    Some(ui::modal("review", t(cx, "desk-review-title"), t(cx, "desk-close"), close, Some(header), body, footer, cx).into_any_element())
 }
 
 /// How folders move into their stores: a safe copy, or a space-saving move. The free space

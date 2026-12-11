@@ -15,7 +15,7 @@ use slimmy_docker::{CleanupOptions, CleanupPlan, DockerReport};
 use slimmy_engine::{Engine, HistoryEntry, Layout, ManagedStatus, Migration, PlanOptions, Totals, Tuning};
 use slimmy_i18n::{Arg, I18n};
 use slimmy_ipc::{Client, DaemonStatus, Request, Response};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -176,12 +176,13 @@ pub fn load() -> Result<Data> {
         totals: engine.totals()?,
         history: engine.history(500, 0)?,
         last_scan: engine.last_scan().map(Arc::new),
-        daemon,
+        daemon: daemon.clone(),
         paused_setting: engine.setting("daemon.paused").unwrap_or_default(),
         config: engine.config.clone(),
         home: engine.env.home.clone(),
         fuse: slimmy_platform::volumes::fuse_available(),
-        service: service_state(),
+        // Asking the service manager costs a process: with the daemon answering, it runs.
+        service: if matches!(daemon, Daemon::Running(_)) { "running" } else { service_state() },
         rule_warnings: engine.rule_warnings.len(),
         log_tail: log_tail(&engine.layout.log_dir().join("daemon.log"), 60),
         tunings: engine.tunings(),
@@ -194,6 +195,8 @@ pub enum JobKind {
     Scan,
     Plan,
     Optimize,
+    /// Give folders back to their user, from the activity log or a failed optimization.
+    FixAccess,
     Restore(PathBuf),
     RestoreAll,
     Repair,
@@ -209,6 +212,7 @@ impl JobKind {
             JobKind::Scan => "scan",
             JobKind::Plan => "plan",
             JobKind::Optimize => "optimize",
+            JobKind::FixAccess => "fix-access",
             JobKind::Restore(_) | JobKind::RestoreAll => "restore",
             JobKind::Repair => "repair",
             JobKind::Verify => "verify",
@@ -221,6 +225,11 @@ impl JobKind {
     /// Whether it can be paused and cancelled from the interface.
     pub fn interruptible(&self) -> bool {
         matches!(self, JobKind::Scan | JobKind::Optimize | JobKind::Restore(_) | JobKind::RestoreAll | JobKind::Verify)
+    }
+
+    /// Whether it takes the machine-wide job lock, so that it has to wait for the daemon.
+    pub fn takes_lock(&self) -> bool {
+        !matches!(self, JobKind::Plan | JobKind::Docker)
     }
 }
 
@@ -236,12 +245,20 @@ pub enum Finished {
     Scan(Box<ScanReport>, Box<Plan>),
     Plan(Box<Plan>),
     Optimize(Box<ApplyReport>),
+    /// The report, and the folders that were asked for.
+    FixAccess(Box<ApplyReport>, Vec<PathBuf>),
     Restore(Vec<(PathBuf, std::result::Result<u64, String>)>),
     Repair(Vec<(PathBuf, std::result::Result<&'static str, String>)>),
     Verify(Vec<(PathBuf, std::result::Result<Vec<String>, String>)>),
     Docker(Box<DockerReport>),
-    DockerCleanup { removed: usize, refused: usize, freed: u64 },
-    DockerCachePrune { freed: u64 },
+    DockerCleanup {
+        removed: usize,
+        refused: usize,
+        freed: u64,
+    },
+    DockerCachePrune {
+        freed: u64,
+    },
     Cancelled,
     Failed(Error),
 }
@@ -258,6 +275,14 @@ enum Msg {
 }
 
 struct Sink(UnboundedSender<Msg>);
+
+type Work = Box<dyn FnOnce(&Engine, &dyn ProgressSink, &CancelToken) -> Finished + Send>;
+
+/// A job asked for while the daemon works: it starts when the daemon is done.
+pub struct Queued {
+    pub kind: JobKind,
+    work: Work,
+}
 
 impl ProgressSink for Sink {
     fn update(&self, progress: &Progress) {
@@ -461,9 +486,24 @@ pub struct AppState {
     pub applied_paths: HashMap<u32, PathBuf>,
     pub docker: DockerView,
     pub screen: Screen,
-    /// A short message from the last quick action (pause, settings change...).
-    pub flash: Option<(SharedString, bool)>,
+    /// Messages at the bottom right of the window.
+    pub toasts: Vec<crate::toast::Toast>,
+    pub next_toast: u64,
+    /// A job waiting for the daemon to finish its own.
+    pub queued: Option<Queued>,
+    /// The progress of the daemon's job, from its events.
+    pub daemon_progress: Option<Progress>,
+    /// The user closed the toast of the daemon's current job.
+    pub daemon_job_hidden: bool,
+    /// The step of the review window, when it is open.
+    pub review_step: Option<usize>,
+    /// Groups of the review the user opened or closed (otherwise, large groups start closed).
+    pub groups: HashMap<String, bool>,
+    /// Quick actions under way, by key: their buttons wait.
+    pub pending: HashSet<String>,
     pub refreshing: bool,
+    /// Something changed while a refresh was under way: read again once it is done.
+    refresh_again: bool,
     pub update: UpdateView,
 }
 
@@ -483,8 +523,16 @@ impl AppState {
             applied_paths: HashMap::new(),
             docker: DockerView { report: None, error: None, options: CleanupOptions::from_config(&Config::default().docker), preview: None },
             screen: Screen::Dashboard,
-            flash: None,
+            toasts: Vec::new(),
+            next_toast: 0,
+            queued: None,
+            daemon_progress: None,
+            daemon_job_hidden: false,
+            review_step: None,
+            groups: HashMap::new(),
+            pending: HashSet::new(),
             refreshing: false,
+            refresh_again: false,
             update: UpdateView {
                 installation: slimmy_update::Installation::detect(),
                 check: slimmy_update::last(),
@@ -536,16 +584,29 @@ impl AppState {
             }
         })
         .detach();
+        subscribe(cx);
         state
+    }
+
+    /// A path for people, as the snapshot shows it.
+    pub fn show(&self, path: &Path) -> String {
+        self.data.as_ref().map_or_else(|| path.display().to_string(), |d| d.show(path))
     }
 
     pub fn busy(&self) -> bool {
         self.job.is_some()
     }
 
-    /// Re-read the snapshot on a worker thread, unless a job is changing it right now.
+    /// Whether the daemon is running a job of its own, which holds the job lock.
+    pub fn daemon_busy(&self) -> bool {
+        matches!(self.data.as_ref().map(|d| &d.daemon), Some(Daemon::Running(status)) if status.job.is_some())
+    }
+
+    /// Re-read the snapshot on a worker thread. Reading never gets in the way of a job; a
+    /// request during a read is served by one more read right after it.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
-        if self.refreshing || self.busy() {
+        if self.refreshing {
+            self.refresh_again = true;
             return;
         }
         self.refreshing = true;
@@ -557,6 +618,9 @@ impl AppState {
             let loaded = rx.await.unwrap_or(Err(Error::Cancelled));
             let _ = this.update(cx, |state, cx| {
                 state.refreshing = false;
+                if std::mem::take(&mut state.refresh_again) {
+                    state.refresh(cx);
+                }
                 match loaded {
                     Ok(data) => {
                         let first = state.data.is_none();
@@ -568,6 +632,7 @@ impl AppState {
                         let plan_now = first && data.config.general.onboarded && data.last_scan.is_some() && state.plan.is_none();
                         state.data = Some(data);
                         state.load_error = None;
+                        state.start_queued(cx);
                         state.maybe_check_updates(cx);
                         if plan_now {
                             state.plan_from_last_scan(cx);
@@ -581,7 +646,8 @@ impl AppState {
         .detach();
     }
 
-    /// Run `work` on its own thread with a fresh engine. One job at a time.
+    /// Run `work` on its own thread with a fresh engine. One job at a time. While the daemon
+    /// runs a job of its own, a job that needs the lock waits for it instead of failing.
     fn run(
         &mut self,
         kind: JobKind,
@@ -591,6 +657,27 @@ impl AppState {
         if self.busy() {
             return;
         }
+        if kind.takes_lock() && self.daemon_busy() {
+            self.queued = Some(Queued { kind, work: Box::new(work) });
+            cx.notify();
+            return;
+        }
+        self.start(kind, Box::new(work), cx);
+    }
+
+    /// Start the job that waited, once the daemon is done.
+    fn start_queued(&mut self, cx: &mut Context<Self>) {
+        if self.busy() || self.daemon_busy() {
+            return;
+        }
+        if let Some(Queued { kind, work }) = self.queued.take() {
+            self.start(kind, work, cx);
+        }
+    }
+
+    fn start(&mut self, kind: JobKind, work: Work, cx: &mut Context<Self>) {
+        self.drop_toasts("job", cx);
+        self.drop_toasts("busy", cx);
         let cancel = CancelToken::new();
         let (tx, mut rx) = unbounded::<Msg>();
         let token = cancel.clone();
@@ -606,7 +693,6 @@ impl AppState {
             })
             .ok();
         self.job = Some(Job { kind, progress: None, cancel, started: Instant::now() });
-        self.flash = None;
         cx.notify();
         cx.spawn(async move |this, cx| {
             while let Some(msg) = rx.next().await {
@@ -629,9 +715,25 @@ impl AppState {
             Msg::Finished(finished) => {
                 let Some(job) = self.job.take() else { return };
                 match &finished {
-                    Finished::Scan(_, plan) | Finished::Plan(plan) => self.set_plan((**plan).clone()),
+                    Finished::Scan(_, plan) | Finished::Plan(plan) => {
+                        self.set_plan((**plan).clone());
+                        self.add_docker_later(cx);
+                    }
                     Finished::Optimize(_) => {
                         self.plan = None;
+                        self.review_step = None;
+                    }
+                    // What was given back no longer needs its fix in the plan under review.
+                    Finished::FixAccess(report, paths) => {
+                        let fixed: Vec<PathBuf> = report
+                            .results
+                            .iter()
+                            .filter(|r| matches!(r.outcome, slimmy_core::plan::Outcome::Done))
+                            .filter_map(|r| paths.get((r.action as usize).wrapping_sub(1)).cloned())
+                            .collect();
+                        if let Some(plan) = &mut self.plan {
+                            plan.actions.retain(|a| !matches!(&a.kind, ActionKind::FixAccess { path } if fixed.contains(path)));
+                        }
                     }
                     Finished::Docker(report) => {
                         self.docker.report = Some(report.clone());
@@ -646,7 +748,13 @@ impl AppState {
                 }
                 let follow_docker = matches!(finished, Finished::DockerCleanup { .. } | Finished::DockerCachePrune { .. });
                 crate::notify::finished(&job.kind, &finished, self.data.as_ref().map(|d| &d.config), cx);
-                self.last = Some(Last { kind: job.kind, finished, duration: job.started.elapsed() });
+                let last = Last { kind: job.kind, finished, duration: job.started.elapsed() };
+                // The first-run guide shows the result in its own steps.
+                let onboarded = self.data.as_ref().is_some_and(|d| d.config.general.onboarded);
+                if onboarded && let Some(toast) = crate::toast::result(&last, self, cx) {
+                    self.toast(toast, cx);
+                }
+                self.last = Some(last);
                 self.refresh(cx);
                 if follow_docker {
                     self.docker_scan(cx);
@@ -714,14 +822,33 @@ impl AppState {
         cx.notify();
     }
 
-    /// "Optimize now" on one project: the plan keeps only what saves space under `root` without
-    /// deleting anything, ticked, and opens on the dashboard for the one confirmation. Deletions
-    /// under it stay offered, unticked. With no plan yet, one is built from the last scan first.
-    pub fn review_project(&mut self, root: PathBuf, cx: &mut Context<Self>) {
-        let allowed = self.allowed;
-        self.screen = Screen::Dashboard;
-        let Some(plan) = &mut self.plan else {
+    /// Open the review window on its first step. With no plan yet, one is built from the last
+    /// scan, and the window waits for it.
+    pub fn open_review(&mut self, cx: &mut Context<Self>) {
+        if self.plan.is_none() && self.job.is_none() {
             self.plan_from_last_scan(cx);
+        }
+        self.review_step = Some(0);
+        cx.notify();
+    }
+
+    pub fn close_review(&mut self, cx: &mut Context<Self>) {
+        self.review_step = None;
+        cx.notify();
+    }
+
+    /// "Optimize now" on one project.
+    pub fn review_project(&mut self, root: PathBuf, cx: &mut Context<Self>) {
+        self.review_paths(vec![root], cx);
+    }
+
+    /// The plan keeps only what saves space under `roots` without deleting anything, ticked,
+    /// and opens for the one confirmation. Deletions under them stay offered, unticked.
+    pub fn review_paths(&mut self, roots: Vec<PathBuf>, cx: &mut Context<Self>) {
+        let allowed = self.allowed;
+        self.review_step = Some(0);
+        let Some(plan) = &mut self.plan else {
+            self.open_review(cx);
             return;
         };
         // What needs the administrator's password first stays for the person to tick.
@@ -729,7 +856,7 @@ impl AppState {
             plan.actions.iter().filter_map(|a| if let ActionKind::FixAccess { path } = &a.kind { Some(path.clone()) } else { None }).collect();
         for action in &mut plan.actions {
             let path = action_path(&action.kind);
-            let inside = path.is_some_and(|p| p.starts_with(&root) && !fixes.iter().any(|f| p.starts_with(f)));
+            let inside = path.is_some_and(|p| roots.iter().any(|root| p.starts_with(root)) && !fixes.iter().any(|f| p.starts_with(f)));
             let permitted = match category(&action.kind) {
                 "compression" => allowed.compression,
                 "dedup" => allowed.dedup,
@@ -818,8 +945,7 @@ impl AppState {
             };
             match engine.scan(mode, roots, sink, cancel) {
                 Ok(report) => {
-                    let mut plan = engine.plan(&report, &PlanOptions { include_cleanup, ..PlanOptions::default() });
-                    add_docker(engine, &mut plan);
+                    let plan = engine.plan(&report, &PlanOptions { include_cleanup, ..PlanOptions::default() });
                     Finished::Scan(Box::new(report), Box::new(plan))
                 }
                 Err(Error::Cancelled) => Finished::Cancelled,
@@ -828,40 +954,103 @@ impl AppState {
         });
     }
 
-    /// A plan from the last scan, for review.
+    /// Look again, the quick way, everywhere.
+    pub fn scan_again(&mut self, cx: &mut Context<Self>) {
+        self.scan(ScanMode::Quick, Vec::new(), cx);
+    }
+
+    /// A plan from the last scan, for review. It is ready as soon as the folders are planned;
+    /// what Docker could give back (asking the engine takes seconds) joins it afterwards.
     pub fn plan_from_last_scan(&mut self, cx: &mut Context<Self>) {
-        self.run(JobKind::Plan, cx, move |engine, _, _| match engine.last_scan() {
-            Some(report) => {
-                let mut plan = engine.plan(&report, &PlanOptions { include_cleanup: true, ..PlanOptions::default() });
-                add_docker(engine, &mut plan);
-                Finished::Plan(Box::new(plan))
-            }
+        let known = self.data.as_ref().and_then(|d| d.last_scan.clone());
+        self.run(JobKind::Plan, cx, move |engine, _, _| match known.or_else(|| engine.last_scan().map(Arc::new)) {
+            Some(report) => Finished::Plan(Box::new(engine.plan(&report, &PlanOptions { include_cleanup: true, ..PlanOptions::default() }))),
             None => Finished::Failed(Error::NotFound("no scan yet".into())),
         });
     }
 
-    /// Give a directory's content back to the user (the system asks for the administrator's
-    /// password when another user owns part of it), from the activity log. It goes through the
-    /// engine like any planned action: checked again, locked, recorded.
-    pub fn fix_access(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        let action = slimmy_core::plan::Action {
-            id: 1,
-            kind: ActionKind::FixAccess { path },
-            reason: "unmovable".into(),
-            ecosystem: None,
-            estimated_savings: 0,
-            risk: slimmy_core::plan::Risk::Low,
-            reversibility: slimmy_core::plan::Reversibility::Reversible,
-            selected: true,
-        };
-        let plan = Plan { id: "fix-access".into(), created_at: slimmy_platform::now(), actions: vec![action], skipped: Vec::new(), migration: None };
-        self.run(JobKind::Optimize, cx, move |engine, sink, cancel| {
+    /// Add the Docker part to the plan under review, quietly, on a worker thread.
+    fn add_docker_later(&mut self, cx: &mut Context<Self>) {
+        if !self.data.as_ref().is_some_and(|d| d.config.docker.enabled) {
+            return;
+        }
+        let Some(plan) = self.plan.clone() else { return };
+        let (tx, rx) = futures::channel::oneshot::channel();
+        std::thread::spawn(move || {
+            let mut with = plan;
+            let before = with.actions.len();
+            if let Ok(engine) = Engine::open(Layout::user()) {
+                add_docker(&engine, &mut with);
+            }
+            let _ = tx.send((with.id.clone(), with.actions.split_off(before)));
+        });
+        cx.spawn(async move |this, cx| {
+            let Ok((id, docker)) = rx.await else { return };
+            let _ = this.update(cx, |state, cx| {
+                let Some(plan) = &mut state.plan else { return };
+                // The plan may have changed meanwhile: a scan brought its own.
+                if plan.id != id || docker.is_empty() || plan.actions.iter().any(|a| category(&a.kind) == "docker") {
+                    return;
+                }
+                let first = plan.actions.iter().map(|a| a.id).max().unwrap_or(0) + 1;
+                for (i, mut action) in docker.into_iter().enumerate() {
+                    action.id = first + i as u32;
+                    action.selected = false;
+                    plan.actions.push(action);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Give directories' content back to the user, all at once: the system asks for the
+    /// administrator's password once, and only when another user owns part of one. It goes
+    /// through the engine like any planned action: checked again, locked, recorded.
+    pub fn fix_access(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
+        if paths.is_empty() {
+            return;
+        }
+        let actions = paths
+            .iter()
+            .enumerate()
+            .map(|(i, path)| slimmy_core::plan::Action {
+                id: i as u32 + 1,
+                kind: ActionKind::FixAccess { path: path.clone() },
+                reason: "unmovable".into(),
+                ecosystem: None,
+                estimated_savings: 0,
+                risk: slimmy_core::plan::Risk::Low,
+                reversibility: slimmy_core::plan::Reversibility::Reversible,
+                selected: true,
+            })
+            .collect();
+        let plan = Plan { id: "fix-access".into(), created_at: slimmy_platform::now(), actions, skipped: Vec::new(), migration: None };
+        self.run(JobKind::FixAccess, cx, move |engine, sink, cancel| {
             let _lock = match engine.job_lock("slimmy desktop: fix access") {
                 Ok(lock) => lock,
                 Err(e) => return Finished::Failed(e),
             };
-            Finished::Optimize(Box::new(engine.apply(&plan, None, None, sink, cancel)))
+            Finished::FixAccess(Box::new(engine.apply(&plan, None, None, sink, cancel)), paths)
         });
+    }
+
+    /// Folders the last attempt could not move because the user may not empty them, and that
+    /// were not given back since: the newest entry of each folder decides.
+    pub fn blocked_paths(&self) -> Vec<PathBuf> {
+        let Some(data) = &self.data else { return Vec::new() };
+        let mut seen = HashSet::new();
+        let mut out = Vec::new();
+        for h in &data.history {
+            if !seen.insert(h.path.as_str()) {
+                continue;
+            }
+            let movable = matches!(h.kind.as_str(), "adopt-into-store" | "clean-directory" | "compress-native");
+            if h.outcome == "failed" && movable && h.code() == "permission-denied" {
+                out.push(PathBuf::from(&h.path));
+            }
+        }
+        out
     }
 
     pub fn optimize(&mut self, cx: &mut Context<Self>) {
@@ -1035,7 +1224,13 @@ impl AppState {
 
     // -- Quick actions -------------------------------------------------------------------------
 
-    fn quick(&mut self, cx: &mut Context<Self>, work: impl FnOnce(&Engine) -> Result<SharedString> + Send + 'static) {
+    /// A short action on a worker thread. While it runs, `key` is pending (its button waits);
+    /// its result is a toast.
+    fn quick(&mut self, key: &str, cx: &mut Context<Self>, work: impl FnOnce(&Engine) -> Result<SharedString> + Send + 'static) {
+        use crate::toast::{Level, Toast};
+        let key = key.to_string();
+        self.pending.insert(key.clone());
+        cx.notify();
         let (tx, rx) = futures::channel::oneshot::channel();
         std::thread::spawn(move || {
             let _ = tx.send(Engine::open(Layout::user()).and_then(|engine| work(&engine)));
@@ -1043,27 +1238,39 @@ impl AppState {
         cx.spawn(async move |this, cx| {
             let result = rx.await.unwrap_or(Err(Error::Cancelled));
             let _ = this.update(cx, |state, cx| {
-                state.flash = Some(match result {
-                    Ok(message) => (message, true),
-                    Err(e) => (e.to_string().into(), false),
-                });
+                state.pending.remove(&key);
+                let toast = match result {
+                    Ok(message) => Toast::new(format!("quick-{key}"), Level::Success, "check", message),
+                    Err(e) => {
+                        Toast::new(format!("quick-{key}"), Level::Danger, "alert", t(cx, "desk-action-failed")).body(crate::app::error_text(&e, cx))
+                    }
+                };
+                state.toast(toast, cx);
                 state.refresh(cx);
-                cx.notify();
             });
         })
         .detach();
     }
 
+    /// Show a tool setting in its new state at once, until the next read confirms it.
+    fn set_tuning_state(&mut self, id: &str, state: &str) {
+        if let Some(tuning) = self.data.as_mut().and_then(|d| d.tunings.iter_mut().find(|t| t.id == id)) {
+            tuning.state = state.to_string();
+        }
+    }
+
     /// Set a tool setting (`rust.dev-line-tables-only`) in its configuration file.
     pub fn apply_tuning(&mut self, id: String, cx: &mut Context<Self>) {
         let message = crate::state::t(cx, "desk-tune-applied");
-        self.quick(cx, move |engine| engine.apply_tuning(&id).map(|_| message));
+        self.set_tuning_state(&id, "applied");
+        self.quick(&format!("tuning-{id}"), cx, move |engine| engine.apply_tuning(&id).map(|_| message));
     }
 
     /// Put back what the setting held before Slimmy set it.
     pub fn undo_tuning(&mut self, id: String, cx: &mut Context<Self>) {
         let message = crate::state::t(cx, "desk-tune-undone");
-        self.quick(cx, move |engine| engine.undo_tuning(&id).map(|_| message));
+        self.set_tuning_state(&id, "available");
+        self.quick(&format!("tuning-{id}"), cx, move |engine| engine.undo_tuning(&id).map(|_| message));
     }
 
     pub fn pause_automation(&mut self, minutes: Option<u64>, cx: &mut Context<Self>) {
@@ -1071,7 +1278,8 @@ impl AppState {
             Some(m) => crate::state::f(cx, "desk-paused-for", &[("minutes", m.into())]),
             None => crate::state::t(cx, "daemon-paused"),
         };
-        self.quick(cx, move |engine| {
+        self.set_paused(true);
+        self.quick("pause", cx, move |engine| {
             let until = minutes.map(|m| slimmy_platform::now() + m as i64 * 60);
             match Client::connect(&socket(&engine.layout), "desktop") {
                 Ok(mut client) => {
@@ -1083,9 +1291,20 @@ impl AppState {
         });
     }
 
+    /// Show the automatic work paused or resumed at once, until the daemon says so.
+    fn set_paused(&mut self, paused: bool) {
+        if let Some(data) = &mut self.data {
+            match &mut data.daemon {
+                Daemon::Running(status) => status.paused = paused,
+                Daemon::NotRunning => data.paused_setting = if paused { "forever".into() } else { String::new() },
+            }
+        }
+    }
+
     pub fn resume_automation(&mut self, cx: &mut Context<Self>) {
         let message = crate::state::t(cx, "daemon-resumed");
-        self.quick(cx, move |engine| {
+        self.set_paused(false);
+        self.quick("pause", cx, move |engine| {
             match Client::connect(&socket(&engine.layout), "desktop") {
                 Ok(mut client) => {
                     client.ask(&Request::Resume)?;
@@ -1216,7 +1435,7 @@ impl AppState {
             }
         }
         self.update_docker_preview();
-        self.quick(cx, move |engine| {
+        self.quick("config", cx, move |engine| {
             change_config(engine, |config| {
                 for (key, value) in &changes {
                     config.set(key, value)?;
@@ -1234,7 +1453,7 @@ impl AppState {
         if let Some(data) = &mut self.data {
             edit_config_list(&mut data.config, key, &value, add);
         }
-        self.quick(cx, move |engine| {
+        self.quick("config", cx, move |engine| {
             change_config(engine, |config| {
                 edit_config_list(config, key, &value, add);
                 Ok(())
@@ -1263,7 +1482,7 @@ impl AppState {
         if let Some(data) = &mut self.data {
             let _ = apply(&mut data.config);
         }
-        self.quick(cx, move |engine| {
+        self.quick("config", cx, move |engine| {
             change_config(engine, apply)?;
             Ok(message)
         });
@@ -1279,7 +1498,7 @@ impl AppState {
     /// there is a single implementation of each.
     pub fn daemon_command(&mut self, args: &'static [&'static str], cx: &mut Context<Self>) {
         let message = crate::state::t(cx, "desk-done");
-        self.quick(cx, move |_| {
+        self.quick(&format!("daemon-{}", args.join("-")), cx, move |_| {
             let program = crate::sibling("slimmy").ok_or_else(|| Error::NotFound("slimmy".into()))?;
             let output = std::process::Command::new(&program)
                 .args(args)
@@ -1298,7 +1517,7 @@ impl AppState {
 
     pub fn clear_history(&mut self, cx: &mut Context<Self>) {
         let i18n = i18n(cx);
-        self.quick(cx, move |engine| {
+        self.quick("history", cx, move |engine| {
             let removed = engine.clear_history()?;
             Ok(i18n.get("history-cleared", &[("count", removed.into())]).into())
         });
@@ -1306,7 +1525,7 @@ impl AppState {
 
     pub fn export_history(&mut self, cx: &mut Context<Self>) {
         let i18n = i18n(cx);
-        self.quick(cx, move |engine| {
+        self.quick("export", cx, move |engine| {
             let csv = engine.export_history(true)?;
             let dir = dirs_download(&engine.env.home);
             let path = dir.join(format!("slimmy-history-{}.csv", slimmy_platform::now()));
@@ -1357,6 +1576,69 @@ fn edit_config_list(config: &mut Config, key: &str, value: &str, add: bool) {
         "docker.protect_images" => edit(&mut config.docker.protect_images, value.to_string(), add),
         "docker.protect_compose_projects" => edit(&mut config.docker.protect_compose_projects, value.to_string(), add),
         _ => {}
+    }
+}
+
+/// Follow the daemon's events, so that what it does shows at once: a connection that stays
+/// open on a worker thread, opened again after the daemon restarts.
+fn subscribe(cx: &mut Context<AppState>) {
+    use slimmy_ipc::Event;
+    let (tx, mut rx) = unbounded::<Event>();
+    std::thread::Builder::new()
+        .name("slimmy-events".into())
+        .spawn(move || {
+            let socket = socket(&Layout::user());
+            loop {
+                if let Ok(mut client) = Client::connect(&socket, "desktop") {
+                    let _ = client.call(&Request::Subscribe, &mut |event| {
+                        let _ = tx.unbounded_send(event);
+                    });
+                }
+                if tx.is_closed() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_secs(5));
+            }
+        })
+        .ok();
+    cx.spawn(async move |this, cx| {
+        while let Some(event) = rx.next().await {
+            if this.update(cx, |state, cx| state.daemon_event(event, cx)).is_err() {
+                break;
+            }
+        }
+    })
+    .detach();
+}
+
+impl AppState {
+    fn daemon_event(&mut self, event: slimmy_ipc::Event, cx: &mut Context<Self>) {
+        use slimmy_ipc::Event;
+        match event {
+            Event::Progress(progress) => self.daemon_progress = Some(progress),
+            Event::Status(status) => {
+                let Some(data) = &mut self.data else { return };
+                let was = match &data.daemon {
+                    Daemon::Running(old) => old.job.as_ref().map(|j| j.started_at),
+                    Daemon::NotRunning => None,
+                };
+                let now = status.job.as_ref().map(|j| j.started_at);
+                data.daemon = Daemon::Running(status);
+                if was != now {
+                    // A new job, or the end of one: its progress and its toast start over,
+                    // and what it changed is read again.
+                    self.daemon_progress = None;
+                    self.daemon_job_hidden = false;
+                    if now.is_none() {
+                        self.drop_toasts("busy", cx);
+                        self.start_queued(cx);
+                    }
+                    self.refresh(cx);
+                }
+            }
+            Event::Notice { .. } => self.refresh(cx),
+        }
+        cx.notify();
     }
 }
 

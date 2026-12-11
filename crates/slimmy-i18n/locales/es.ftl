@@ -690,6 +690,13 @@ desk-starting = Iniciando…
 desk-saved = Guardado.
 desk-done = Hecho.
 desk-dismiss = Cerrar
+desk-close = Cerrar
+desk-collapse = Contraer
+desk-expand = Expandir
+desk-notifications = Notificaciones
+desk-action-failed = No ha funcionado
+desk-open-activity = Abrir la actividad
+desk-waiting-daemon = Empieza en cuanto termine la comprobación automática.
 desk-cancel = Cancelar
 desk-continue = Continuar
 desk-pause = Pausar
@@ -756,7 +763,6 @@ desk-until-resumed = hasta que lo reanude
 desk-next-cycle = próxima comprobación { $time }
 desk-pause-hour = Pausar una hora
 desk-pause-hour-detail = Sin trabajo automático durante una hora; luego se reanuda solo.
-desk-pause-forever = Hasta que lo reanude
 desk-pause-forever-detail = Sin trabajo automático hasta que lo reanudes.
 desk-paused-for = { $minutes ->
     [one] El trabajo automático está en pausa durante { $minutes } minuto.
@@ -773,6 +779,7 @@ desk-service-uninstall = Dejar de iniciar con mi sesión
 desk-job-scan = Analizando
 desk-job-plan = Preparando el plan
 desk-job-optimize = Optimizando
+desk-job-fix-access = Devolviendo las carpetas
 desk-job-restore = Restaurando
 desk-job-repair = Reparando
 desk-job-verify = Verificando
@@ -782,6 +789,7 @@ desk-job-docker-cache-prune = Podando la caché de compilación
 desk-job-scan-failed = El análisis falló
 desk-job-plan-failed = No se pudo preparar el plan
 desk-job-optimize-failed = La optimización falló
+desk-job-fix-access-failed = No se han podido devolver las carpetas
 desk-job-restore-failed = La restauración falló
 desk-job-repair-failed = La reparación falló
 desk-job-verify-failed = La verificación falló
@@ -862,6 +870,21 @@ desk-tune-applied = Ajuste aplicado.
 desk-tune-undone = Ajuste restablecido como estaba.
 desk-tune-is-applied = Aplicado por Slimmy.
 desk-review-detail = Todavía no ha cambiado nada. Elija lo que Slimmy puede hacer, revise la lista y luego optimice.
+desk-review-and-optimize = Revisar y optimizar
+desk-ready-title =
+    { $count ->
+    [one] ≈ { $size } por ahorrar en { $count } carpeta
+    *[other] ≈ { $size } por ahorrar en { $count } carpetas
+    }
+desk-review-step-allow = Lo que Slimmy puede hacer
+desk-review-step-allow-detail = Nada cambia antes del último paso.
+desk-review-step-folders = Carpetas
+desk-review-step-folders-detail = Comprimido o compartido, cada archivo se queda donde está, y todo se puede deshacer.
+desk-review-step-deletions = Eliminaciones
+desk-review-step-deletions-detail = Solo se elimina lo que marque. Se puede regenerar, no deshacer.
+desk-review-step-confirm = Confirmar
+desk-review-step-confirm-detail = Cómo se mueven las carpetas y lo que cada disco debería recuperar.
+desk-plan-preparing = Se está preparando el plan a partir del último análisis.
 desk-last-scan = Último análisis { $time }
 desk-no-scan-yet = Aún no hay análisis
 desk-first-scan = Descubra qué se puede ahorrar
@@ -956,18 +979,23 @@ desk-plan-total = { $count ->
 }
 desk-optimize-now = Optimizar ahora
 desk-optimize-amount = Optimizar ≈ { $size }
-desk-optimize-detail = { $count ->
-    [one] Realizar ahora la acción seleccionada
-   *[other] Realizar ahora las { $count } acciones seleccionadas
-}{ $deletions ->
-    [0] .
-    [one] , con { $deletions } borrado.
-   *[other] , con { $deletions } borrados.
-}
 desk-optimize-project = Optimizar ahora
 desk-optimize-project-detail = Selecciona lo que ahorra espacio en este proyecto sin borrar nada, para confirmarlo en el panel. La revisión automática lo haría cuando el proyecto esté tranquilo.
 desk-fix-access-hint = Parte de esta carpeta pertenece a otro usuario, normalmente root porque la creó un contenedor Docker. Para evitarlo, ejecuta el contenedor con tu usuario (user: "$UID:$GID" en Compose).
 desk-fix-access-detail = Te devuelve la propiedad de esta carpeta. El sistema pide la contraseña de administrador; Slimmy nunca la ve.
+desk-fix-all = Devolver todo ({ $count })
+desk-fix-all-detail = Le devuelve de una vez todas las carpetas que no se pudieron mover. El sistema pide la contraseña de administrador como mucho una vez, y solo si otro usuario es dueño de una parte.
+desk-fixed =
+    { $count ->
+    [one] { $count } carpeta vuelve a ser suya
+    *[other] { $count } carpetas vuelven a ser suyas
+    }
+desk-fixed-password =
+    { $count ->
+    [one] { $count } necesitó la contraseña de administrador; las demás solo había que volver a abrirlas.
+    *[other] { $count } necesitaron la contraseña de administrador; las demás solo había que volver a abrirlas.
+    }
+desk-optimize-them = Optimizarlas ahora
 
 desk-projects-empty = Aún no hay proyectos
 desk-projects-subtitle = { $count ->

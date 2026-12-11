@@ -156,6 +156,17 @@ capture() { # theme
         fi
         import -window "$wid" "$out/$name-$1.png"
         echo "  $name-$1.png"
+        if [ "$name" = dashboard ]; then
+            # The review window (Ctrl+O), on its first step.
+            xdotool windowfocus --sync "$wid" key "ctrl+o"
+            sleep 3
+            xdotool mousemove --window "$wid" 2300 1580
+            sleep 1
+            import -window "$wid" "$out/review-$1.png"
+            echo "  review-$1.png"
+            xdotool windowfocus --sync "$wid" key Escape
+            sleep 1
+        fi
     done
     quit
     # The first-run guide, on its own launch.

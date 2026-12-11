@@ -690,6 +690,13 @@ desk-starting = Démarrage…
 desk-saved = Enregistré.
 desk-done = Terminé.
 desk-dismiss = Fermer
+desk-close = Fermer
+desk-collapse = Replier
+desk-expand = Déplier
+desk-notifications = Notifications
+desk-action-failed = Cela n'a pas fonctionné
+desk-open-activity = Ouvrir l'activité
+desk-waiting-daemon = Démarre dès que la vérification automatique est terminée.
 desk-cancel = Annuler
 desk-continue = Continuer
 desk-pause = Pause
@@ -756,7 +763,6 @@ desk-until-resumed = jusqu'à ce que vous repreniez
 desk-next-cycle = prochaine vérification { $time }
 desk-pause-hour = Pause d'une heure
 desk-pause-hour-detail = Aucun travail automatique pendant une heure ; il reprend tout seul.
-desk-pause-forever = Jusqu'à reprise
 desk-pause-forever-detail = Aucun travail automatique tant que vous ne le reprenez pas.
 desk-paused-for = { $minutes ->
     [one] Le travail automatique est en pause pour { $minutes } minute.
@@ -773,6 +779,7 @@ desk-service-uninstall = Ne plus démarrer avec ma session
 desk-job-scan = Analyse en cours
 desk-job-plan = Préparation du plan
 desk-job-optimize = Optimisation en cours
+desk-job-fix-access = Restitution des dossiers
 desk-job-restore = Restauration en cours
 desk-job-repair = Réparation en cours
 desk-job-verify = Vérification en cours
@@ -782,6 +789,7 @@ desk-job-docker-cache-prune = Élagage du cache de build
 desk-job-scan-failed = L'analyse a échoué
 desk-job-plan-failed = Le plan n'a pas pu être préparé
 desk-job-optimize-failed = L'optimisation a échoué
+desk-job-fix-access-failed = Les dossiers n'ont pas pu être restitués
 desk-job-restore-failed = La restauration a échoué
 desk-job-repair-failed = La réparation a échoué
 desk-job-verify-failed = La vérification a échoué
@@ -862,6 +870,21 @@ desk-tune-applied = Réglage appliqué.
 desk-tune-undone = Réglage remis comme avant.
 desk-tune-is-applied = Appliqué par Slimmy.
 desk-review-detail = Rien n'a encore changé. Choisissez ce que Slimmy peut faire, vérifiez la liste, puis optimisez.
+desk-review-and-optimize = Vérifier et optimiser
+desk-ready-title =
+    { $count ->
+    [one] ≈ { $size } à gagner dans { $count } dossier
+    *[other] ≈ { $size } à gagner dans { $count } dossiers
+    }
+desk-review-step-allow = Ce que Slimmy peut faire
+desk-review-step-allow-detail = Rien ne change avant la dernière étape.
+desk-review-step-folders = Dossiers
+desk-review-step-folders-detail = Compressé ou partagé, chaque fichier reste à sa place, et tout peut être annulé.
+desk-review-step-deletions = Suppressions
+desk-review-step-deletions-detail = Seul ce que vous cochez est supprimé. Cela se reconstruit, mais ne s'annule pas.
+desk-review-step-confirm = Confirmer
+desk-review-step-confirm-detail = Comment les dossiers sont déplacés, et ce que chaque disque devrait récupérer.
+desk-plan-preparing = Le plan est préparé à partir de la dernière analyse.
 desk-last-scan = Dernière analyse { $time }
 desk-no-scan-yet = Aucune analyse pour l'instant
 desk-first-scan = Découvrir ce qui peut être économisé
@@ -956,18 +979,23 @@ desk-plan-total = { $count ->
 }
 desk-optimize-now = Optimiser maintenant
 desk-optimize-amount = Optimiser ≈ { $size }
-desk-optimize-detail = { $count ->
-    [one] Effectuer maintenant l'action sélectionnée
-   *[other] Effectuer maintenant les { $count } actions sélectionnées
-}{ $deletions ->
-    [0] .
-    [one] , dont { $deletions } suppression.
-   *[other] , dont { $deletions } suppressions.
-}
 desk-optimize-project = Optimiser maintenant
 desk-optimize-project-detail = Sélectionne ce qui fait gagner de la place dans ce projet sans rien supprimer, à confirmer sur le tableau de bord. La vérification automatique le ferait une fois le projet au repos.
 desk-fix-access-hint = Une partie de ce dossier appartient à un autre utilisateur, en général root parce qu'un conteneur Docker l'a créée. Pour l'éviter, lancez le conteneur avec votre utilisateur (user: "$UID:$GID" dans Compose).
 desk-fix-access-detail = Vous rend propriétaire de ce dossier. Le système demande le mot de passe administrateur ; Slimmy ne le voit jamais.
+desk-fix-all = Tout restituer ({ $count })
+desk-fix-all-detail = Vous restitue d'un coup tous les dossiers qui n'ont pas pu être déplacés. Le système demande le mot de passe administrateur une fois au plus, et seulement si un autre utilisateur en possède une partie.
+desk-fixed =
+    { $count ->
+    [one] { $count } dossier vous appartient de nouveau
+    *[other] { $count } dossiers vous appartiennent de nouveau
+    }
+desk-fixed-password =
+    { $count ->
+    [one] { $count } a demandé le mot de passe administrateur ; les autres devaient seulement être rouverts.
+    *[other] { $count } ont demandé le mot de passe administrateur ; les autres devaient seulement être rouverts.
+    }
+desk-optimize-them = Les optimiser maintenant
 
 desk-projects-empty = Aucun projet pour l'instant
 desk-projects-subtitle = { $count ->

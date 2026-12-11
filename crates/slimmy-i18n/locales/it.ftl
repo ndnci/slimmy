@@ -690,6 +690,13 @@ desk-starting = Avvio…
 desk-saved = Salvato.
 desk-done = Fatto.
 desk-dismiss = Chiudi
+desk-close = Chiudi
+desk-collapse = Comprimi
+desk-expand = Espandi
+desk-notifications = Notifiche
+desk-action-failed = Non ha funzionato
+desk-open-activity = Apri l'attività
+desk-waiting-daemon = Parte appena il controllo automatico è finito.
 desk-cancel = Annulla
 desk-continue = Continua
 desk-pause = Pausa
@@ -756,7 +763,6 @@ desk-until-resumed = finché non riprendi
 desk-next-cycle = prossimo controllo { $time }
 desk-pause-hour = Pausa di un'ora
 desk-pause-hour-detail = Nessun lavoro automatico per un'ora; poi riprende da solo.
-desk-pause-forever = Finché non riprendo
 desk-pause-forever-detail = Nessun lavoro automatico finché non lo riprendi.
 desk-paused-for = { $minutes ->
     [one] Il lavoro automatico è in pausa per { $minutes } minuto.
@@ -773,6 +779,7 @@ desk-service-uninstall = Non avviare più con la mia sessione
 desk-job-scan = Analisi in corso
 desk-job-plan = Preparazione del piano
 desk-job-optimize = Ottimizzazione in corso
+desk-job-fix-access = Restituzione delle cartelle
 desk-job-restore = Ripristino in corso
 desk-job-repair = Riparazione in corso
 desk-job-verify = Verifica in corso
@@ -782,6 +789,7 @@ desk-job-docker-cache-prune = Sfoltimento della cache di build
 desk-job-scan-failed = L'analisi non è riuscita
 desk-job-plan-failed = Impossibile preparare il piano
 desk-job-optimize-failed = L'ottimizzazione non è riuscita
+desk-job-fix-access-failed = Non è stato possibile restituire le cartelle
 desk-job-restore-failed = Il ripristino non è riuscito
 desk-job-repair-failed = La riparazione non è riuscita
 desk-job-verify-failed = La verifica non è riuscita
@@ -862,6 +870,21 @@ desk-tune-applied = Impostazione applicata.
 desk-tune-undone = Impostazione rimessa com'era.
 desk-tune-is-applied = Applicata da Slimmy.
 desk-review-detail = Non è ancora cambiato nulla. Scegli cosa può fare Slimmy, controlla l'elenco, poi ottimizza.
+desk-review-and-optimize = Rivedi e ottimizza
+desk-ready-title =
+    { $count ->
+    [one] ≈ { $size } da risparmiare in { $count } cartella
+    *[other] ≈ { $size } da risparmiare in { $count } cartelle
+    }
+desk-review-step-allow = Cosa può fare Slimmy
+desk-review-step-allow-detail = Nulla cambia prima dell'ultimo passo.
+desk-review-step-folders = Cartelle
+desk-review-step-folders-detail = Compresso o condiviso, ogni file resta dov'è, e tutto si può annullare.
+desk-review-step-deletions = Eliminazioni
+desk-review-step-deletions-detail = Si elimina solo ciò che spunti. Si può rigenerare, non annullare.
+desk-review-step-confirm = Conferma
+desk-review-step-confirm-detail = Come si spostano le cartelle e cosa dovrebbe recuperare ogni disco.
+desk-plan-preparing = Il piano viene preparato dall'ultima analisi.
 desk-last-scan = Ultima analisi { $time }
 desk-no-scan-yet = Nessuna analisi finora
 desk-first-scan = Scopri cosa si può risparmiare
@@ -956,18 +979,23 @@ desk-plan-total = { $count ->
 }
 desk-optimize-now = Ottimizza ora
 desk-optimize-amount = Ottimizza ≈ { $size }
-desk-optimize-detail = { $count ->
-    [one] Esegui ora l'azione selezionata
-   *[other] Esegui ora le { $count } azioni selezionate
-}{ $deletions ->
-    [0] .
-    [one] , di cui { $deletions } eliminazione.
-   *[other] , di cui { $deletions } eliminazioni.
-}
 desk-optimize-project = Ottimizza ora
 desk-optimize-project-detail = Seleziona ciò che fa risparmiare spazio in questo progetto senza eliminare nulla, da confermare nella panoramica. Il controllo automatico lo farebbe quando il progetto è inattivo.
 desk-fix-access-hint = Parte di questa cartella appartiene a un altro utente, di solito root perché l'ha creata un container Docker. Per evitarlo, avvia il container con il tuo utente (user: "$UID:$GID" in Compose).
 desk-fix-access-detail = Ti rende di nuovo proprietario di questa cartella. Il sistema chiede la password di amministratore; Slimmy non la vede mai.
+desk-fix-all = Restituisci tutto ({ $count })
+desk-fix-all-detail = Ti restituisce in una volta tutte le cartelle che non è stato possibile spostare. Il sistema chiede la password di amministratore al massimo una volta, e solo se un altro utente ne possiede una parte.
+desk-fixed =
+    { $count ->
+    [one] { $count } cartella è di nuovo tua
+    *[other] { $count } cartelle sono di nuovo tue
+    }
+desk-fixed-password =
+    { $count ->
+    [one] { $count } ha richiesto la password di amministratore; le altre andavano solo riaperte.
+    *[other] { $count } hanno richiesto la password di amministratore; le altre andavano solo riaperte.
+    }
+desk-optimize-them = Ottimizzale ora
 
 desk-projects-empty = Ancora nessun progetto
 desk-projects-subtitle = { $count ->

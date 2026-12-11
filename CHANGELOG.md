@@ -7,6 +7,44 @@ contain breaking changes; they are always called out.
 
 ## [Unreleased]
 
+### Changed
+
+- **Desktop: the review is a window of steps.** The dashboard sums up the plan in one line;
+  **Review and optimize** (or Ctrl/⌘ + O) opens what Slimmy may do, the folders, the deletions
+  when there are any, then the confirmation. Each line of the plan fits on one line: why it is
+  proposed and whether it can be undone are small icons that explain themselves on hover.
+  Large groups start closed and every group opens and closes.
+- **Desktop: messages at the bottom right.** The running operation shows there with its progress
+  bar, pause and cancel; its result follows with what to do next ("Optimize them now", "Try
+  again", "Open activity"). Information goes away by itself, errors stay until closed, and every
+  message can be closed. The banner at the top of the window, which could not be closed, is gone.
+- **Desktop: live.** The application follows the daemon's events: what the automatic work does
+  shows at once, with its progress. An operation asked for while the daemon works waits for it
+  and starts by itself, instead of failing with "busy". Quick actions (pause, a tool setting)
+  show at once and their button turns while they run. The sidebar status is one line with icons.
+  Settings sections have icons.
+- **Moves save space by default**: the space-saving move is recommended and listed first;
+  "Copy first" stays a choice. The disk no longer needs room for a whole copy.
+- **Notifications are grouped**: on Linux, notices of the same kind replace each other with a
+  count; elsewhere a kind is shown at most once every ten minutes. Several folders that cannot
+  be opened make one notice. The application no longer notifies while its window is in use.
+
+### Added
+
+- **Give all back**: next to the activity filter, every folder that could not be moved because
+  another user owns part of it is given back at once, with the administrator's password asked
+  once at most. The result says how many needed it, and offers to optimize them.
+
+### Fixed
+
+- **Mounted folders no longer show as drives** in file managers (GNOME Files and other GIO
+  clients). Folders mounted before the update keep showing until they are mounted again, for
+  instance when the daemon restarts.
+- **Faster start**: asking a mounted folder for its free space no longer reads the whole store's
+  statistics (about 0.4 s per folder, several seconds for `slimmy status` with many folders).
+  The desktop opens with the plan of the last scan and adds Docker's part afterwards.
+- Giving files back no longer reports "Saved 0 B" nor discards the plan under review.
+
 ## [0.4.0] - 2026-12-11
 
 ### Fixed

@@ -30,6 +30,28 @@ pub const SECTIONS: [&str; 16] = [
     "recovery",
 ];
 
+/// The icon of a section of the settings.
+fn section_icon(key: &str) -> &'static str {
+    match key {
+        "general" => "settings",
+        "automation" => "clock",
+        "locations" => "folder",
+        "exclusions" => "eye-off",
+        "backends" => "layers",
+        "compression" => "compress",
+        "dedup" => "duplicate",
+        "docker" => "docker",
+        "performance" => "gauge",
+        "notifications" => "bell",
+        "appearance" => "palette",
+        "language" => "globe",
+        "privacy" => "shield",
+        "updates" => "download",
+        "advanced" => "squares",
+        _ => "lifebuoy",
+    }
+}
+
 /// A label above a control.
 pub fn labelled(label: SharedString, control: AnyElement, cx: &App) -> impl IntoElement {
     div()
@@ -175,7 +197,11 @@ pub fn render(view: &View, cx: &App) -> AnyElement {
                 .focus_visible(|s| s.border_color(t_.focus))
                 .when(on, |el| el.bg(t_.surface).font_weight(FontWeight::SEMIBOLD).text_color(t_.text))
                 .when(!on, |el| el.text_color(t_.text_muted).hover(|s| s.bg(t_.hover)))
-                .child(label)
+                .flex()
+                .items_center()
+                .gap(rems(0.55))
+                .child(ui::icon(section_icon(key), 1.0, if on { t_.accent_text } else { t_.text_muted }))
+                .child(div().flex_1().truncate().child(label))
                 .on_click(move |e, w, cx| go(e, w, cx))
         }));
     let body = ui::card(cx)
@@ -672,10 +698,7 @@ fn updates(view: &View, cx: &App) -> Vec<AnyElement> {
         let copy = view.act_with_app(move |state, cx| {
             cx.write_to_clipboard(gpui::ClipboardItem::new_string(command.clone()));
             let copied = t(cx, "desk-update-copied");
-            state.update(cx, |s, cx| {
-                s.flash = Some((copied, true));
-                cx.notify();
-            });
+            state.update(cx, |s, cx| s.toast(crate::toast::Toast::new("quick-copy", crate::toast::Level::Success, "copy", copied), cx));
         });
         actions = actions.child(button("update-copy", t(cx, "desk-update-copy-command")).ghost().icon("copy").on_click(copy));
     }

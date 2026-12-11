@@ -690,6 +690,13 @@ desk-starting = Wird gestartet…
 desk-saved = Gespeichert.
 desk-done = Erledigt.
 desk-dismiss = Schließen
+desk-close = Schließen
+desk-collapse = Einklappen
+desk-expand = Ausklappen
+desk-notifications = Benachrichtigungen
+desk-action-failed = Das hat nicht geklappt
+desk-open-activity = Aktivität öffnen
+desk-waiting-daemon = Startet, sobald die automatische Prüfung fertig ist.
 desk-cancel = Abbrechen
 desk-continue = Fortsetzen
 desk-pause = Pausieren
@@ -756,7 +763,6 @@ desk-until-resumed = bis Sie fortsetzen
 desk-next-cycle = nächste Prüfung { $time }
 desk-pause-hour = Eine Stunde pausieren
 desk-pause-hour-detail = Eine Stunde lang keine automatische Arbeit; danach geht es von selbst weiter.
-desk-pause-forever = Bis ich fortsetze
 desk-pause-forever-detail = Keine automatische Arbeit, bis Sie sie fortsetzen.
 desk-paused-for = { $minutes ->
     [one] Die automatische Arbeit ist für { $minutes } Minute pausiert.
@@ -773,6 +779,7 @@ desk-service-uninstall = Nicht mehr mit meiner Sitzung starten
 desk-job-scan = Analyse läuft
 desk-job-plan = Plan wird erstellt
 desk-job-optimize = Optimierung läuft
+desk-job-fix-access = Ordner werden zurückgegeben
 desk-job-restore = Wiederherstellung läuft
 desk-job-repair = Reparatur läuft
 desk-job-verify = Prüfung läuft
@@ -782,6 +789,7 @@ desk-job-docker-cache-prune = Build-Cache wird bereinigt
 desk-job-scan-failed = Die Analyse ist fehlgeschlagen
 desk-job-plan-failed = Der Plan konnte nicht erstellt werden
 desk-job-optimize-failed = Die Optimierung ist fehlgeschlagen
+desk-job-fix-access-failed = Die Ordner konnten nicht zurückgegeben werden
 desk-job-restore-failed = Die Wiederherstellung ist fehlgeschlagen
 desk-job-repair-failed = Die Reparatur ist fehlgeschlagen
 desk-job-verify-failed = Die Prüfung ist fehlgeschlagen
@@ -862,6 +870,21 @@ desk-tune-applied = Einstellung angewendet.
 desk-tune-undone = Einstellung zurückgesetzt.
 desk-tune-is-applied = Von Slimmy angewendet.
 desk-review-detail = Noch hat sich nichts geändert. Wählen Sie, was Slimmy tun darf, prüfen Sie die Liste und optimieren Sie dann.
+desk-review-and-optimize = Prüfen und optimieren
+desk-ready-title =
+    { $count ->
+    [one] ≈ { $size } lassen sich in { $count } Ordner sparen
+    *[other] ≈ { $size } lassen sich in { $count } Ordnern sparen
+    }
+desk-review-step-allow = Was Slimmy tun darf
+desk-review-step-allow-detail = Vor dem letzten Schritt ändert sich nichts.
+desk-review-step-folders = Ordner
+desk-review-step-folders-detail = Komprimiert oder geteilt bleibt jede Datei, wo sie ist, und alles lässt sich rückgängig machen.
+desk-review-step-deletions = Löschungen
+desk-review-step-deletions-detail = Gelöscht wird nur, was Sie ankreuzen. Es lässt sich neu erzeugen, aber nicht rückgängig machen.
+desk-review-step-confirm = Bestätigen
+desk-review-step-confirm-detail = Wie die Ordner verschoben werden und was jede Festplatte zurückbekommen sollte.
+desk-plan-preparing = Der Plan wird aus dem letzten Scan erstellt.
 desk-last-scan = Letzte Analyse { $time }
 desk-no-scan-yet = Noch keine Analyse
 desk-first-scan = Herausfinden, was sich sparen lässt
@@ -956,18 +979,23 @@ desk-plan-total = { $count ->
 }
 desk-optimize-now = Jetzt optimieren
 desk-optimize-amount = Optimieren ≈ { $size }
-desk-optimize-detail = { $count ->
-    [one] Die ausgewählte Aktion jetzt ausführen
-   *[other] Die { $count } ausgewählten Aktionen jetzt ausführen
-}{ $deletions ->
-    [0] .
-    [one] , davon { $deletions } Löschung.
-   *[other] , davon { $deletions } Löschungen.
-}
 desk-optimize-project = Jetzt optimieren
 desk-optimize-project-detail = Wählt aus, was in diesem Projekt Platz spart, ohne etwas zu löschen; bestätigt wird auf der Übersicht. Die automatische Prüfung täte es, sobald das Projekt ruht.
 desk-fix-access-hint = Ein Teil dieses Ordners gehört einem anderen Benutzer, meist root, weil ein Docker-Container ihn erzeugt hat. Um das zu vermeiden, starten Sie den Container mit Ihrem Benutzer (user: "$UID:$GID" in Compose).
 desk-fix-access-detail = Macht Sie wieder zum Eigentümer dieses Ordners. Das System fragt nach dem Administratorpasswort; Slimmy sieht es nie.
+desk-fix-all = Alle zurückgeben ({ $count })
+desk-fix-all-detail = Gibt Ihnen alle Ordner, die nicht verschoben werden konnten, auf einmal zurück. Das System fragt höchstens einmal nach dem Administratorpasswort, und nur wenn ein Teil einem anderen Benutzer gehört.
+desk-fixed =
+    { $count ->
+    [one] { $count } Ordner gehört wieder Ihnen
+    *[other] { $count } Ordner gehören wieder Ihnen
+    }
+desk-fixed-password =
+    { $count ->
+    [one] { $count } brauchte das Administratorpasswort; die anderen mussten nur wieder geöffnet werden.
+    *[other] { $count } brauchten das Administratorpasswort; die anderen mussten nur wieder geöffnet werden.
+    }
+desk-optimize-them = Jetzt optimieren
 
 desk-projects-empty = Noch keine Projekte
 desk-projects-subtitle = { $count ->

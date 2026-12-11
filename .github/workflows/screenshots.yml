@@ -1,13 +1,27 @@
 # Takes the screenshots shown in the README and the documentation: the desktop application on
-# a virtual display, light and dark, over a demo workspace built on the runner. The result is an
-# artifact to review before it is committed; nothing is published from here.
+# a virtual display, light and dark, over a demo workspace built on the runner. Whenever the
+# application or its texts change on main, the new images are committed to
+# docs/public/screenshots, so that the README always shows the current version. The path filter
+# leaves the screenshots out, so that their own commit does not start the workflow again.
 name: Screenshots
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - crates/slimmy-desktop/**
+      - crates/slimmy-i18n/locales/**
+      - .github/scripts/screenshots.sh
+      - .github/scripts/presentation.py
+      - .github/workflows/screenshots.yml
 
 permissions:
   contents: read
+
+concurrency:
+  group: screenshots
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -16,6 +30,8 @@ jobs:
   capture:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,3 +60,22 @@ jobs:
         with:
           name: screenshots
           path: ${{ runner.temp }}/screenshots
+      - name: Commit the new images
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shots="$RUNNER_TEMP/screenshots"
+          for f in "$shots"/*.png; do cp "$f" docs/public/screenshots/; done
+          git add docs/public/screenshots
+          if git diff --cached --quiet; then
+            echo "The screenshots did not change."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "docs(screenshots): update from ${GITHUB_SHA::7} [skip ci]"
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          # main may have moved during the capture: the images go on top of it.
+          git fetch -q "$remote" main
+          git rebase -q FETCH_HEAD
+          git push -q "$remote" HEAD:main

@@ -6,6 +6,10 @@ use slimmy_core::Config;
 
 pub fn finished(kind: &JobKind, finished: &Finished, config: Option<&Config>, cx: &mut App) {
     let Some(config) = config else { return };
+    // Someone looking at the window reads its toast: a notification would say it twice.
+    if cx.active_window().is_some() {
+        return;
+    }
     let n = &config.notifications;
     if !n.enabled {
         return;

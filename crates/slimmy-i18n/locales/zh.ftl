@@ -606,6 +606,13 @@ desk-starting = 正在启动…
 desk-saved = 已保存。
 desk-done = 完成。
 desk-dismiss = 关闭
+desk-close = 关闭
+desk-collapse = 收起
+desk-expand = 展开
+desk-notifications = 通知
+desk-action-failed = 操作未成功
+desk-open-activity = 打开活动
+desk-waiting-daemon = 自动检查完成后立即开始。
 desk-cancel = 取消
 desk-continue = 继续
 desk-pause = 暂停
@@ -672,7 +679,6 @@ desk-until-resumed = 直到您恢复
 desk-next-cycle = 下次检查 { $time }
 desk-pause-hour = 暂停一小时
 desk-pause-hour-detail = 一小时内不做自动工作；之后会自动恢复。
-desk-pause-forever = 直到我恢复
 desk-pause-forever-detail = 在你恢复之前不做自动工作。
 desk-paused-for = 自动工作已暂停 { $minutes } 分钟。
 desk-service = 随会话启动
@@ -686,6 +692,7 @@ desk-service-uninstall = 不再随我的会话启动
 desk-job-scan = 正在扫描
 desk-job-plan = 正在准备计划
 desk-job-optimize = 正在优化
+desk-job-fix-access = 正在归还文件夹
 desk-job-restore = 正在还原
 desk-job-repair = 正在修复
 desk-job-verify = 正在校验
@@ -695,6 +702,7 @@ desk-job-docker-cache-prune = 正在精简构建缓存
 desk-job-scan-failed = 扫描失败
 desk-job-plan-failed = 无法准备计划
 desk-job-optimize-failed = 优化失败
+desk-job-fix-access-failed = 无法归还文件夹
 desk-job-restore-failed = 还原失败
 desk-job-repair-failed = 修复失败
 desk-job-verify-failed = 校验失败
@@ -746,6 +754,21 @@ desk-tune-applied = 设置已应用。
 desk-tune-undone = 设置已恢复原样。
 desk-tune-is-applied = 已由 Slimmy 应用。
 desk-review-detail = 目前尚未更改任何内容。选择 Slimmy 可以做的事，检查列表，然后优化。
+desk-review-and-optimize = 检查并优化
+desk-ready-title =
+    { $count ->
+    [one] 可在 { $count } 个文件夹中节省 ≈ { $size }
+    *[other] 可在 { $count } 个文件夹中节省 ≈ { $size }
+    }
+desk-review-step-allow = Slimmy 可以做什么
+desk-review-step-allow-detail = 最后一步之前不会有任何改动。
+desk-review-step-folders = 文件夹
+desk-review-step-folders-detail = 无论压缩还是共享，每个文件都留在原处，且均可撤销。
+desk-review-step-deletions = 删除
+desk-review-step-deletions-detail = 只删除您勾选的内容。可以重新生成，但无法撤销。
+desk-review-step-confirm = 确认
+desk-review-step-confirm-detail = 文件夹如何移动，以及每个磁盘预计收回多少空间。
+desk-plan-preparing = 正在根据上次扫描准备计划。
 desk-last-scan = 上次扫描 { $time }
 desk-no-scan-yet = 尚未扫描
 desk-first-scan = 看看能节省多少
@@ -809,14 +832,23 @@ desk-plan-empty-detail = 找到的所有内容都已优化、正在使用、受�
 desk-plan-total = { $count } 个操作，约 { $size }
 desk-optimize-now = 立即优化
 desk-optimize-amount = 优化 ≈ { $size }
-desk-optimize-detail = 立即执行选中的 { $count } 个操作{ $deletions ->
-    [0] 。
-   *[other] ，其中 { $deletions } 个为删除。
-}
 desk-optimize-project = 立即优化
 desk-optimize-project-detail = 选中此项目中无需删除即可节省空间的内容，在概览中确认。自动检查会在项目空闲时执行。
 desk-fix-access-hint = 此文件夹的一部分属于另一个用户，通常是 root，因为它由 Docker 容器创建。为避免这种情况，请以你的用户运行容器（Compose 中的 user: "$UID:$GID"）。
 desk-fix-access-detail = 让你重新成为此文件夹的所有者。系统会询问管理员密码；Slimmy 永远看不到它。
+desk-fix-all = 全部归还（{ $count }）
+desk-fix-all-detail = 一次性将所有无法移动的文件夹归还给您。系统最多只询问一次管理员密码，且仅在其中有部分属于其他用户时才询问。
+desk-fixed =
+    { $count ->
+    [one] { $count } 个文件夹已归还给您
+    *[other] { $count } 个文件夹已归还给您
+    }
+desk-fixed-password =
+    { $count ->
+    [one] 其中 { $count } 个需要管理员密码；其余只需重新开放权限。
+    *[other] 其中 { $count } 个需要管理员密码；其余只需重新开放权限。
+    }
+desk-optimize-them = 立即优化
 
 desk-projects-empty = 尚无项目
 desk-projects-subtitle = { $time } 的扫描找到 { $count } 个项目

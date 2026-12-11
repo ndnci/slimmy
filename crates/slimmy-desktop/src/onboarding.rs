@@ -439,7 +439,7 @@ fn step_content(o: &Onboarding, step: usize, view: &View, cx: &App) -> AnyElemen
             card.child(ui::section(t(cx, "desk-ecosystems-title"), cx)).child(ui::muted(names.join(" · "), cx)).into_any_element()
         }
         7 => ui::card(cx).child(review::allowed_switches(view, cx)).child(ui::small(t(cx, "desk-onb-allowed-note"), cx)).into_any_element(),
-        8 => ui::card(cx).child(review::plan(view, data.config.appearance.show_technical_details, cx)).into_any_element(),
+        8 => ui::card(cx).child(review::plan(view, data.config.appearance.show_technical_details, &review::CATEGORIES, cx)).into_any_element(),
         9 => {
             let Some(plan) = view.s.plan.as_ref() else { return div().into_any_element() };
             let selected = plan.selected().count() as u64;

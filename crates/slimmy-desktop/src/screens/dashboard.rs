@@ -1,7 +1,7 @@
 //! The dashboard: where space goes, what Slimmy saved (measured), what it could still save
 //! (estimated, and labelled so), and the main actions.
 
-use super::{cell, grid, header, review};
+use super::{cell, grid, header};
 use crate::app::View;
 use crate::state::{Screen, f, i18n, t};
 use crate::ui::{self, button, size, theme};
@@ -15,34 +15,32 @@ pub fn render(view: &View, cx: &App) -> AnyElement {
     let t_ = theme(cx).clone();
     let scan = data.last_scan.as_deref();
     let busy = view.s.busy();
-    let technical = data.config.appearance.show_technical_details;
 
     let subtitle = match scan {
         Some(s) => f(cx, "desk-last-scan", &[("time", i18n.date_time(s.started_at).as_str().into())]),
         None => t(cx, "desk-no-scan-yet"),
     };
     let scan_now = view.act(|s, cx| s.scan(ScanMode::Quick, Vec::new(), cx));
-    // Two actions: look again, and carry out what is ticked in the plan below. Pausing the
-    // automatic work lives with its status, at the bottom of the sidebar.
+    // Two actions: look again, and review what the plan proposes before carrying it out.
+    // Pausing the automatic work lives with its status, at the bottom of the sidebar.
     let selected = view.s.plan.as_ref().map_or(0, |p| p.selected().count());
     let savings = view.s.plan.as_ref().map_or(0, |p| p.estimated_savings());
-    let (deletions, _) = view.s.selected_deletions();
-    let optimize = view.act(|s, cx| s.optimize(cx));
+    let review = view.act(|s, cx| s.open_review(cx));
     let actions = vec![
         button("scan", t(cx, "desk-scan")).icon("search").disabled(busy).description(t(cx, "desk-scan-detail")).on_click(scan_now).into_any_element(),
         button(
             "optimize",
-            if selected > 0 { f(cx, "desk-optimize-amount", &[("size", i18n.bytes(savings).as_str().into())]) } else { t(cx, "desk-optimize-now") },
+            if selected > 0 {
+                f(cx, "desk-optimize-amount", &[("size", i18n.bytes(savings).as_str().into())])
+            } else {
+                t(cx, "desk-review-and-optimize")
+            },
         )
         .primary()
         .icon("bolt")
-        .disabled(busy || selected == 0)
-        .description(if selected == 0 {
-            t(cx, "desk-nothing-selected")
-        } else {
-            f(cx, "desk-optimize-detail", &[("count", (selected as u64).into()), ("deletions", (deletions as u64).into())])
-        })
-        .on_click(optimize)
+        .disabled(scan.is_none())
+        .description(t(cx, "desk-review-detail"))
+        .on_click(review)
         .into_any_element(),
     ];
 
@@ -117,15 +115,33 @@ pub fn render(view: &View, cx: &App) -> AnyElement {
             cx,
         )));
 
-    let review_card = view.s.plan.is_some().then(|| {
-        ui::card(cx)
-            .child(ui::heading(t(cx, "desk-review-title"), 2, cx))
-            .child(ui::muted(t(cx, "desk-review-detail"), cx))
-            .child(review::allowed_switches(view, cx))
-            .child(ui::divider(cx))
-            .child(review::plan(view, technical, cx))
-            .child(ui::divider(cx))
-            .child(review::footer(view, cx))
+    // What the plan proposes, in one line; the list itself opens in the review window.
+    let ready_card = view.s.plan.as_ref().filter(|p| !p.actions.is_empty()).map(|plan| {
+        let folders = plan.actions.iter().filter_map(|a| crate::state::action_path(&a.kind)).collect::<std::collections::HashSet<_>>().len();
+        let open = view.act(|s, cx| s.open_review(cx));
+        ui::card(cx).child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(rems(1.))
+                .child(ui::icon("bolt", 1.5, t_.accent_text))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w(rems(16.))
+                        .gap(rems(0.2))
+                        .child(div().text_size(rems(size::LEAD)).font_weight(FontWeight::SEMIBOLD).child(f(
+                            cx,
+                            "desk-ready-title",
+                            &[("size", i18n.bytes(plan.estimated_savings()).as_str().into()), ("count", (folders as u64).into())],
+                        )))
+                        .child(ui::small(t(cx, "desk-review-detail"), cx)),
+                )
+                .child(button("review-open", t(cx, "desk-review-and-optimize")).primary().icon("chevron-right").on_click(open)),
+        )
     });
 
     div()
@@ -133,7 +149,6 @@ pub fn render(view: &View, cx: &App) -> AnyElement {
         .flex_col()
         .gap(rems(1.2))
         .child(header(t(cx, "desk-nav-dashboard"), Some(subtitle), actions, cx))
-        .when_some(crate::app::outcome(view, cx), |el, o| el.child(o))
         .when(data.rule_warnings > 0, |el| {
             el.child(ui::notice(t_.warning, "alert", f(cx, "desk-rule-warnings", &[("count", (data.rule_warnings as u64).into())]), None, cx))
         })
@@ -155,7 +170,7 @@ pub fn render(view: &View, cx: &App) -> AnyElement {
             )
         })
         .child(stats)
-        .when_some(review_card, |el, c| el.child(c))
+        .when_some(ready_card, |el, c| el.child(c))
         .when_some(tunings(view, cx), |el, c| el.child(c))
         .child(grid().child(cell(24., cx).child(chart(view, cx))).child(cell(18., cx).child(ecosystems(view, cx))))
         .child(grid().child(cell(18., cx).child(health(view, cx))).child(cell(24., cx).child(recent(view, cx))))
@@ -310,15 +325,18 @@ fn tunings(view: &View, cx: &App) -> Option<Div> {
         let key = format!("tuning-{}", tuning.id.replace('.', "-"));
         let id = tuning.id.clone();
         let applied = tuning.state == "applied";
+        let pending = view.s.pending.contains(&format!("tuning-{id}"));
         let action: AnyElement = if applied {
             button(SharedString::from(format!("untune-{id}")), t(cx, "desk-tune-undo"))
                 .icon("undo")
+                .loading(pending)
                 .on_click(view.act(move |s, cx| s.undo_tuning(id.clone(), cx)))
                 .into_any_element()
         } else {
             button(SharedString::from(format!("tune-{id}")), t(cx, "desk-tune-apply"))
                 .primary()
                 .icon("check")
+                .loading(pending)
                 .on_click(view.act(move |s, cx| s.apply_tuning(id.clone(), cx)))
                 .into_any_element()
         };

@@ -606,6 +606,13 @@ desk-starting = 起動中…
 desk-saved = 保存しました。
 desk-done = 完了しました。
 desk-dismiss = 閉じる
+desk-close = 閉じる
+desk-collapse = 折りたたむ
+desk-expand = 展開
+desk-notifications = 通知
+desk-action-failed = うまくいきませんでした
+desk-open-activity = アクティビティを開く
+desk-waiting-daemon = 自動チェックが終わり次第開始します。
 desk-cancel = キャンセル
 desk-continue = 続行
 desk-pause = 一時停止
@@ -672,7 +679,6 @@ desk-until-resumed = 再開するまで
 desk-next-cycle = 次回の確認 { $time }
 desk-pause-hour = 1 時間一時停止
 desk-pause-hour-detail = 1 時間は自動処理をしません。その後は自動で再開します。
-desk-pause-forever = 再開するまで
 desk-pause-forever-detail = 再開するまで自動処理をしません。
 desk-paused-for = 自動作業を { $minutes } 分間一時停止しています。
 desk-service = セッションと同時に起動
@@ -686,6 +692,7 @@ desk-service-uninstall = セッションと同時に起動しない
 desk-job-scan = スキャン中
 desk-job-plan = プランを準備中
 desk-job-optimize = 最適化中
+desk-job-fix-access = フォルダーを戻しています
 desk-job-restore = 復元中
 desk-job-repair = 修復中
 desk-job-verify = 検証中
@@ -695,6 +702,7 @@ desk-job-docker-cache-prune = ビルドキャッシュを削減中
 desk-job-scan-failed = スキャンに失敗しました
 desk-job-plan-failed = プランを準備できませんでした
 desk-job-optimize-failed = 最適化に失敗しました
+desk-job-fix-access-failed = フォルダーを戻せませんでした
 desk-job-restore-failed = 復元に失敗しました
 desk-job-repair-failed = 修復に失敗しました
 desk-job-verify-failed = 検証に失敗しました
@@ -746,6 +754,21 @@ desk-tune-applied = 設定を適用しました。
 desk-tune-undone = 設定を元に戻しました。
 desk-tune-is-applied = Slimmy が適用済み。
 desk-review-detail = まだ何も変更されていません。Slimmy に許可する操作を選び、一覧を確認してから最適化してください。
+desk-review-and-optimize = 確認して最適化
+desk-ready-title =
+    { $count ->
+    [one] { $count } 個のフォルダーで ≈ { $size } 節約できます
+    *[other] { $count } 個のフォルダーで ≈ { $size } 節約できます
+    }
+desk-review-step-allow = Slimmy に許可すること
+desk-review-step-allow-detail = 最後のステップまで何も変更されません。
+desk-review-step-folders = フォルダー
+desk-review-step-folders-detail = 圧縮しても共有しても、ファイルはその場所に残り、元に戻せます。
+desk-review-step-deletions = 削除
+desk-review-step-deletions-detail = チェックしたものだけが削除されます。再生成はできますが、元に戻せません。
+desk-review-step-confirm = 確認
+desk-review-step-confirm-detail = フォルダーの移動方法と、各ディスクで空く見込みの容量。
+desk-plan-preparing = 前回のスキャンから計画を準備しています。
 desk-last-scan = 前回のスキャン { $time }
 desk-no-scan-yet = まだスキャンしていません
 desk-first-scan = 節約できる量を確認
@@ -809,14 +832,23 @@ desk-plan-empty-detail = 見つかったものはすべて最適化済み、使�
 desk-plan-total = { $count } 件の操作、約 { $size }
 desk-optimize-now = 今すぐ最適化
 desk-optimize-amount = 最適化 ≈ { $size }
-desk-optimize-detail = 選択した { $count } 件の操作を今すぐ実行{ $deletions ->
-    [0] します。
-   *[other] します（うち削除 { $deletions } 件）。
-}
 desk-optimize-project = 今すぐ最適化
 desk-optimize-project-detail = このプロジェクトで何も削除せずに容量を節約できるものを選択し、ダッシュボードで確認します。自動チェックならプロジェクトが落ち着いた時に行います。
 desk-fix-access-hint = このフォルダーの一部は別のユーザーの所有です。多くは Docker コンテナーが作成したため root です。防ぐには、コンテナーを自分のユーザーで実行してください（Compose で user: "$UID:$GID"）。
 desk-fix-access-detail = このフォルダーの所有者をあなたに戻します。システムが管理者パスワードを尋ねます。Slimmy がそれを見ることはありません。
+desk-fix-all = すべて戻す（{ $count }）
+desk-fix-all-detail = 移動できなかったフォルダーをまとめてあなたに戻します。管理者パスワードを求められるのは最大 1 回で、他のユーザーが一部を所有している場合だけです。
+desk-fixed =
+    { $count ->
+    [one] { $count } 個のフォルダーがあなたのものに戻りました
+    *[other] { $count } 個のフォルダーがあなたのものに戻りました
+    }
+desk-fixed-password =
+    { $count ->
+    [one] { $count } 個に管理者パスワードが必要でした。ほかは開き直すだけで済みました。
+    *[other] { $count } 個に管理者パスワードが必要でした。ほかは開き直すだけで済みました。
+    }
+desk-optimize-them = 今すぐ最適化
 
 desk-projects-empty = まだプロジェクトはありません
 desk-projects-subtitle = { $time } のスキャンで { $count } 件のプロジェクトを検出

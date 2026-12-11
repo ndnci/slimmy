@@ -606,6 +606,13 @@ desk-starting = Başlatılıyor…
 desk-saved = Kaydedildi.
 desk-done = Tamam.
 desk-dismiss = Kapat
+desk-close = Kapat
+desk-collapse = Daralt
+desk-expand = Genişlet
+desk-notifications = Bildirimler
+desk-action-failed = Bu işe yaramadı
+desk-open-activity = Etkinliği aç
+desk-waiting-daemon = Otomatik denetim biter bitmez başlar.
 desk-cancel = İptal
 desk-continue = Devam et
 desk-pause = Duraklat
@@ -672,7 +679,6 @@ desk-until-resumed = siz sürdürene kadar
 desk-next-cycle = sonraki kontrol { $time }
 desk-pause-hour = Bir saat duraklat
 desk-pause-hour-detail = Bir saat otomatik iş yok; sonra kendiliğinden devam eder.
-desk-pause-forever = Ben sürdürene kadar
 desk-pause-forever-detail = Siz sürdürene kadar otomatik iş yok.
 desk-paused-for = { $minutes ->
     [one] Otomatik iş { $minutes } dakika duraklatıldı.
@@ -689,6 +695,7 @@ desk-service-uninstall = Oturumumla artık başlatma
 desk-job-scan = Taranıyor
 desk-job-plan = Plan hazırlanıyor
 desk-job-optimize = İyileştiriliyor
+desk-job-fix-access = Klasörler size geri veriliyor
 desk-job-restore = Geri yükleniyor
 desk-job-repair = Onarılıyor
 desk-job-verify = Doğrulanıyor
@@ -698,6 +705,7 @@ desk-job-docker-cache-prune = Derleme önbelleği küçültülüyor
 desk-job-scan-failed = Tarama başarısız oldu
 desk-job-plan-failed = Plan hazırlanamadı
 desk-job-optimize-failed = İyileştirme başarısız oldu
+desk-job-fix-access-failed = Klasörler geri verilemedi
 desk-job-restore-failed = Geri yükleme başarısız oldu
 desk-job-repair-failed = Onarım başarısız oldu
 desk-job-verify-failed = Doğrulama başarısız oldu
@@ -778,6 +786,21 @@ desk-tune-applied = Ayar uygulandı.
 desk-tune-undone = Ayar eski haline getirildi.
 desk-tune-is-applied = Slimmy tarafından uygulandı.
 desk-review-detail = Henüz hiçbir şey değişmedi. Slimmy'nin neler yapabileceğini seçin, listeyi kontrol edin, sonra iyileştirin.
+desk-review-and-optimize = İncele ve optimize et
+desk-ready-title =
+    { $count ->
+    [one] { $count } klasörde ≈ { $size } kazanılabilir
+    *[other] { $count } klasörde ≈ { $size } kazanılabilir
+    }
+desk-review-step-allow = Slimmy'nin yapabilecekleri
+desk-review-step-allow-detail = Son adımdan önce hiçbir şey değişmez.
+desk-review-step-folders = Klasörler
+desk-review-step-folders-detail = Sıkıştırılsa da paylaşılsa da her dosya yerinde kalır ve her biri geri alınabilir.
+desk-review-step-deletions = Silmeler
+desk-review-step-deletions-detail = Yalnızca işaretledikleriniz silinir. Yeniden oluşturulabilir, geri alınamaz.
+desk-review-step-confirm = Onayla
+desk-review-step-confirm-detail = Klasörlerin nasıl taşınacağı ve her diskin ne kazanacağı.
+desk-plan-preparing = Plan son taramadan hazırlanıyor.
 desk-last-scan = Son tarama { $time }
 desk-no-scan-yet = Henüz tarama yok
 desk-first-scan = Nelerin kazanılabileceğini görün
@@ -872,14 +895,23 @@ desk-plan-total = { $count ->
 }
 desk-optimize-now = Şimdi iyileştir
 desk-optimize-amount = İyileştir ≈ { $size }
-desk-optimize-detail = Seçili { $count } işlemi şimdi yap{ $deletions ->
-    [0] .
-   *[other] ; bunların { $deletions } tanesi silme.
-}
 desk-optimize-project = Şimdi iyileştir
 desk-optimize-project-detail = Bu projede hiçbir şey silmeden yer kazandıranları seçer; onayı panoda verirsiniz. Otomatik denetim bunu proje sakinleşince yapardı.
 desk-fix-access-hint = Bu klasörün bir kısmı başka bir kullanıcıya, genellikle bir Docker kapsayıcısı oluşturduğu için root'a ait. Bunu önlemek için kapsayıcıyı kendi kullanıcınızla çalıştırın (Compose'da user: "$UID:$GID").
 desk-fix-access-detail = Sizi bu klasörün yeniden sahibi yapar. Sistem yönetici parolasını sorar; Slimmy onu asla görmez.
+desk-fix-all = Tümünü geri ver ({ $count })
+desk-fix-all-detail = Taşınamayan tüm klasörleri tek seferde size geri verir. Sistem yönetici parolasını en fazla bir kez ve yalnızca bir kısmı başka bir kullanıcıya aitse sorar.
+desk-fixed =
+    { $count ->
+    [one] { $count } klasör yeniden sizin
+    *[other] { $count } klasör yeniden sizin
+    }
+desk-fixed-password =
+    { $count ->
+    [one] { $count } tanesi yönetici parolası gerektirdi; diğerlerinin yalnızca yeniden açılması gerekiyordu.
+    *[other] { $count } tanesi yönetici parolası gerektirdi; diğerlerinin yalnızca yeniden açılması gerekiyordu.
+    }
+desk-optimize-them = Şimdi optimize et
 
 desk-projects-empty = Henüz proje yok
 desk-projects-subtitle = { $count ->

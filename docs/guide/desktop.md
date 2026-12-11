@@ -73,6 +73,7 @@ you start the optimization:
 
 <div class="sl-shots">
 <Screenshot name="dashboard" alt="Dashboard screen of Slimmy" caption="Dashboard: measured savings, disk usage and what could still be saved." />
+<Screenshot name="review" alt="Review window of Slimmy" caption="The review window, one step at a time, before anything changes." />
 <Screenshot name="projects" alt="Projects screen of Slimmy" caption="Projects: what was found in each project, and what is managed." />
 <Screenshot name="docker" alt="Docker screen of Slimmy" caption="Docker: images, containers, volumes and build cache, read from the Engine." />
 <Screenshot name="storage" alt="Storage screen of Slimmy" caption="Storage: volumes, the methods available on each, and the stores." />
@@ -83,28 +84,40 @@ you start the optimization:
 
 The screenshots are taken by the [Screenshots workflow](https://github.com/ndnci/slimmy/actions/workflows/screenshots.yml)
 on a GitHub-hosted runner, with real projects built there and the runner's own Docker Engine.
+It runs again whenever the desktop application or its texts change on `main`, and commits the
+new images, so that they always show the current version.
 
-Other shortcuts: <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>R</kbd> or <kbd>F5</kbd> refreshes,
+Other shortcuts: <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>O</kbd> opens the review of the plan,
+<kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>R</kbd> or <kbd>F5</kbd> refreshes,
 <kbd>Esc</kbd> closes a dialog, <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>W</kbd> closes the window,
 <kbd>F11</kbd> switches to full screen,
 <kbd>Tab</kbd> and <kbd>Shift</kbd> + <kbd>Tab</kbd> move the focus.
 
 ## Reviewing a plan
 
-The dashboard shows the plan built from the last scan as soon as the application opens:
-every proposed action with its estimated saving, its risk and whether it can be undone.
-Nothing has changed at that point. Compression and deduplication are selected by default;
-deleting a rebuildable folder is never ticked for you, and each deletion is ticked one by one,
-which is the only confirmation it needs. **Optimize ≈ size** carries out what is ticked.
+The dashboard sums up the plan built from the last scan in one line (what could be saved, in
+how many folders). **Review and optimize**, or <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>O</kbd>,
+opens it in a window of steps; nothing has changed until its last step:
+
+1. **What Slimmy may do**: compression, sharing identical files, deletions, Docker.
+2. **Folders**: every proposed compression and sharing, one line each, with its estimated
+   saving. Small icons say why it is proposed and whether it can be undone; rest the pointer
+   on one for the words. Groups of more than ten lines start closed; the chevron opens them.
+3. **Deletions**, when the plan offers any. Deleting a rebuildable folder is never ticked for
+   you, and each deletion is ticked one by one, which is the only confirmation it needs.
+4. **Confirm**: how folders move, and what each disk should get back. **Optimize now**
+   carries out what is ticked.
+
 Estimates are labelled as such; the history afterwards shows sizes measured on disk.
-**Optimize now** in a project's details does the same for that project alone.
+**Optimize now** in a project's details opens the same window for that project alone.
 
 A folder that holds files another user owns (most often `root`, because a Docker container
 created them) cannot be moved or deleted by you, and a move would stop halfway. The plan lists
 **Give the files back to you** first for it: the system asks for the administrator's password
 in its own dialog (Slimmy never sees it), makes you the owner again, and the actions that
-needed it follow. The same fix is offered in the activity log next to the failure. To keep it
-from happening, run the container with your user (`user: "${UID}:${GID}"` in Compose).
+needed it follow. The same fix is offered in the activity log next to the failure, and
+**Give all back** next to the history filter fixes every such folder at once, with one password
+at most. To keep it from happening, run the container with your user (`user: "${UID}:${GID}"` in Compose).
 
 * The box at the top selects or clears every compression and deduplication at once, and each
   category has its own box. A box that is partly ticked shows a dash. Deletions are never part
@@ -135,6 +148,15 @@ keeps running. There is no tray icon on macOS and Windows yet.
 
 Notifications report the end of an automatic run with the space saved, errors, and volumes
 that run short of space. Each kind can be turned off in **Settings → Notifications**.
+Notifications of the same kind do not pile up: on Linux the last one is updated and counts
+them, "(3)"; elsewhere a kind is shown at most once every ten minutes, and the next one says how
+many came meanwhile. Several folders that cannot be opened at once make a single notification.
+
+While the window is open, what happens shows at its bottom right instead: the operation in
+progress with its progress bar (and pause and cancel when it can stop safely), what the
+automatic work is doing, and each result with what can be done next. Information goes away
+after a few seconds, not while the pointer rests on it; errors stay until closed. An operation
+asked for while the automatic work runs waits for it and starts by itself.
 
 ## Appearance and accessibility
 

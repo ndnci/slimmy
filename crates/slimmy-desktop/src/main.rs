@@ -13,6 +13,7 @@ mod onboarding;
 mod screens;
 mod state;
 mod theme;
+mod toast;
 mod tray;
 mod ui;
 

@@ -125,6 +125,10 @@ Automatic work never deletes: there is no setting for it.
 | `on_completion` | `true` | When an automatic run saved space. |
 | `on_error` | `true` | When something failed. |
 | `on_disk_pressure` | `true` | When a volume runs short of space (at most once a day per volume). |
+| `on_cycle_start` | `false` | When an automatic check starts. |
+
+Notifications of the same kind are grouped: on Linux the last one is replaced and counts them;
+elsewhere a kind is shown at most once every ten minutes, the next one saying how many came.
 
 ## `[appearance]`
 

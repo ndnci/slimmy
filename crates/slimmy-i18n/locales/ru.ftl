@@ -636,6 +636,13 @@ desk-starting = Запуск…
 desk-saved = Сохранено.
 desk-done = Готово.
 desk-dismiss = Закрыть
+desk-close = Закрыть
+desk-collapse = Свернуть
+desk-expand = Развернуть
+desk-notifications = Уведомления
+desk-action-failed = Не получилось
+desk-open-activity = Открыть журнал
+desk-waiting-daemon = Начнётся, как только закончится автоматическая проверка.
 desk-cancel = Отмена
 desk-continue = Продолжить
 desk-pause = Пауза
@@ -702,7 +709,6 @@ desk-until-resumed = пока вы не возобновите
 desk-next-cycle = следующая проверка { $time }
 desk-pause-hour = Пауза на час
 desk-pause-hour-detail = Час без автоматической работы; потом она возобновится сама.
-desk-pause-forever = Пока не возобновлю
 desk-pause-forever-detail = Без автоматической работы, пока вы её не возобновите.
 desk-paused-for = { $minutes ->
     [one] Автоматическая работа приостановлена на { $minutes } минуту.
@@ -721,6 +727,7 @@ desk-service-uninstall = Больше не запускать вместе с с
 desk-job-scan = Сканирование
 desk-job-plan = Подготовка плана
 desk-job-optimize = Оптимизация
+desk-job-fix-access = Возврат папок
 desk-job-restore = Восстановление
 desk-job-repair = Исправление
 desk-job-verify = Проверка
@@ -730,6 +737,7 @@ desk-job-docker-cache-prune = Сокращение кэша сборки
 desk-job-scan-failed = Сканирование не удалось
 desk-job-plan-failed = Не удалось подготовить план
 desk-job-optimize-failed = Оптимизация не удалась
+desk-job-fix-access-failed = Не удалось вернуть папки
 desk-job-restore-failed = Восстановление не удалось
 desk-job-repair-failed = Исправление не удалось
 desk-job-verify-failed = Проверка не удалась
@@ -781,6 +789,21 @@ desk-tune-applied = Настройка применена.
 desk-tune-undone = Настройка возвращена как была.
 desk-tune-is-applied = Применено Slimmy.
 desk-review-detail = Пока ничего не изменилось. Выберите, что может делать Slimmy, проверьте список и запустите оптимизацию.
+desk-review-and-optimize = Проверить и оптимизировать
+desk-ready-title =
+    { $count ->
+    [one] ≈ { $size } можно сэкономить в { $count } папке
+    *[other] ≈ { $size } можно сэкономить в папках: { $count }
+    }
+desk-review-step-allow = Что может делать Slimmy
+desk-review-step-allow-detail = До последнего шага ничего не меняется.
+desk-review-step-folders = Папки
+desk-review-step-folders-detail = Сжатые или общие, файлы остаются на своих местах, и всё можно отменить.
+desk-review-step-deletions = Удаления
+desk-review-step-deletions-detail = Удаляется только отмеченное. Это можно пересоздать, но не отменить.
+desk-review-step-confirm = Подтверждение
+desk-review-step-confirm-detail = Как перемещаются папки и сколько должен получить каждый диск.
+desk-plan-preparing = План готовится по последнему сканированию.
 desk-last-scan = Последнее сканирование { $time }
 desk-no-scan-yet = Сканирований ещё не было
 desk-first-scan = Узнайте, что можно сэкономить
@@ -844,14 +867,23 @@ desk-plan-empty-detail = Всё найденное уже оптимизиров
 desk-plan-total = Действий: { $count }, около { $size }
 desk-optimize-now = Оптимизировать сейчас
 desk-optimize-amount = Оптимизировать ≈ { $size }
-desk-optimize-detail = Выполнить выбранные действия сейчас: { $count }{ $deletions ->
-    [0] .
-   *[other] , из них удалений: { $deletions }.
-}
 desk-optimize-project = Оптимизировать сейчас
 desk-optimize-project-detail = Выбирает то, что экономит место в этом проекте без удаления, для подтверждения на главной странице. Автоматическая проверка сделает это, когда проект будет в покое.
 desk-fix-access-hint = Часть этой папки принадлежит другому пользователю, обычно root, потому что её создал контейнер Docker. Чтобы этого избежать, запускайте контейнер от своего пользователя (user: "$UID:$GID" в Compose).
 desk-fix-access-detail = Снова делает вас владельцем этой папки. Система запросит пароль администратора; Slimmy его никогда не видит.
+desk-fix-all = Вернуть все ({ $count })
+desk-fix-all-detail = Возвращает вам сразу все папки, которые не удалось переместить. Система спросит пароль администратора не более одного раза и только если частью владеет другой пользователь.
+desk-fixed =
+    { $count ->
+    [one] { $count } папка снова ваша
+    *[other] Папок снова ваших: { $count }
+    }
+desk-fixed-password =
+    { $count ->
+    [one] Пароль администратора понадобился для { $count }; остальные нужно было лишь снова открыть.
+    *[other] Пароль администратора понадобился для { $count }; остальные нужно было лишь снова открыть.
+    }
+desk-optimize-them = Оптимизировать сейчас
 
 desk-projects-empty = Проектов пока нет
 desk-projects-subtitle = Проектов найдено сканированием { $time }: { $count }

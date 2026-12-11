@@ -97,9 +97,6 @@ pub fn render(view: &View, cx: &App) -> AnyElement {
         Daemon::NotRunning => now = now.child(ui::field(t(cx, "desk-scheduled"), t(cx, "desk-daemon-off-detail"), cx)),
     }
     page = page.child(now);
-    if let Some(outcome) = crate::app::outcome(view, cx) {
-        page = page.child(outcome);
-    }
 
     // Interrupted operations.
     let interrupted: Vec<_> = data.managed.iter().filter(|m| m.state == "migrating").collect();
@@ -125,6 +122,9 @@ pub fn render(view: &View, cx: &App) -> AnyElement {
         .collect();
     let entries: Vec<_> = data.history.iter().filter(|h| filter == "all" || h.outcome == filter).collect();
     let failures = data.history.iter().filter(|h| h.outcome == "failed").count();
+    // Every folder the user may not empty, given back at once: one password at most.
+    let blocked = view.s.blocked_paths();
+    let fixing = view.s.job.as_ref().is_some_and(|j| j.kind == crate::state::JobKind::FixAccess);
     let w = [1.5, 1.6, 3.0, 1.0, 1.5, 1.0];
     let mut tbl =
         table(cx).id("history").role(Role::Table).aria_label(t(cx, "history-title")).aria_row_count(entries.len() + 1).child(ui::header_row(
@@ -173,7 +173,7 @@ pub fn render(view: &View, cx: &App) -> AnyElement {
             let movable = matches!(h.kind.as_str(), "adopt-into-store" | "clean-directory" | "compress-native");
             if code == "permission-denied" && movable && is_latest {
                 let path = PathBuf::from(&h.path);
-                let fix = view.act(move |s, cx| s.fix_access(path.clone(), cx));
+                let fix = view.act(move |s, cx| s.fix_access(vec![path.clone()], cx));
                 row = row.child(
                     div()
                         .w_full()
@@ -205,14 +205,26 @@ pub fn render(view: &View, cx: &App) -> AnyElement {
             .flex_col()
             .gap(rems(0.7))
             .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .justify_between()
-                    .gap(rems(0.6))
-                    .child(ui::heading(t(cx, "history-title"), 2, cx))
-                    .child(ui::segmented("history-filter", options, filter, t(cx, "desk-filter"), cx)),
+                div().flex().flex_wrap().items_center().justify_between().gap(rems(0.6)).child(ui::heading(t(cx, "history-title"), 2, cx)).child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap(rems(0.6))
+                        .when(!blocked.is_empty(), |el| {
+                            let count = blocked.len() as u64;
+                            let fix = view.act(move |s, cx| s.fix_access(blocked.clone(), cx));
+                            el.child(
+                                button("fix-all", f(cx, "desk-fix-all", &[("count", count.into())]))
+                                    .icon("lock")
+                                    .disabled(busy)
+                                    .loading(fixing)
+                                    .description(t(cx, "desk-fix-all-detail"))
+                                    .on_click(fix),
+                            )
+                        })
+                        .child(ui::segmented("history-filter", options, filter, t(cx, "desk-filter"), cx)),
+                ),
             )
             .when(failures > 0, |el| {
                 el.child(ui::small(f(cx, "desk-failures", &[("count", (failures as u64).into()), ("total", data.totals.operations.into())]), cx))

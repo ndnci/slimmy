@@ -6,8 +6,8 @@
 
 use crate::theme::{Theme, Tone};
 use gpui::{
-    AnyElement, App, ClickEvent, Div, ElementId, FontWeight, Hsla, IntoElement, ParentElement, PathBuilder, Pixels, Role, SharedString, Stateful,
-    Styled, Svg, Toggled, Window, canvas, div, point, prelude::*, px, relative, rems, svg,
+    AnimationExt, AnyElement, AnyView, App, AppContext, ClickEvent, Context, Div, ElementId, FontWeight, Hsla, IntoElement, ParentElement,
+    PathBuilder, Pixels, Render, Role, SharedString, Stateful, Styled, Svg, Toggled, Window, canvas, div, point, prelude::*, px, relative, rems, svg,
 };
 use std::rc::Rc;
 
@@ -20,6 +20,38 @@ pub fn theme(cx: &App) -> &Theme {
 /// A monochrome icon from `assets/icons`, tinted with `color`.
 pub fn icon(name: &str, size: f32, color: Hsla) -> Svg {
     svg().path(SharedString::from(format!("icons/{name}.svg"))).size(rems(size)).flex_none().text_color(color)
+}
+
+/// The text shown when the pointer rests on an element.
+pub struct Tip(SharedString);
+
+impl Render for Tip {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = theme(cx);
+        div()
+            .max_w(rems(24.))
+            .px(rems(0.6))
+            .py(rems(0.35))
+            .rounded(px(7.))
+            .bg(t.text)
+            .text_color(t.bg)
+            .text_size(rems(size::SMALL))
+            .line_height(relative(1.4))
+            .shadow_md()
+            .child(self.0.clone())
+    }
+}
+
+/// A tooltip builder for `.tooltip(...)`: `text` in a small box near the pointer.
+pub fn tip(text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    let text = text.into();
+    move |_, cx| cx.new(|_| Tip(text.clone())).into()
+}
+
+/// A small icon that says what it means when the pointer rests on it (and to screen readers).
+pub fn icon_tip(id: impl Into<ElementId>, name: &str, color: Hsla, text: impl Into<SharedString>) -> Stateful<Div> {
+    let text = text.into();
+    div().id(id).role(Role::Image).aria_label(text.clone()).flex_none().p(rems(0.15)).child(icon(name, 0.95, color)).tooltip(tip(text))
 }
 
 /// Text sizes, in rems of the user's text scale.
@@ -73,17 +105,33 @@ pub fn card(cx: &App) -> Div {
 }
 
 /// A label above a large number, and an optional line of context below.
-pub fn stat(label: impl Into<SharedString>, value: impl Into<SharedString>, detail: Option<SharedString>, cx: &App) -> Div {
+/// The detail shows when the pointer rests on the figure, and is read with it.
+pub fn stat(label: impl Into<SharedString>, value: impl Into<SharedString>, detail: Option<SharedString>, cx: &App) -> Stateful<Div> {
     let t = theme(cx);
+    let label = label.into();
+    let value = value.into();
     div()
+        .id(SharedString::from(format!("stat-{label}")))
+        .role(Role::Group)
+        .aria_label(SharedString::from(format!("{label}: {value}")))
+        .when_some(detail.clone(), |el, d| el.aria_description(capitalized(d)))
         .flex()
         .flex_col()
         .gap(rems(0.25))
         .min_w(rems(9.))
         .flex_1()
-        .child(div().text_size(rems(size::SMALL)).text_color(t.text_muted).child(label.into()))
-        .child(div().text_size(rems(size::TITLE + 0.2)).font_weight(FontWeight::SEMIBOLD).text_color(t.text).child(value.into()))
-        .when_some(detail, |el, detail| el.child(div().text_size(rems(size::SMALL)).text_color(t.text_faint).child(capitalized(detail))))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(rems(0.3))
+                .text_size(rems(size::SMALL))
+                .text_color(t.text_muted)
+                .child(label)
+                .when(detail.is_some(), |el| el.child(icon("info", 0.8, t.text_faint))),
+        )
+        .child(div().text_size(rems(size::TITLE + 0.2)).font_weight(FontWeight::SEMIBOLD).text_color(t.text).child(value))
+        .when_some(detail, |el, d| el.tooltip(tip(capitalized(d))))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,6 +151,10 @@ pub struct Button {
     variant: Variant,
     disabled: bool,
     large: bool,
+    /// Only the icon shows; the label is the tooltip and what screen readers say.
+    icon_only: bool,
+    /// What it started is under way: a turning icon, and no second click.
+    loading: bool,
     description: Option<SharedString>,
     on_click: Option<Handler>,
 }
@@ -115,9 +167,18 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Butto
         variant: Variant::Secondary,
         disabled: false,
         large: false,
+        icon_only: false,
+        loading: false,
         description: None,
         on_click: None,
     }
+}
+
+/// A square button with only an icon: `label` shows on hover and is read by screen readers.
+pub fn icon_button(id: impl Into<ElementId>, name: &'static str, label: impl Into<SharedString>) -> Button {
+    let mut b = button(id, label).icon(name).ghost();
+    b.icon_only = true;
+    b
 }
 
 impl Button {
@@ -151,6 +212,11 @@ impl Button {
         self
     }
 
+    pub fn loading(mut self, loading: bool) -> Self {
+        self.loading = loading;
+        self
+    }
+
     pub fn description(mut self, text: impl Into<SharedString>) -> Self {
         self.description = Some(text.into());
         self
@@ -171,12 +237,27 @@ impl RenderOnce for Button {
             Variant::Ghost => (gpui::transparent_black(), t.text_muted, t.hover, gpui::transparent_black()),
             Variant::Danger => (t.surface, t.danger.fg, t.danger.bg, t.danger.fg),
         };
-        let disabled = self.disabled;
+        let disabled = self.disabled || self.loading;
+        let glyph: Option<AnyElement> = if self.loading {
+            let spinner = icon("refresh", 1.0, fg);
+            Some(if cx.reduce_motion() {
+                spinner.into_any_element()
+            } else {
+                spinner
+                    .with_animation("spin", gpui::Animation::new(std::time::Duration::from_millis(900)).repeat(), |svg, delta| {
+                        svg.with_transformation(gpui::Transformation::rotate(gpui::percentage(delta)))
+                    })
+                    .into_any_element()
+            })
+        } else {
+            self.icon.map(|name| icon(name, 1.0, fg).into_any_element())
+        };
         div()
             .id(self.id)
             .role(Role::Button)
             .aria_label(self.label.clone())
-            .when_some(self.description, |el, d| el.aria_description(d))
+            .when_some(self.description.clone(), |el, d| el.aria_description(d))
+            .when_some(self.description.or_else(|| self.icon_only.then(|| self.label.clone())), |el, d| el.tooltip(tip(d)))
             .focusable()
             .tab_stop(true)
             .flex()
@@ -184,7 +265,8 @@ impl RenderOnce for Button {
             .items_center()
             .justify_center()
             .gap(rems(0.45))
-            .px(rems(if self.large { 1.4 } else { 0.85 }))
+            .when(self.icon_only, |el| el.w(rems(if self.large { 2.75 } else { 2.15 })))
+            .when(!self.icon_only, |el| el.px(rems(if self.large { 1.4 } else { 0.85 })))
             .h(rems(if self.large { 2.75 } else { 2.15 }))
             .rounded(px(8.))
             .border_1()
@@ -197,8 +279,8 @@ impl RenderOnce for Button {
             .focus_visible(|s| s.border_2().border_color(t.focus))
             .when(disabled, |el| el.opacity(0.5))
             .when(!disabled, |el| el.cursor_pointer().hover(|s| s.bg(hover)))
-            .when_some(self.icon, |el, name| el.child(icon(name, 1.0, fg)))
-            .child(self.label)
+            .children(glyph)
+            .when(!self.icon_only, |el| el.child(self.label))
             .when_some(self.on_click.filter(|_| !disabled), |el, f| el.on_click(move |e, w, cx| f(e, w, cx)))
     }
 }
@@ -387,6 +469,148 @@ pub fn tristate(
             el.child(div().flex_none().text_size(rems(size::BODY)).font_weight(FontWeight::MEDIUM).text_color(t.text).child(text))
         })
         .on_click(move |e, w, cx| f(e, w, cx))
+}
+
+/// A checkbox row on one line: the box, the label, then small trailing elements (icons with
+/// tooltips, a size) on the right. What a description would say goes in those tooltips.
+pub fn check_row(
+    id: impl Into<ElementId>,
+    check: Check,
+    label: impl Into<SharedString>,
+    description: Option<SharedString>,
+    trailing: Vec<AnyElement>,
+    f: Handler,
+    cx: &App,
+) -> Stateful<Div> {
+    let t = theme(cx).clone();
+    let label = label.into();
+    let filled = check != Check::Off;
+    div()
+        .id(id)
+        .role(Role::CheckBox)
+        .aria_label(label.clone())
+        .aria_toggled(match check {
+            Check::On => Toggled::True,
+            Check::Off => Toggled::False,
+            Check::Mixed => Toggled::Mixed,
+        })
+        .when_some(description, |el, d| el.aria_description(d))
+        .focusable()
+        .tab_stop(true)
+        .flex()
+        .items_center()
+        .gap(rems(0.6))
+        .py(rems(0.35))
+        .px(rems(0.5))
+        .rounded(px(8.))
+        .border_2()
+        .border_color(gpui::transparent_black())
+        .cursor_pointer()
+        .hover(|s| s.bg(t.hover))
+        .focus_visible(|s| s.border_color(t.focus))
+        .child(
+            div()
+                .size(rems(1.1))
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(4.))
+                .border_1()
+                .border_color(if filled { t.accent } else { t.border_strong })
+                .bg(if filled { t.accent } else { t.surface })
+                .when(check == Check::On, |el| el.child(icon("check", 0.8, t.on_accent)))
+                .when(check == Check::Mixed, |el| el.child(icon("minus", 0.8, t.on_accent))),
+        )
+        .child(div().flex_1().min_w(px(0.)).truncate().text_size(rems(size::BODY)).text_color(t.text).child(label))
+        .child(div().flex().flex_none().items_center().gap(rems(0.35)).children(trailing))
+        .on_click(move |e, w, cx| f(e, w, cx))
+}
+
+/// A dialog over the window: a title with a close button, a body that scrolls, and a footer.
+#[allow(clippy::too_many_arguments)]
+pub fn modal(
+    id: &str,
+    title: impl Into<SharedString>,
+    close_label: SharedString,
+    on_close: Handler,
+    header: Option<AnyElement>,
+    body: AnyElement,
+    footer: AnyElement,
+    cx: &App,
+) -> Stateful<Div> {
+    let t = theme(cx).clone();
+    let title = title.into();
+    let close = on_close.clone();
+    div()
+        .id(SharedString::from(format!("{id}-overlay")))
+        .absolute()
+        .inset_0()
+        .occlude()
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(gpui::black().opacity(0.45))
+        .child(
+            div()
+                .id(SharedString::from(id.to_string()))
+                .role(Role::Dialog)
+                .aria_label(title.clone())
+                .flex()
+                .flex_col()
+                .w(rems(52.))
+                .max_w(relative(0.94))
+                .max_h(relative(0.92))
+                .rounded(px(12.))
+                .bg(t.surface)
+                .border_1()
+                .border_color(t.border_strong)
+                .shadow_lg()
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(rems(0.8))
+                        .px(rems(1.4))
+                        .pt(rems(1.2))
+                        .pb(rems(0.9))
+                        .border_b_1()
+                        .border_color(t.border)
+                        .child(div().flex().items_center().gap(rems(0.6)).child(div().flex_1().child(heading(title, 2, cx))).child(
+                            icon_button(SharedString::from(format!("{id}-close")), "close", close_label).on_click(move |e, w, cx| close(e, w, cx)),
+                        ))
+                        .children(header),
+                )
+                .child(
+                    div()
+                        .id(SharedString::from(format!("{id}-body")))
+                        .flex_1()
+                        .min_h(px(0.))
+                        .overflow_y_scroll()
+                        .px(rems(1.4))
+                        .py(rems(1.1))
+                        .child(body),
+                )
+                .child(div().px(rems(1.4)).py(rems(0.9)).border_t_1().border_color(t.border).child(footer)),
+        )
+}
+
+/// Steps as pills, the current one long: where a guided sequence stands.
+pub fn stepper(current: usize, count: usize, label: impl Into<SharedString>, cx: &App) -> Stateful<Div> {
+    let t = theme(cx).clone();
+    div()
+        .id("stepper")
+        .role(Role::ProgressIndicator)
+        .aria_label(label.into())
+        .aria_numeric_value((current + 1) as f64)
+        .aria_min_numeric_value(1.0)
+        .aria_max_numeric_value(count as f64)
+        .flex()
+        .items_center()
+        .gap(rems(0.3))
+        .children((0..count).map(move |i| {
+            div().h(rems(0.42)).rounded(px(999.)).w(rems(if i == current { 1.6 } else { 0.5 })).bg(if i <= current { t.accent } else { t.track })
+        }))
 }
 
 /// A choice among a few options, as a row of buttons where the chosen one is marked.

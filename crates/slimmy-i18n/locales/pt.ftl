@@ -690,6 +690,13 @@ desk-starting = A iniciar…
 desk-saved = Guardado.
 desk-done = Concluído.
 desk-dismiss = Fechar
+desk-close = Fechar
+desk-collapse = Recolher
+desk-expand = Expandir
+desk-notifications = Notificações
+desk-action-failed = Não funcionou
+desk-open-activity = Abrir a atividade
+desk-waiting-daemon = Começa assim que a verificação automática terminar.
 desk-cancel = Cancelar
 desk-continue = Continuar
 desk-pause = Pausar
@@ -756,7 +763,6 @@ desk-until-resumed = até retomar
 desk-next-cycle = próxima verificação { $time }
 desk-pause-hour = Pausar uma hora
 desk-pause-hour-detail = Nenhum trabalho automático durante uma hora; depois volta sozinho.
-desk-pause-forever = Até eu retomar
 desk-pause-forever-detail = Nenhum trabalho automático até você retomá-lo.
 desk-paused-for = { $minutes ->
     [one] O trabalho automático está em pausa durante { $minutes } minuto.
@@ -773,6 +779,7 @@ desk-service-uninstall = Deixar de iniciar com a minha sessão
 desk-job-scan = A analisar
 desk-job-plan = A preparar o plano
 desk-job-optimize = A otimizar
+desk-job-fix-access = A devolver as pastas
 desk-job-restore = A restaurar
 desk-job-repair = A reparar
 desk-job-verify = A verificar
@@ -782,6 +789,7 @@ desk-job-docker-cache-prune = A reduzir a cache de compilação
 desk-job-scan-failed = A análise falhou
 desk-job-plan-failed = Não foi possível preparar o plano
 desk-job-optimize-failed = A otimização falhou
+desk-job-fix-access-failed = Não foi possível devolver as pastas
 desk-job-restore-failed = O restauro falhou
 desk-job-repair-failed = A reparação falhou
 desk-job-verify-failed = A verificação falhou
@@ -862,6 +870,21 @@ desk-tune-applied = Definição aplicada.
 desk-tune-undone = Definição reposta como estava.
 desk-tune-is-applied = Aplicada pelo Slimmy.
 desk-review-detail = Ainda nada mudou. Escolha o que o Slimmy pode fazer, verifique a lista e depois otimize.
+desk-review-and-optimize = Rever e otimizar
+desk-ready-title =
+    { $count ->
+    [one] ≈ { $size } a poupar em { $count } pasta
+    *[other] ≈ { $size } a poupar em { $count } pastas
+    }
+desk-review-step-allow = O que o Slimmy pode fazer
+desk-review-step-allow-detail = Nada muda antes do último passo.
+desk-review-step-folders = Pastas
+desk-review-step-folders-detail = Comprimido ou partilhado, cada ficheiro fica onde está, e tudo pode ser anulado.
+desk-review-step-deletions = Eliminações
+desk-review-step-deletions-detail = Só é eliminado o que marcar. Pode ser regenerado, não anulado.
+desk-review-step-confirm = Confirmar
+desk-review-step-confirm-detail = Como as pastas são movidas e o que cada disco deverá recuperar.
+desk-plan-preparing = O plano está a ser preparado a partir da última análise.
 desk-last-scan = Última análise { $time }
 desk-no-scan-yet = Ainda nenhuma análise
 desk-first-scan = Descubra o que pode ser poupado
@@ -956,18 +979,23 @@ desk-plan-total = { $count ->
 }
 desk-optimize-now = Otimizar agora
 desk-optimize-amount = Otimizar ≈ { $size }
-desk-optimize-detail = { $count ->
-    [one] Executar agora a ação selecionada
-   *[other] Executar agora as { $count } ações selecionadas
-}{ $deletions ->
-    [0] .
-    [one] , incluindo { $deletions } eliminação.
-   *[other] , incluindo { $deletions } eliminações.
-}
 desk-optimize-project = Otimizar agora
 desk-optimize-project-detail = Seleciona o que economiza espaço neste projeto sem apagar nada, para você confirmar no painel. A verificação automática faria isso quando o projeto estivesse parado.
 desk-fix-access-hint = Parte desta pasta pertence a outro usuário, geralmente root porque um contêiner Docker a criou. Para evitar isso, execute o contêiner com o seu usuário (user: "$UID:$GID" no Compose).
 desk-fix-access-detail = Torna você novamente o dono desta pasta. O sistema pede a senha de administrador; o Slimmy nunca a vê.
+desk-fix-all = Devolver tudo ({ $count })
+desk-fix-all-detail = Devolve-lhe de uma vez todas as pastas que não foi possível mover. O sistema pede a palavra-passe de administrador no máximo uma vez, e só se outro utilizador for dono de uma parte.
+desk-fixed =
+    { $count ->
+    [one] { $count } pasta voltou a ser sua
+    *[other] { $count } pastas voltaram a ser suas
+    }
+desk-fixed-password =
+    { $count ->
+    [one] { $count } precisou da palavra-passe de administrador; as outras só tinham de ser reabertas.
+    *[other] { $count } precisaram da palavra-passe de administrador; as outras só tinham de ser reabertas.
+    }
+desk-optimize-them = Otimizá-las agora
 
 desk-projects-empty = Ainda sem projetos
 desk-projects-subtitle = { $count ->

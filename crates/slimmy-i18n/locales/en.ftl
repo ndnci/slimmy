@@ -694,6 +694,13 @@ desk-starting = Starting…
 desk-saved = Saved.
 desk-done = Done.
 desk-dismiss = Dismiss
+desk-close = Close
+desk-collapse = Collapse
+desk-expand = Expand
+desk-notifications = Notifications
+desk-action-failed = That did not work
+desk-open-activity = Open activity
+desk-waiting-daemon = Starts once the automatic check is finished.
 desk-cancel = Cancel
 desk-continue = Continue
 desk-pause = Pause
@@ -760,7 +767,6 @@ desk-until-resumed = until you resume it
 desk-next-cycle = next check { $time }
 desk-pause-hour = Pause for an hour
 desk-pause-hour-detail = No automatic work for an hour; it comes back by itself.
-desk-pause-forever = Until I resume
 desk-pause-forever-detail = No automatic work until you resume it.
 desk-paused-for = { $minutes ->
     [one] Automatic work is paused for { $minutes } minute.
@@ -777,6 +783,7 @@ desk-service-uninstall = Stop starting with my session
 desk-job-scan = Scanning
 desk-job-plan = Preparing the plan
 desk-job-optimize = Optimizing
+desk-job-fix-access = Giving folders back to you
 desk-job-restore = Restoring
 desk-job-repair = Repairing
 desk-job-verify = Verifying
@@ -786,6 +793,7 @@ desk-job-docker-cache-prune = Pruning the build cache
 desk-job-scan-failed = The scan failed
 desk-job-plan-failed = The plan could not be prepared
 desk-job-optimize-failed = The optimization failed
+desk-job-fix-access-failed = The folders could not be given back
 desk-job-restore-failed = The restoration failed
 desk-job-repair-failed = The repair failed
 desk-job-verify-failed = The verification failed
@@ -866,6 +874,21 @@ desk-tune-applied = Setting applied.
 desk-tune-undone = Setting put back as it was.
 desk-tune-is-applied = Applied by Slimmy.
 desk-review-detail = Nothing has changed yet. Choose what Slimmy may do, check the list, then optimize.
+desk-review-and-optimize = Review and optimize
+desk-ready-title =
+    { $count ->
+    [one] ≈ { $size } can be saved in { $count } folder
+    *[other] ≈ { $size } can be saved in { $count } folders
+    }
+desk-review-step-allow = What Slimmy may do
+desk-review-step-allow-detail = Nothing changes before the last step.
+desk-review-step-folders = Folders
+desk-review-step-folders-detail = Compressed or shared, every file stays where it is, and each can be undone.
+desk-review-step-deletions = Deletions
+desk-review-step-deletions-detail = Only what you tick is deleted. It can be rebuilt, not undone.
+desk-review-step-confirm = Confirm
+desk-review-step-confirm-detail = How folders move, and what each disk should get back.
+desk-plan-preparing = The plan is being prepared from the last scan.
 desk-last-scan = Last scan { $time }
 desk-no-scan-yet = No scan yet
 desk-first-scan = Find out what can be saved
@@ -960,18 +983,23 @@ desk-plan-total = { $count ->
 }
 desk-optimize-now = Optimize now
 desk-optimize-amount = Optimize ≈ { $size }
-desk-optimize-detail = { $count ->
-    [one] Carry out the { $count } selected action now
-   *[other] Carry out the { $count } selected actions now
-}{ $deletions ->
-    [0] .
-    [one] , including { $deletions } deletion.
-   *[other] , including { $deletions } deletions.
-}
 desk-optimize-project = Optimize now
 desk-optimize-project-detail = Selects what saves space in this project without deleting anything, for you to confirm on the dashboard. The automatic check would do it once the project is quiet.
 desk-fix-access-hint = Part of this folder belongs to another user, usually root because a Docker container created it. To keep it from happening, run the container with your user (user: "$UID:$GID" in Compose).
 desk-fix-access-detail = Makes you the owner of this folder again. The system asks for the administrator's password; Slimmy never sees it.
+desk-fix-all = Give all back ({ $count })
+desk-fix-all-detail = Gives every folder that could not be moved back to you at once. The system asks for the administrator's password at most once, and only when another user owns part of one.
+desk-fixed =
+    { $count ->
+    [one] { $count } folder is yours again
+    *[other] { $count } folders are yours again
+    }
+desk-fixed-password =
+    { $count ->
+    [one] { $count } needed the administrator's password; the others only had to be opened again.
+    *[other] { $count } needed the administrator's password; the others only had to be opened again.
+    }
+desk-optimize-them = Optimize them now
 
 desk-projects-empty = No projects yet
 desk-projects-subtitle = { $count ->
