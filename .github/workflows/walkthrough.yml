@@ -22,7 +22,7 @@ jobs:
           persist-credentials: false
       - name: Install the display, software rendering, fonts and build dependencies
         run: |
-          sudo apt-get update
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev fuse3 \
             xvfb x11-xserver-utils xdotool imagemagick dbus-x11 \

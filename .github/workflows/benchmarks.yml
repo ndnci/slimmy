@@ -40,7 +40,7 @@ jobs:
           persist-credentials: false
       - name: Install FUSE and the tools the workloads use
         run: |
-          sudo apt-get update
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update
           sudo apt-get install -y --no-install-recommends fuse3 librsvg2-bin
           corepack enable
           # The runner's preinstalled SDKs that no workload uses; the room goes to the fixtures.
