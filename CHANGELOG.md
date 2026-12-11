@@ -7,6 +7,13 @@ contain breaking changes; they are always called out.
 
 ## [Unreleased]
 
+### Changed
+
+- **Screenshots live on their own branch.** The README and documentation images are stored on
+  the `screenshots` branch instead of the repository's history, and a pull request that changes
+  the desktop application shows the screens it changes (before, after, pixel difference) in its
+  description.
+
 ## [0.5.0] - 2026-12-11
 
 ### Changed

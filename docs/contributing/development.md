@@ -158,6 +158,7 @@ The documentation is a VitePress site in `docs/`, part of the repository's pnpm 
 ```sh
 corepack enable
 pnpm --dir docs install
+sh .github/scripts/fetch-screenshots.sh   # the current screenshots, from the screenshots branch
 pnpm --dir docs dev        # live preview on http://localhost:5173/slimmy/
 pnpm --dir docs build      # what CI runs; fails on dead links
 ```
@@ -165,6 +166,26 @@ pnpm --dir docs build      # what CI runs; fails on dead links
 Write in plain English, describe what the program really does today, and check every number,
 default and command against the code. Pages that describe an experimental backend or a
 feature limited to some systems say so at the top.
+
+## Screenshots
+
+The screenshots of the README and of this site are taken by GitHub Actions, never on a
+developer's machine: the [Screenshots workflow](https://github.com/ndnci/slimmy/actions/workflows/screenshots.yml)
+builds the desktop application on a runner, captures every screen in English, light and dark,
+and uploads them. "Publish screenshots" then stores them on the
+[`screenshots` branch](https://github.com/ndnci/slimmy/tree/screenshots), kept as a single
+commit so that the repository's history does not grow with images:
+
+- on a pull request that changes the desktop application or its texts, `pr-<number>/` gets the
+  captures and the pull request's description shows the screens that are new or changed:
+  before, after, and the pixels that differ in red. A change below the noise threshold of
+  anti-aliasing is not shown;
+- after a merge to `main`, `current/` gets the new images, the presentation image is composed
+  again and the documentation site is republished. When the pull request's branch was up to
+  date, its captures are reused instead of being taken again.
+
+Nothing is ever committed to `main` by these workflows, and the screenshots check is not
+required for a merge.
 
 ## Benchmarks
 

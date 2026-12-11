@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Compose the README's presentation image from two real screenshots.
 
-    presentation.py LIGHT.png DARK.png MARK.png OUT.png
+    presentation.py LIGHT.png DARK.png OUT.png [MARK.png]
+
+Also imported by publish.py, which calls compose(light, dark, out).
 
 The light screenshot fills the frame; the dark one shows to the right of a diagonal cut. Around
 them: the name, a headline, and a footer saying they are actual application screenshots.
@@ -9,6 +11,7 @@ Needs Pillow and the Inter font (fonts-inter).
 """
 import subprocess
 import sys
+from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
@@ -17,6 +20,7 @@ INK = (16, 42, 31)
 MUTED = (74, 99, 88)
 FAINT = (98, 128, 114)
 ACCENT = (11, 122, 69)
+MARK = Path(__file__).resolve().parents[2] / "assets/brand/png/slimmy-256.png"
 
 
 def font(weight: str, size: int) -> ImageFont.FreeTypeFont:
@@ -37,8 +41,7 @@ def spaced(draw: ImageDraw.ImageDraw, xy, text: str, fnt, fill, spacing: float =
     return total
 
 
-def main() -> None:
-    light_path, dark_path, mark_path, out_path = sys.argv[1:5]
+def compose(light_path: str, dark_path: str, out_path: str, mark_path: str = str(MARK)) -> None:
     canvas = Image.new("RGB", (W, H), (240, 247, 243))
     # A soft wash of the brand colour in the top right corner.
     glow = Image.new("L", (W, H), 0)
@@ -109,4 +112,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    compose(*sys.argv[1:5])

@@ -5,7 +5,11 @@ without anyone noticing — `node_modules`, `target/`, virtual environments, Gra
 caches, Docker images and build cache — and gives the space back **without changing how you
 work**.
 
-<img class="sl-hero-shot" src="/screenshots/presentation.png" alt="The Slimmy desktop application, its dashboard in the light and the dark theme">
+<script setup>
+import { withBase } from 'vitepress'
+</script>
+
+<img class="sl-hero-shot" :src="withBase('/screenshots/presentation.png')" alt="The Slimmy desktop application, its dashboard in the light and the dark theme">
 
 The [desktop application](./desktop.md#screens) has a screenshot of every screen, and the
 [benchmark results](../benchmarks/results.md) show what Slimmy measured on real projects.
