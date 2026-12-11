@@ -176,11 +176,9 @@ EOF
   "dependencies": { "react": "^19.0.0", "react-dom": "^19.0.0", "zod": "^3.24.0", "date-fns": "^4.1.0" },
   "devDependencies": { "vite": "^6.0.0", "typescript": "^5.7.0", "@vitejs/plugin-react": "^4.3.0", "eslint": "^9.0.0" } }
 EOF
-        # The lock file is resolved with a cache of its own: the registry's package documents,
-        # which change every day, stay out of ~/.npm, which keeps the installed packages only.
-        npm install --package-lock-only --silent --no-audit --no-fund --no-update-notifier \
-            --before="$npm_before" --cache=/tmp/npm-resolve
-        npm ci --silent --no-audit --no-fund --no-update-notifier
+        # npm's cache holds the registry's package documents, which change every day: it stays
+        # out of the demo home.
+        npm install --silent --no-audit --no-fund --no-update-notifier --before="$npm_before" --cache=/tmp/npm-cache
     )
     ( # Python: a data notebook with its virtual environment, exact versions.
         mkdir forecasting
