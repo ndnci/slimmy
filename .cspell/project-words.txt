@@ -323,3 +323,6 @@ xorshift
 файла
 файлов
 rlib
+commondir
+reflog
+reftable
