@@ -15,7 +15,8 @@
 # - The demo machine has a disk of its own. Slimmy runs in a mount namespace whose root is a
 #   fixed-size ext4 image; the runner's system directories are overlays on top of it, which
 #   Slimmy does not count as disks. The Storage screen shows that disk, not the runner's disks
-#   and their changing usage. A PID namespace gives the daemon the same process number.
+#   and their changing usage. A PID namespace gives the daemon the same process number, and
+#   the runner takes a fixed host name, which Docker reports.
 # - Time is fixed with libfaketime: each step runs at a set moment of a fixed day and the demo
 #   files carry a fixed modification time. The optimization runs with a stopped clock, so the
 #   durations it records (0.0 s) do not depend on how fast the runner is at that moment.
@@ -53,6 +54,9 @@ make_machine() { # bin out uid gid user_home temp
     script="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
     # Outside the directories the demo machine shows, so that its mounts stay hidden there.
     work=/mnt/demo-machine
+    # The Docker screen shows the Docker host's name, which differs from one runner to the next.
+    hostname devbox
+    grep -q ' devbox$' /etc/hosts || echo '127.0.1.1 devbox' >>/etc/hosts
     mkdir -p "$work"
     mount -t tmpfs -o size=6g,mode=755 demo-layers "$work"
     disk="$temp/demo-disk.img"
@@ -222,9 +226,10 @@ EOF
     projects
     run slimmy scan >/dev/null
     clock_at "2026-12-01 09:02:00" stopped
-    run slimmy optimize --yes || true
-    # What the FUSE helpers said, when they said anything (a failed mount, for instance).
-    find "$XDG_DATA_HOME" -name mount.log -size +0 -exec sh -c 'for f; do echo "-- $f"; tail -n 20 "$f"; done' sh {} +
+    if ! run slimmy optimize --yes; then
+        # What the FUSE helpers said: a failed mount, for instance.
+        find "$XDG_DATA_HOME" -name mount.log -size +0 -exec sh -c 'for f; do echo "-- $f"; tail -n 20 "$f"; done' sh {} +
+    fi
     clock_at "2026-12-01 09:10:00"
     projects
     # Nothing else starts a process in this namespace meanwhile: the daemon's number is fixed.
