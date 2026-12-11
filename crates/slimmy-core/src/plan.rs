@@ -181,9 +181,18 @@ pub struct ApplyReport {
     pub saved_dedup: u64,
     pub freed_cleanup: u64,
     pub duration_ms: u64,
+    /// Directories given back to their user that needed the administrator (other users owned
+    /// part of them); the others only had to be opened again.
+    #[serde(default)]
+    pub fixed_with_password: u32,
 }
 
 impl ApplyReport {
+    /// Directories given back to their user.
+    pub fn fixed(&self) -> usize {
+        self.results.iter().filter(|r| r.kind == "fix-access" && matches!(r.outcome, Outcome::Done)).count()
+    }
+
     pub fn record(&mut self, result: ActionResult) {
         if matches!(result.outcome, Outcome::Done) {
             match result.kind.as_str() {

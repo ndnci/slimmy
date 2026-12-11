@@ -769,7 +769,7 @@ impl AppState {
             let needs = slimmy_engine::copy_needs(store, volume.total);
             let space = out.get_or_insert(MigrationSpace {
                 copy_fits: true,
-                recommended: Migration::Copy,
+                recommended: Migration::InPlace,
                 needs: 0,
                 available: volume.available,
                 in_place_needs: 0,

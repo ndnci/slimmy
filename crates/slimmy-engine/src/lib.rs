@@ -27,7 +27,7 @@ pub use plan::PlanOptions;
 pub use state::{HistoryEntry, State, Totals};
 pub use tune::Tuning;
 
-pub use access::{Elevate, SystemElevate};
+pub use access::{Elevate, Fixed, SystemElevate};
 use migrate::Context;
 use serde::{Deserialize, Serialize};
 use slimmy_core::config::Config;

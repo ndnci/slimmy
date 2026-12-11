@@ -116,13 +116,13 @@ from happening, run the container with your user (`user: "${UID}:${GID}"` in Com
 Before starting, choose how folders move into their stores
 ([how it works](./compression.md#how-a-folder-becomes-a-store)):
 
-* **Safe copy** copies each folder whole and verifies it before switching. The folder stays
-  usable until then, but the disk needs room for the store.
-* **Space-saving** moves files in small batches, each verified before its originals are
-  deleted, so it needs very little free space. Each folder is unavailable while it moves.
+* **Space-saving** (recommended) moves files in small batches, each verified before its
+  originals are deleted, so it needs very little free space and the disk never fills up. Each
+  folder is unavailable while it moves.
+* **Copy first** copies each folder whole and verifies it before switching. The folder stays
+  usable until then, but the disk needs room for the whole store.
 
-Slimmy measures the free space and preselects the mode `compression.migration` would pick.
-When the store would not fit, the safe copy is disabled, with the space it would need.
+When the store would not fit, the copy is disabled, with the space it would need.
 
 ## Tray icon and notifications
 

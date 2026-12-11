@@ -16,7 +16,7 @@ use slimmy_core::progress::{CancelToken, Progress, ProgressSink};
 use slimmy_core::{Error, Result};
 use slimmy_engine::{Engine, JobLock, PlanOptions};
 use slimmy_fuse::mount::{self, MountState};
-use slimmy_i18n::I18n;
+use slimmy_i18n::{Arg, I18n};
 use slimmy_ipc::{DaemonStatus, Event, Handler, JobInfo, Request, Responder, Response, Server};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -26,8 +26,9 @@ use std::time::Duration;
 
 /// Builds the engine: at start, and again when the configuration is reloaded.
 pub type EngineFactory = Box<dyn Fn() -> Result<Engine> + Send + Sync>;
-/// Shows a notification (title, body). Replaceable so tests can listen.
-pub type Notifier = Box<dyn Fn(&str, &str) + Send + Sync>;
+/// Shows a notification (kind, title, body); notices of one kind are grouped. Replaceable so
+/// tests can listen.
+pub type Notifier = Box<dyn Fn(&str, &str, &str) + Send + Sync>;
 
 const PAUSED_KEY: &str = "daemon.paused";
 const LAST_CYCLE_KEY: &str = "daemon.last_cycle";
@@ -130,7 +131,25 @@ impl Shared {
         let i18n = I18n::new(&config.general.language);
         let shown = path.map(|p| p.display().to_string()).unwrap_or_default();
         let size = bytes.map(|b| i18n.bytes(b)).unwrap_or_default();
-        (self.notifier)(&i18n.t("app-name"), &i18n.get(key, &[("path", shown.as_str().into()), ("size", size.as_str().into())]));
+        // Disk pressure is grouped per volume; everything else per kind.
+        let group = if key == "notice-disk-pressure" { format!("{key}:{shown}") } else { key.to_string() };
+        (self.notifier)(&group, &i18n.t("app-name"), &i18n.get(key, &[("path", shown.as_str().into()), ("size", size.as_str().into())]));
+    }
+
+    /// One notice for the managed directories that could not be mounted in one pass.
+    fn notify_mount_failures(&self, config: &Config, failed: &[PathBuf]) {
+        match failed {
+            [] => {}
+            [one] => self.notify(config, config.notifications.on_error, "notice-mount-failed", Some(one), None),
+            many => {
+                self.broadcast(Event::Notice { key: "notice-mounts-failed".into(), path: None, bytes: None });
+                if config.notifications.enabled && config.notifications.on_error {
+                    let i18n = I18n::new(&config.general.language);
+                    let body = i18n.get("notice-mounts-failed", &[("count", Arg::Number(many.len() as f64))]);
+                    (self.notifier)("notice-mount-failed", &i18n.t("app-name"), &body);
+                }
+            }
+        }
     }
 
     fn begin(&self, kind: &str, origin: &str) -> Result<Job<'_>> {
@@ -248,6 +267,7 @@ impl Shared {
         // Never while a job runs, here or in another process: a restoration or a repair takes
         // its directory offline on purpose, and must not see it mounted again under its feet.
         let Some(_lock) = engine.try_job_lock(slimmy_engine::MOUNT_CHECK) else { return };
+        let mut failed = Vec::new();
         for (path, result) in engine.mount_all() {
             match result {
                 Ok(MountState::Mounted) => {
@@ -260,11 +280,12 @@ impl Shared {
                 Err(error) => {
                     if self.runtime().mount_failures.insert(path.clone()) {
                         tracing::error!(path = %path.display(), %error, "a managed directory could not be mounted");
-                        self.notify(&engine.config, engine.config.notifications.on_error, "notice-mount-failed", Some(&path), None);
+                        failed.push(path);
                     }
                 }
             }
         }
+        self.notify_mount_failures(&engine.config, &failed);
     }
 
     /// Volumes that hold the user's approved places and are running out of room.
@@ -663,9 +684,12 @@ impl Daemon {
                 subscribers: Mutex::default(),
                 next_subscriber: AtomicU64::new(1),
                 waiting: AtomicU64::new(0),
-                notifier: Box::new(|title, body| {
-                    slimmy_platform::notify::send(title, body);
-                }),
+                notifier: {
+                    let grouped = slimmy_platform::notify::Grouped::new();
+                    Box::new(move |key, title, body| {
+                        grouped.send(key, title, body);
+                    })
+                },
                 tick: Duration::from_secs(30),
                 stop_server: Mutex::new(None),
             }),

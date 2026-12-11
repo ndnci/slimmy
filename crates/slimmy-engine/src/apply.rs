@@ -4,7 +4,7 @@
 use crate::fingerprint::fingerprint;
 use crate::managed::{self, Origin};
 use crate::migrate::{self, AdoptOptions};
-use crate::{Engine, plan};
+use crate::{Engine, access, plan};
 use slimmy_core::model::{ScanReport, TargetKind, Tier};
 use slimmy_core::plan::{Action, ActionKind, ActionResult, ApplyReport, Outcome, Plan};
 use slimmy_core::progress::{CancelToken, ProgressSink};
@@ -26,6 +26,8 @@ pub trait External {
 /// What became of one action: measured sizes, or the reason nothing was done.
 enum Done {
     Measured(u64, u64),
+    /// Given back to the user; whether the administrator was needed.
+    Fixed(bool),
     Skipped(&'static str),
 }
 
@@ -74,6 +76,19 @@ impl Engine {
             })
             .collect();
         let mut fixed: Vec<std::path::PathBuf> = Vec::new();
+        // Every selected directory is given back first and together: one password for all.
+        let to_fix: Vec<&Path> = plan
+            .selected()
+            .filter_map(|a| match &a.kind {
+                ActionKind::FixAccess { path } => Some(path.as_path()),
+                _ => None,
+            })
+            .collect();
+        let mut fix_results: Vec<(std::path::PathBuf, Result<access::Fixed>)> = if to_fix.is_empty() || cancel.is_cancelled() {
+            Vec::new()
+        } else {
+            to_fix.iter().map(|p| p.to_path_buf()).zip(self.fix_access(&to_fix, cancel)).collect()
+        };
         for action in plan.selected() {
             let action_started = Instant::now();
             let path = subject(&action.kind);
@@ -94,8 +109,22 @@ impl Engine {
             } else if waiting {
                 (Outcome::Skipped { reason: "unmovable".into() }, 0, 0)
             } else {
-                match self.run(action, plan.migration.as_deref(), report, external, sink, cancel) {
+                let result = match &action.kind {
+                    ActionKind::FixAccess { path } => match fix_results.iter().position(|(p, _)| p == path) {
+                        Some(i) => fix_results.swap_remove(i).1.map(|fixed| match fixed {
+                            access::Fixed::Opened => Done::Fixed(false),
+                            access::Fixed::WithPassword => Done::Fixed(true),
+                        }),
+                        None => Ok(Done::Skipped("changed")),
+                    },
+                    _ => self.run(action, plan.migration.as_deref(), report, external, sink, cancel),
+                };
+                match result {
                     Ok(Done::Measured(before, after)) => (Outcome::Done, before, after),
+                    Ok(Done::Fixed(password)) => {
+                        out.fixed_with_password += u32::from(password);
+                        (Outcome::Done, 0, 0)
+                    }
                     Ok(Done::Skipped(reason)) => (Outcome::Skipped { reason: reason.to_string() }, 0, 0),
                     Err(Error::Cancelled) => (Outcome::Cancelled, 0, 0),
                     Err(error) => (Outcome::Failed { error: (&error).into() }, 0, 0),
@@ -160,7 +189,10 @@ impl Engine {
             ActionKind::DedupFiles { hash, paths } => self.dedup(hash, paths, cancel),
             ActionKind::CleanDirectory { path } => self.clean(path, cancel).map(|freed| Done::Measured(freed, 0)),
             ActionKind::PruneCache { path } => self.prune(path, cancel),
-            ActionKind::FixAccess { path } => self.fix_access(path, cancel).map(|()| Done::Measured(0, 0)),
+            ActionKind::FixAccess { path } => match self.fix_access(&[path.as_path()], cancel).pop() {
+                Some(result) => result.map(|fixed| Done::Fixed(fixed == access::Fixed::WithPassword)),
+                None => Ok(Done::Skipped("changed")),
+            },
             ActionKind::DockerRemove { .. } | ActionKind::DockerBuildCachePrune { .. } => match external.and_then(|e| e.execute(action, cancel)) {
                 Some(result) => result.map(|(before, after)| Done::Measured(before, after)),
                 None => Ok(Done::Skipped("no-executor")),

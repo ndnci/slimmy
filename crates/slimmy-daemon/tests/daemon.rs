@@ -151,7 +151,7 @@ impl World {
         let notices = self.notices.clone();
         let daemon = Daemon::new(factory, &self.socket())
             .unwrap()
-            .with(Box::new(move |_, body| notices.lock().unwrap().push(body.to_string())), Duration::from_millis(150));
+            .with(Box::new(move |_, _, body| notices.lock().unwrap().push(body.to_string())), Duration::from_millis(150));
         let stop = Box::new(daemon.stopper());
         let thread = std::thread::spawn(move || daemon.run());
         let started = Instant::now();

@@ -938,6 +938,41 @@ fn a_move_that_could_not_finish_is_refused_before_anything_moves() {
     assert_eq!(fs::read(modules.join("left-pad/closed/file.js")).unwrap(), b"x");
 }
 
+/// Counts the privileged commands instead of running them.
+#[derive(Default)]
+struct CountingElevate(std::sync::Mutex<Vec<Vec<PathBuf>>>);
+
+impl slimmy_engine::Elevate for CountingElevate {
+    fn chown_trees(&self, paths: &[PathBuf], _: u32, _: u32) -> slimmy_core::Result<()> {
+        self.0.lock().unwrap().push(paths.to_vec());
+        Ok(())
+    }
+}
+
+/// Several directories are given back in one run; the administrator is not asked when every
+/// obstacle is a directory of the user's.
+#[test]
+fn several_directories_are_given_back_together() {
+    let mut bench = Bench::new();
+    let calls = std::sync::Arc::new(CountingElevate::default());
+    bench.engine.elevate = calls.clone();
+    let engine = &bench.engine;
+    let cancel = CancelToken::new();
+    let mut actions = Vec::new();
+    for name in ["one", "two"] {
+        let modules = bench.project(name, 1).join("node_modules");
+        let closed = modules.join("left-pad/closed");
+        fs::create_dir_all(&closed).unwrap();
+        fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).unwrap();
+        actions.push(action(actions.len() as u32, ActionKind::FixAccess { path: modules }));
+    }
+    let applied = engine.apply(&plan_of(actions), None, None, &NoProgress, &cancel);
+    assert!(applied.results.iter().all(|r| r.outcome == Outcome::Done), "{applied:?}");
+    assert_eq!((applied.fixed(), applied.fixed_with_password), (2, 0));
+    assert!(calls.0.lock().unwrap().is_empty(), "no password for the user's own directories");
+    assert_eq!(applied.saved_compression + applied.freed_cleanup, 0);
+}
+
 /// The bug this guards against: a deletion ran on a directory whose move had stopped halfway,
 /// and removed the store that held part of its files.
 #[test]

@@ -16,7 +16,7 @@ the filesystem ([backends](./backends.md)):
 Moving a folder into a store — *adopting* it — is announced step by step in a journal on disk
 before each step is taken. It works in one of two ways.
 
-**Safe copy** (`copy`) copies the whole folder, verifies it, then swaps
+**Copy first** (`copy`) copies the whole folder, verifies it, then swaps
 ([ADR 0005](../adr/0005-migrations.md)):
 
 1. **Check.** The folder must be yours, idle, not protected, not a Git repository, not a mount
@@ -47,9 +47,10 @@ before each step is taken. It works in one of two ways.
    freed as the move goes. Every file is always complete in one of the two places.
 4. **Serve and commit.** The store is mounted at the path.
 
-`compression.migration` chooses: `auto` (the default) copies only when the volume has room to
-spare, and saves space otherwise. The desktop application shows the choice before it starts,
-preselects the same mode, and disables the copy when it would not fit.
+`compression.migration` chooses: `auto` (the default) is the space-saving move, since the point
+is to free space and a copy first takes as much again; both are equally safe. The desktop
+application shows the choice before it starts, recommends space-saving, and disables the copy
+when it would not fit.
 
 A crash, a power cut or a kill at any step is handled when Slimmy next starts (or by
 `slimmy repair`). A copy that had not committed is undone, and one that had is finished. A

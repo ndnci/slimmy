@@ -90,11 +90,12 @@ pub fn copy_needs(store_bytes: u64, volume_total: u64) -> u64 {
     store_bytes + store_bytes / 5 + reserve(volume_total)
 }
 
-/// Whether there is room to copy, and what `auto` picks: `Copy` only with room to spare.
+/// Whether there is room to copy, and what `auto` picks: always the in-place move. Its point is
+/// to free space, and a copy first takes as much again, which alarms people watching their disk
+/// fill up; the in-place move is just as safe (each batch is copied, made durable and compared
+/// before its originals go, under a journal). A copy stays available when asked for.
 pub fn choose(store_bytes: u64, volume_total: u64, available: u64) -> (bool, Migration) {
-    let needs = copy_needs(store_bytes, volume_total);
-    let comfortable = needs + volume_total / 20;
-    (available >= needs, if available >= comfortable { Migration::Copy } else { Migration::InPlace })
+    (available >= copy_needs(store_bytes, volume_total), Migration::InPlace)
 }
 
 /// The free space an in-place move needs: room for one batch, and the reserve.

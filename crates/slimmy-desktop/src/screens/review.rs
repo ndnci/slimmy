@@ -352,12 +352,14 @@ pub fn mode_choice(view: &View, cx: &App) -> AnyElement {
         .flex_col()
         .gap(rems(0.5))
         .child(div().font_weight(FontWeight::SEMIBOLD).child(t(cx, "desk-migration-title")))
-        .child(div().flex().flex_wrap().gap(rems(0.6)).child(option(Migration::Copy, "shield", space.copy_fits, copy_requirement)).child(option(
-            Migration::InPlace,
-            "compress",
-            true,
-            f(cx, "desk-migration-in-place-needs", &[("needs", batch.as_str().into())]),
-        )))
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(rems(0.6))
+                .child(option(Migration::InPlace, "compress", true, f(cx, "desk-migration-in-place-needs", &[("needs", batch.as_str().into())])))
+                .child(option(Migration::Copy, "shield", space.copy_fits, copy_requirement)),
+        )
         .child(ui::small(f(cx, "desk-migration-reserve", &[("reserve", i18n.bytes(space.reserve).as_str().into())]), cx))
         .into_any_element()
 }
