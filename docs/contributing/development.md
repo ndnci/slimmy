@@ -146,10 +146,21 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo deny check
+pnpm spellcheck            # English everywhere except the translation catalogs (CSpell)
 ```
 
 `cargo deny` checks licences, security advisories and the origin of every dependency. Install
 it with `cargo install cargo-deny`.
+
+Code, comments, documentation, commit messages and pull request titles are written in English;
+only the Fluent catalogs in `crates/slimmy-i18n/locales/` hold other languages. A technical term
+that CSpell does not know goes into `.cspell/project-words.txt`; text that is in another
+language on purpose gets a `cspell:ignore` comment at the top of its file.
+
+Commit messages and pull request titles follow
+[Conventional Commits](https://www.conventionalcommits.org): `type(scope): summary`, for
+example `fix(daemon): keep the schedule after a restart`. Enable the `commit-msg` hook once
+with `git config core.hooksPath .githooks` (`pnpm install` at the root does it too).
 
 ## Documentation
 
