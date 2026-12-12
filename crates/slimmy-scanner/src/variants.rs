@@ -128,7 +128,14 @@ mod tests {
 
     fn set_times(path: &Path, secs: i64) {
         let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs as u64);
-        let file = std::fs::File::open(path).unwrap();
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true);
+        // Windows opens a directory only with backup semantics.
+        #[cfg(windows)]
+        std::os::windows::fs::OpenOptionsExt::custom_flags(&mut options, 0x0200_0000);
+        #[cfg(not(windows))]
+        options.write(false).read(true);
+        let file = options.open(path).unwrap();
         file.set_times(std::fs::FileTimes::new().set_accessed(time).set_modified(time)).unwrap();
     }
 
