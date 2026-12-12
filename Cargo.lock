@@ -5108,7 +5108,7 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "slimmy-benchmarks"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "clap",
  "libc",
@@ -5126,7 +5126,7 @@ dependencies = [
 
 [[package]]
 name = "slimmy-cli"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "clap",
  "clap_complete",
@@ -5150,7 +5150,7 @@ dependencies = [
 
 [[package]]
 name = "slimmy-compression"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "blake3",
  "lz4_flex",
@@ -5162,7 +5162,7 @@ dependencies = [
 
 [[package]]
 name = "slimmy-core"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "globset",
  "serde",
@@ -5174,7 +5174,7 @@ dependencies = [
 
 [[package]]
 name = "slimmy-daemon"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "libc",
  "slimmy-core",
@@ -5192,7 +5192,7 @@ dependencies = [
 
 [[package]]
 name = "slimmy-dedup"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "blake3",
  "libc",
@@ -5204,7 +5204,7 @@ dependencies = [
 
 [[package]]
 name = "slimmy-desktop"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "futures",
  "gpui",
@@ -5226,7 +5226,7 @@ dependencies = [
 
 [[package]]
 name = "slimmy-docker"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "globset",
  "serde",
@@ -5240,7 +5240,7 @@ dependencies = [
 
 [[package]]
 name = "slimmy-ecosystems"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5251,7 +5251,7 @@ dependencies = [
 
 [[package]]
 name = "slimmy-engine"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "blake3",
  "libc",
@@ -5273,7 +5273,7 @@ dependencies = [
 
 [[package]]
 name = "slimmy-fuse"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "blake3",
  "ctrlc",
@@ -5292,7 +5292,7 @@ dependencies = [
 
 [[package]]
 name = "slimmy-i18n"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "fluent-bundle",
  "fluent-syntax",
@@ -5304,7 +5304,7 @@ dependencies = [
 
 [[package]]
 name = "slimmy-ipc"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "libc",
  "serde",
@@ -5317,7 +5317,7 @@ dependencies = [
 
 [[package]]
 name = "slimmy-platform"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "libc",
  "rustix",
@@ -5330,7 +5330,7 @@ dependencies = [
 
 [[package]]
 name = "slimmy-rescue"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "clap",
  "libc",
@@ -5345,7 +5345,7 @@ dependencies = [
 
 [[package]]
 name = "slimmy-scanner"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "globset",
  "slimmy-compression",
@@ -5358,7 +5358,7 @@ dependencies = [
 
 [[package]]
 name = "slimmy-storage"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "blake3",
  "libc",
@@ -5375,7 +5375,7 @@ dependencies = [
 
 [[package]]
 name = "slimmy-update"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "semver",
  "serde",

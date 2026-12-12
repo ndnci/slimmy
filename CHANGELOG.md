@@ -7,6 +7,8 @@ contain breaking changes; they are always called out.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-12
+
 ### Added
 
 - **Old Cargo builds.** With `--cleanup`, the builds in `target/<profile>/build/<package>/<hash>`
@@ -244,7 +246,8 @@ support in the documentation).
 
 - SQLite is bundled at version 3.54 (rusqlite 0.41) to avoid RUSTSEC-2026-0459.
 
-[Unreleased]: https://github.com/ndnci/slimmy/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/ndnci/slimmy/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/ndnci/slimmy/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/ndnci/slimmy/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/ndnci/slimmy/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ndnci/slimmy/compare/v0.2.0...v0.3.0

@@ -15,16 +15,16 @@ clap_mangen = "0.3.4"
 ctrlc = "3.5.4"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
-slimmy-core = { version = "0.5.0", path = "../slimmy-core" }
-slimmy-docker = { version = "0.5.0", path = "../slimmy-docker" }
-slimmy-ecosystems = { version = "0.5.0", path = "../slimmy-ecosystems" }
-slimmy-engine = { version = "0.5.0", path = "../slimmy-engine" }
-slimmy-fuse = { version = "0.5.0", path = "../slimmy-fuse" }
-slimmy-i18n = { version = "0.5.0", path = "../slimmy-i18n" }
-slimmy-ipc = { version = "0.5.0", path = "../slimmy-ipc" }
-slimmy-platform = { version = "0.5.0", path = "../slimmy-platform" }
-slimmy-storage = { version = "0.5.0", path = "../slimmy-storage" }
-slimmy-update = { version = "0.5.0", path = "../slimmy-update" }
+slimmy-core = { version = "0.6.0", path = "../slimmy-core" }
+slimmy-docker = { version = "0.6.0", path = "../slimmy-docker" }
+slimmy-ecosystems = { version = "0.6.0", path = "../slimmy-ecosystems" }
+slimmy-engine = { version = "0.6.0", path = "../slimmy-engine" }
+slimmy-fuse = { version = "0.6.0", path = "../slimmy-fuse" }
+slimmy-i18n = { version = "0.6.0", path = "../slimmy-i18n" }
+slimmy-ipc = { version = "0.6.0", path = "../slimmy-ipc" }
+slimmy-platform = { version = "0.6.0", path = "../slimmy-platform" }
+slimmy-storage = { version = "0.6.0", path = "../slimmy-storage" }
+slimmy-update = { version = "0.6.0", path = "../slimmy-update" }
 toml = "1.2.3"
 
 [lints]

@@ -96,8 +96,8 @@ Nothing else in Slimmy uses the network. See the [threat model](../security/thre
 Run the install script of that version:
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/ndnci/slimmy/v0.5.0/scripts/install.sh
-sh install.sh --version 0.5.0
+curl -fsSLO https://raw.githubusercontent.com/ndnci/slimmy/v0.6.0/scripts/install.sh
+sh install.sh --version 0.6.0
 ```
 
 Read the [changelog](../changelog.md) first: if a later version changed the store format,

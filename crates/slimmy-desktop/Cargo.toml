@@ -24,14 +24,14 @@ image = { version = "0.25.1", default-features = false }
 resvg = "0.50.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
-slimmy-core = { version = "0.5.0", path = "../slimmy-core" }
-slimmy-docker = { version = "0.5.0", path = "../slimmy-docker" }
-slimmy-engine = { version = "0.5.0", path = "../slimmy-engine" }
-slimmy-i18n = { version = "0.5.0", path = "../slimmy-i18n" }
-slimmy-ipc = { version = "0.5.0", path = "../slimmy-ipc" }
-slimmy-platform = { version = "0.5.0", path = "../slimmy-platform" }
-slimmy-storage = { version = "0.5.0", path = "../slimmy-storage" }
-slimmy-update = { version = "0.5.0", path = "../slimmy-update" }
+slimmy-core = { version = "0.6.0", path = "../slimmy-core" }
+slimmy-docker = { version = "0.6.0", path = "../slimmy-docker" }
+slimmy-engine = { version = "0.6.0", path = "../slimmy-engine" }
+slimmy-i18n = { version = "0.6.0", path = "../slimmy-i18n" }
+slimmy-ipc = { version = "0.6.0", path = "../slimmy-ipc" }
+slimmy-platform = { version = "0.6.0", path = "../slimmy-platform" }
+slimmy-storage = { version = "0.6.0", path = "../slimmy-storage" }
+slimmy-update = { version = "0.6.0", path = "../slimmy-update" }
 
 # The system tray: StatusNotifierItem over D-Bus. Only Linux has a tray for now (see the
 # desktop guide's limitations).
