@@ -24,7 +24,7 @@ provenance attestations. Check a download with:
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
-gh attestation verify slimmy-headless-0.5.0-x86_64-unknown-linux-gnu.tar.gz --repo ndnci/slimmy
+gh attestation verify slimmy-headless-0.6.0-x86_64-unknown-linux-gnu.tar.gz --repo ndnci/slimmy
 ```
 
 ::: warning Platforms

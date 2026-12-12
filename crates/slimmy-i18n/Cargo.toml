@@ -12,7 +12,7 @@ authors.workspace = true
 fluent-bundle = "0.16.0"
 fluent-syntax = "0.12"
 intl-memoizer = "0.5.3"
-slimmy-core = { version = "0.5.0", path = "../slimmy-core" }
+slimmy-core = { version = "0.6.0", path = "../slimmy-core" }
 unic-langid = "0.9.6"
 
 [target."cfg(unix)".dependencies]
