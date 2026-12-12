@@ -8,6 +8,7 @@ Shared virtual machines are noisy: compare backends within one run, not runs wit
 
 ## Every run
 
+- [2026-12-12-0312-9b5267fca6d0](runs/2026-12-12-0312-9b5267fca6d0/REPORT.md)
 - [2026-12-11-1147-52eb23337e3a](runs/2026-12-11-1147-52eb23337e3a/REPORT.md)
 - [2026-12-11-0020-b40bfdecb1c7](runs/2026-12-11-0020-b40bfdecb1c7/REPORT.md)
 - [2026-12-10-1710-8f9be467577b](runs/2026-12-10-1710-8f9be467577b/REPORT.md)

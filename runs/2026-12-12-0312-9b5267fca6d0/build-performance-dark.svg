@@ -1,0 +1,158 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 1262" width="880" height="1262" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif">
+<title id="t">Build time with the managed directory on Slimmy, relative to the original filesystem</title>
+<desc id="d">Bar chart of wall-clock time relative to the original filesystem (1×). Rust CLI — ripgrep 14.1.1, cold build (9.05 s originally): without compression 1.09× with zstd 3 1.06×. Rust CLI — ripgrep 14.1.1, no-op build (40 ms originally): without compression 1.46× with zstd 3 1.41×. Rust CLI — ripgrep 14.1.1, incremental build (1.79 s originally): without compression 1.09× with zstd 3 1.07×. Rust CLI — ripgrep 14.1.1, unit tests (5.60 s originally): without compression 1.08× with zstd 3 1.07×. Rust CLI — ripgrep 14.1.1, launch ×100 (143 ms originally): without compression 1.15× with zstd 3 1.16×. Rust — two Git worktrees of ripgrep built at the same time, cold build ×2 in parallel (16.9 s originally): without compression 1.04× with zstd 3 1.04×. Rust — two Git worktrees of ripgrep built at the same time, no-op build ×2 in parallel (1.80 s originally): without compression 1.12× with zstd 3 1.14×. JavaScript — React 19, Next.js, Vite, TypeScript (npm), npm ci (6.33 s originally): without compression 1.36× with zstd 3 1.35×. JavaScript — React 19, Next.js, Vite, TypeScript (npm), tsc type check (1.94 s originally): without compression 1.02× with zstd 3 1.02×. JavaScript — React 19, Next.js, Vite, TypeScript (npm), vite build (1000 ms originally): without compression 1.00× with zstd 3 0.99×. Python — virtualenv with NumPy and pandas, create venv and install (8.99 s originally): without compression 1.34× with zstd 3 1.34×. Python — virtualenv with NumPy and pandas, import ×10 (3.05 s originally): without compression 1.22× with zstd 3 1.24×. Python — virtualenv with NumPy and pandas, compute (342 ms originally): without compression 1.20× with zstd 3 1.21×. C — Zstandard 1.5.7 library (make, gcc), cold build (12.7 s originally): without compression 1.01× with zstd 3 1.00×. C — Zstandard 1.5.7 library (make, gcc), no-op build (112 ms originally): without compression 1.05× with zstd 3 1.07×. C — Zstandard 1.5.7 library (make, gcc), incremental build (2.20 s originally): without compression 1.02× with zstd 3 1.01×. Go — Hugo 0.151.0 (module and build caches), cold build (65.9 s originally): without compression 1.00× with zstd 3 1.00×. Go — Hugo 0.151.0 (module and build caches), no-op build (224 ms originally): without compression 1.49× with zstd 3 1.49×. Java — Gradle build of a library project, cold build (6.20 s originally): without compression 1.00× with zstd 3 1.03×. Java — Gradle build of a library project, no-op build (5.77 s originally): without compression 0.98× with zstd 3 0.92×. Java — Gradle build of a library project, tests (7.19 s originally): without compression 1.00× with zstd 3 1.01×.</desc>
+<rect x="0.5" y="0.5" width="879.0" height="1261.0" rx="16" fill="#161b19" stroke="#2a3530"/>
+<text x="24.0" y="32.0" font-size="18" font-weight="600" fill="#efefef" text-anchor="start">Build time with the managed directory on Slimmy</text>
+<text x="24.0" y="54.0" font-size="13" font-weight="400" fill="#9c9c9c" text-anchor="start">Median wall-clock time relative to the same step on the original filesystem (1×). Shorter is better.</text>
+<rect x="24.0" y="72.0" width="12" height="12" rx="3" fill="#338ced"/>
+<text x="42.0" y="82.0" font-size="13" font-weight="400" fill="#9c9c9c" text-anchor="start">Slimmy FUSE, no compression</text>
+<rect x="252.3" y="72.0" width="12" height="12" rx="3" fill="#10b981"/>
+<text x="270.3" y="82.0" font-size="13" font-weight="400" fill="#9c9c9c" text-anchor="start">Slimmy FUSE, zstd 3</text>
+<line x1="274.0" y1="104.0" x2="274.0" y2="1184.0" stroke="#3d3d3d" stroke-width="1" stroke-dasharray="2 4"/>
+<text x="274.0" y="98.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="middle">0</text>
+<line x1="408.0" y1="104.0" x2="408.0" y2="1184.0" stroke="#3d3d3d" stroke-width="1" stroke-dasharray="2 4"/>
+<text x="408.0" y="98.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="middle">0.5×</text>
+<line x1="542.0" y1="104.0" x2="542.0" y2="1184.0" stroke="#9c9c9c" stroke-width="1.5"/>
+<text x="542.0" y="98.0" font-size="11" font-weight="600" fill="#9c9c9c" text-anchor="middle">1× original</text>
+<line x1="676.0" y1="104.0" x2="676.0" y2="1184.0" stroke="#3d3d3d" stroke-width="1" stroke-dasharray="2 4"/>
+<text x="676.0" y="98.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="middle">1.5×</text>
+<line x1="810.0" y1="104.0" x2="810.0" y2="1184.0" stroke="#3d3d3d" stroke-width="1" stroke-dasharray="2 4"/>
+<text x="810.0" y="98.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="middle">2×</text>
+<text x="24.0" y="130.0" font-size="13" font-weight="600" fill="#efefef" text-anchor="start">Rust CLI — ripgrep 14.1.1</text>
+<text x="24.0" y="158.0" font-size="13" font-weight="400" fill="#efefef" text-anchor="start">cold build</text>
+<text x="24.0" y="173.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="start">9.05 s on the original filesystem</text>
+<path d="M274.0 147.0h287.7a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-287.7z" fill="#338ced"/>
+<text x="571.7" y="158.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.09×</text>
+<path d="M274.0 163.0h279.2a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-279.2z" fill="#10b981"/>
+<text x="563.2" y="174.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.06×</text>
+<text x="24.0" y="198.0" font-size="13" font-weight="400" fill="#efefef" text-anchor="start">no-op build</text>
+<text x="24.0" y="213.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="start">40 ms on the original filesystem</text>
+<path d="M274.0 187.0h388.3a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-388.3z" fill="#338ced"/>
+<text x="672.3" y="198.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.46×</text>
+<path d="M274.0 203.0h373.3a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-373.3z" fill="#10b981"/>
+<text x="657.3" y="214.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.41×</text>
+<text x="24.0" y="238.0" font-size="13" font-weight="400" fill="#efefef" text-anchor="start">incremental build</text>
+<text x="24.0" y="253.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="start">1.79 s on the original filesystem</text>
+<path d="M274.0 227.0h287.2a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-287.2z" fill="#338ced"/>
+<text x="571.2" y="238.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.09×</text>
+<path d="M274.0 243.0h283.8a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-283.8z" fill="#10b981"/>
+<text x="567.8" y="254.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.07×</text>
+<text x="24.0" y="278.0" font-size="13" font-weight="400" fill="#efefef" text-anchor="start">unit tests</text>
+<text x="24.0" y="293.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="start">5.60 s on the original filesystem</text>
+<path d="M274.0 267.0h286.7a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-286.7z" fill="#338ced"/>
+<text x="570.7" y="278.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.08×</text>
+<path d="M274.0 283.0h282.5a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-282.5z" fill="#10b981"/>
+<text x="566.5" y="294.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.07×</text>
+<text x="24.0" y="318.0" font-size="13" font-weight="400" fill="#efefef" text-anchor="start">launch ×100</text>
+<text x="24.0" y="333.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="start">143 ms on the original filesystem</text>
+<path d="M274.0 307.0h305.0a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-305.0z" fill="#338ced"/>
+<text x="589.0" y="318.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.15×</text>
+<path d="M274.0 323.0h307.4a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-307.4z" fill="#10b981"/>
+<text x="591.4" y="334.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.16×</text>
+<text x="24.0" y="364.0" font-size="13" font-weight="600" fill="#efefef" text-anchor="start">Rust — two Git worktrees of ripgrep built at the same time</text>
+<text x="24.0" y="392.0" font-size="13" font-weight="400" fill="#efefef" text-anchor="start">cold build ×2 in parallel</text>
+<text x="24.0" y="407.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="start">16.9 s on the original filesystem</text>
+<path d="M274.0 381.0h275.8a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-275.8z" fill="#338ced"/>
+<text x="559.8" y="392.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.04×</text>
+<path d="M274.0 397.0h275.9a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-275.9z" fill="#10b981"/>
+<text x="559.9" y="408.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.04×</text>
+<text x="24.0" y="432.0" font-size="13" font-weight="400" fill="#efefef" text-anchor="start">no-op build ×2 in parallel</text>
+<text x="24.0" y="447.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="start">1.80 s on the original filesystem</text>
+<path d="M274.0 421.0h295.2a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-295.2z" fill="#338ced"/>
+<text x="579.2" y="432.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.12×</text>
+<path d="M274.0 437.0h302.2a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-302.2z" fill="#10b981"/>
+<text x="586.2" y="448.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.14×</text>
+<text x="24.0" y="478.0" font-size="13" font-weight="600" fill="#efefef" text-anchor="start">JavaScript — React 19, Next.js, Vite, TypeScript (npm)</text>
+<text x="24.0" y="506.0" font-size="13" font-weight="400" fill="#efefef" text-anchor="start">npm ci</text>
+<text x="24.0" y="521.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="start">6.33 s on the original filesystem</text>
+<path d="M274.0 495.0h359.4a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-359.4z" fill="#338ced"/>
+<text x="643.4" y="506.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.36×</text>
+<path d="M274.0 511.0h358.1a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-358.1z" fill="#10b981"/>
+<text x="642.1" y="522.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.35×</text>
+<text x="24.0" y="546.0" font-size="13" font-weight="400" fill="#efefef" text-anchor="start">tsc type check</text>
+<text x="24.0" y="561.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="start">1.94 s on the original filesystem</text>
+<path d="M274.0 535.0h268.3a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-268.3z" fill="#338ced"/>
+<text x="552.3" y="546.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.02×</text>
+<path d="M274.0 551.0h268.4a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-268.4z" fill="#10b981"/>
+<text x="552.4" y="562.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.02×</text>
+<text x="24.0" y="586.0" font-size="13" font-weight="400" fill="#efefef" text-anchor="start">vite build</text>
+<text x="24.0" y="601.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="start">1000 ms on the original filesystem</text>
+<path d="M274.0 575.0h265.0a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-265.0z" fill="#338ced"/>
+<text x="549.0" y="586.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.00×</text>
+<path d="M274.0 591.0h261.2a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-261.2z" fill="#10b981"/>
+<text x="545.2" y="602.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">0.99×</text>
+<text x="24.0" y="632.0" font-size="13" font-weight="600" fill="#efefef" text-anchor="start">Python — virtualenv with NumPy and pandas</text>
+<text x="24.0" y="660.0" font-size="13" font-weight="400" fill="#efefef" text-anchor="start">create venv and install</text>
+<text x="24.0" y="675.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="start">8.99 s on the original filesystem</text>
+<path d="M274.0 649.0h354.6a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-354.6z" fill="#338ced"/>
+<text x="638.6" y="660.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.34×</text>
+<path d="M274.0 665.0h355.6a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-355.6z" fill="#10b981"/>
+<text x="639.6" y="676.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.34×</text>
+<text x="24.0" y="700.0" font-size="13" font-weight="400" fill="#efefef" text-anchor="start">import ×10</text>
+<text x="24.0" y="715.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="start">3.05 s on the original filesystem</text>
+<path d="M274.0 689.0h323.8a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-323.8z" fill="#338ced"/>
+<text x="607.8" y="700.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.22×</text>
+<path d="M274.0 705.0h328.3a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-328.3z" fill="#10b981"/>
+<text x="612.3" y="716.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.24×</text>
+<text x="24.0" y="740.0" font-size="13" font-weight="400" fill="#efefef" text-anchor="start">compute</text>
+<text x="24.0" y="755.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="start">342 ms on the original filesystem</text>
+<path d="M274.0 729.0h318.5a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-318.5z" fill="#338ced"/>
+<text x="602.5" y="740.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.20×</text>
+<path d="M274.0 745.0h320.9a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-320.9z" fill="#10b981"/>
+<text x="604.9" y="756.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.21×</text>
+<text x="24.0" y="786.0" font-size="13" font-weight="600" fill="#efefef" text-anchor="start">C — Zstandard 1.5.7 library (make, gcc)</text>
+<text x="24.0" y="814.0" font-size="13" font-weight="400" fill="#efefef" text-anchor="start">cold build</text>
+<text x="24.0" y="829.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="start">12.7 s on the original filesystem</text>
+<path d="M274.0 803.0h265.6a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-265.6z" fill="#338ced"/>
+<text x="549.6" y="814.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.01×</text>
+<path d="M274.0 819.0h263.7a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-263.7z" fill="#10b981"/>
+<text x="547.7" y="830.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.00×</text>
+<text x="24.0" y="854.0" font-size="13" font-weight="400" fill="#efefef" text-anchor="start">no-op build</text>
+<text x="24.0" y="869.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="start">112 ms on the original filesystem</text>
+<path d="M274.0 843.0h276.5a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-276.5z" fill="#338ced"/>
+<text x="560.5" y="854.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.05×</text>
+<path d="M274.0 859.0h282.6a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-282.6z" fill="#10b981"/>
+<text x="566.6" y="870.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.07×</text>
+<text x="24.0" y="894.0" font-size="13" font-weight="400" fill="#efefef" text-anchor="start">incremental build</text>
+<text x="24.0" y="909.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="start">2.20 s on the original filesystem</text>
+<path d="M274.0 883.0h268.1a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-268.1z" fill="#338ced"/>
+<text x="552.1" y="894.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.02×</text>
+<path d="M274.0 899.0h267.6a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-267.6z" fill="#10b981"/>
+<text x="551.6" y="910.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.01×</text>
+<text x="24.0" y="940.0" font-size="13" font-weight="600" fill="#efefef" text-anchor="start">Go — Hugo 0.151.0 (module and build caches)</text>
+<text x="24.0" y="968.0" font-size="13" font-weight="400" fill="#efefef" text-anchor="start">cold build</text>
+<text x="24.0" y="983.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="start">65.9 s on the original filesystem</text>
+<path d="M274.0 957.0h262.7a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-262.7z" fill="#338ced"/>
+<text x="546.7" y="968.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.00×</text>
+<path d="M274.0 973.0h265.2a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-265.2z" fill="#10b981"/>
+<text x="549.2" y="984.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.00×</text>
+<text x="24.0" y="1008.0" font-size="13" font-weight="400" fill="#efefef" text-anchor="start">no-op build</text>
+<text x="24.0" y="1023.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="start">224 ms on the original filesystem</text>
+<path d="M274.0 997.0h395.2a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-395.2z" fill="#338ced"/>
+<text x="679.2" y="1008.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.49×</text>
+<path d="M274.0 1013.0h395.3a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-395.3z" fill="#10b981"/>
+<text x="679.3" y="1024.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.49×</text>
+<text x="24.0" y="1054.0" font-size="13" font-weight="600" fill="#efefef" text-anchor="start">Java — Gradle build of a library project</text>
+<text x="24.0" y="1082.0" font-size="13" font-weight="400" fill="#efefef" text-anchor="start">cold build</text>
+<text x="24.0" y="1097.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="start">6.20 s on the original filesystem</text>
+<path d="M274.0 1071.0h264.7a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-264.7z" fill="#338ced"/>
+<text x="548.7" y="1082.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.00×</text>
+<path d="M274.0 1087.0h272.2a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-272.2z" fill="#10b981"/>
+<text x="556.2" y="1098.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.03×</text>
+<text x="24.0" y="1122.0" font-size="13" font-weight="400" fill="#efefef" text-anchor="start">no-op build</text>
+<text x="24.0" y="1137.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="start">5.77 s on the original filesystem</text>
+<path d="M274.0 1111.0h257.5a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-257.5z" fill="#338ced"/>
+<text x="541.5" y="1122.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">0.98×</text>
+<path d="M274.0 1127.0h242.6a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-242.6z" fill="#10b981"/>
+<text x="526.6" y="1138.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">0.92×</text>
+<text x="24.0" y="1162.0" font-size="13" font-weight="400" fill="#efefef" text-anchor="start">tests</text>
+<text x="24.0" y="1177.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="start">7.19 s on the original filesystem</text>
+<path d="M274.0 1151.0h264.6a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-264.6z" fill="#338ced"/>
+<text x="548.6" y="1162.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.00×</text>
+<path d="M274.0 1167.0h267.2a4 4 0 0 1 4 4v6.0a4 4 0 0 1 -4 4h-267.2z" fill="#10b981"/>
+<text x="551.2" y="1178.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">1.01×</text>
+<line x1="24" y1="1188.0" x2="856.0" y2="1188.0" stroke="#3d3d3d" stroke-width="1"/>
+<text x="24.0" y="1204.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="start">Measured 2026-12-12 with Slimmy 0.6.0 (9b5267fca6d0) on Ubuntu 24.04.5 LTS, Linux 7.0.0-1020-azure, AMD EPYC 7763 64-Core</text>
+<text x="24.0" y="1220.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="start">Processor (4 threads), 16 GiB RAM, Virtual Disk rotational, ext4. 3 repetitions per step, page cache warm. Reproduce with</text>
+<text x="24.0" y="1236.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="start">`slimmy-bench build` and `report`.</text>
+</svg>
