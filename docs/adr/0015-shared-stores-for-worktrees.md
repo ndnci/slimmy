@@ -72,6 +72,26 @@ The same directory in the checkouts of one Git repository shares one store:
   blocks only it used come back. The group goes with its last member.
 * On by default (`compression.share_worktrees`), on Linux, where the FUSE backend is.
 
+## Alternatives
+
+Cargo's own settings were read in its documentation (Cargo 1.100) before deciding; none is
+offered as a [tuning](../reference/rules.md):
+
+* **One `build.build-dir` per repository** (stable since 1.91, with `{workspace-path-hash}` and
+  `{cargo-cache-home}` templates). Worktrees would share one build directory, so builds in two
+  worktrees take turns: until Cargo's finer locking is stable, the whole directory is locked by
+  one build at a time. With agents building in parallel, that trades disk space for waiting.
+  The huacnlee/cargo fork makes the same choice by default; Slimmy recognizes its folders.
+* **`cache.auto-clean-frequency`** (stable since 1.88) is already on by default, once a day,
+  and only cleans Cargo's global caches, not targets.
+* **`cargo clean gc`** is unstable.
+* **`build.rustc-wrapper = "sccache"`** speeds up builds but adds a cache without making
+  targets smaller.
+
+Tools that replace Cargo or sit in front of it (Mr Boxington, the huacnlee/cargo fork) share
+artifacts by hard links into each target; they are recognized and never moved, so that their
+links keep sharing.
+
 ## Consequences
 
 * A worktree's build directory costs what it does not have in common with the others. The
