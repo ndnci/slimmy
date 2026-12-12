@@ -24,6 +24,9 @@ kind = "build-artifacts"
 requires = ["CACHEDIR.TAG", ".rustc_info.json"]
 # Incremental compilation state: often the largest part, and Cargo starts it again on its own.
 caches = ["*/incremental", "*/*/incremental"]
+# Cargo's build directory keeps each build of a package in `<profile>/build/<package>/<hash>`:
+# one per set of features, profile, toolchain or version, kept after a newer one replaces it.
+variants = ["*/build/*", "*/*/build/*"]
 
 # Debug builds keep line numbers for backtraces and drop the rest of the debug information,
 # often most of `target/debug`. Debuggers still step through lines but see fewer variables.

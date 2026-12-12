@@ -9,6 +9,7 @@ mod estimate;
 mod measure;
 mod options;
 mod shared;
+pub mod variants;
 mod walk;
 
 pub use estimate::{Backend, backend_for};
@@ -16,7 +17,7 @@ pub use options::ScanOptions;
 
 use measure::{Measure, Measured};
 use shared::{Shared, WorkQueue};
-use slimmy_core::model::{DuplicateGroup, Estimate, Project, ScanMode, ScanReport, Target, Tier, Volume};
+use slimmy_core::model::{DuplicateGroup, Estimate, Project, ScanMode, ScanReport, StaleVariants, Target, Tier, Volume};
 use slimmy_core::progress::{CancelToken, ProgressSink};
 use slimmy_core::{Error, Result};
 use slimmy_ecosystems::{Candidate, Env, Registry};
@@ -296,6 +297,11 @@ pub fn scan(options: &ScanOptions, registry: &Registry, env: &Env, sink: &dyn Pr
         // for something the project's tools can produce again.
         target_estimate.cleanup = if task.candidate.regenerable { task.measured.size.exclusive() } else { 0 };
         let prunable = registry.prune(&task.candidate.rule).and_then(|command| command.first()).is_some_and(|program| on_path(program));
+        // A directory served from a store is read through it: not worth the second pass.
+        let stale_variants = (task.candidate.regenerable && !task.managed && !task.active)
+            .then(|| variants::stale(&task.candidate.path, registry.variants(&task.candidate.rule), now))
+            .filter(|found| !found.is_empty())
+            .map(|found| StaleVariants { count: found.len() as u64, reclaimable: found.iter().map(|v| v.reclaimable).sum() });
         let target = Target {
             path: task.candidate.path,
             ecosystem: task.candidate.ecosystem,
@@ -313,6 +319,7 @@ pub fn scan(options: &ScanOptions, registry: &Registry, env: &Env, sink: &dyn Pr
             caches: task.measured.caches,
             prunable,
             blocked: task.measured.blocked,
+            stale_variants,
         };
         match task.project {
             Some(index) => projects[index].targets.push(target),

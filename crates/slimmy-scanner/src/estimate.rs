@@ -5,7 +5,6 @@ use crate::measure::SamplePoint;
 use slimmy_compression::Settings;
 use slimmy_compression::estimate::Sample;
 use slimmy_core::model::{SizeInfo, Volume};
-use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 
 /// Bookkeeping the compressed store adds, per file, per directory and per stored block
@@ -50,7 +49,7 @@ pub fn sample(points: &[SamplePoint], block_size: usize, settings: &Settings, mu
     let mut total = Sample::default();
     let mut buffer = vec![0u8; block_size];
     for point in points {
-        let Ok(mut file) = File::open(&point.path) else { continue };
+        let Ok(mut file) = slimmy_platform::fsmeta::open_unnoticed(&point.path) else { continue };
         let offset = point.offset / block_size as u64 * block_size as u64;
         if file.seek(SeekFrom::Start(offset)).is_err() {
             continue;

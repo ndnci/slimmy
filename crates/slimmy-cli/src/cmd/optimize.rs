@@ -22,6 +22,7 @@ fn target(ctx: &Ctx, engine: &Engine, action: &Action) -> String {
         | ActionKind::AdoptIntoStore { path }
         | ActionKind::CleanDirectory { path }
         | ActionKind::PruneCache { path }
+        | ActionKind::CleanVariants { path }
         | ActionKind::FixAccess { path } => show(engine, path),
         ActionKind::DedupFiles { paths, .. } => {
             let first = paths.first().map(|p| show(engine, p)).unwrap_or_default();
@@ -168,7 +169,9 @@ fn offer_cleanup(ctx: &Ctx, plan: &mut Plan) -> Result<()> {
     let offered: Vec<u32> = plan
         .actions
         .iter()
-        .filter(|a| !a.selected && matches!(a.kind, ActionKind::CleanDirectory { .. } | ActionKind::PruneCache { .. }))
+        .filter(|a| {
+            !a.selected && matches!(a.kind, ActionKind::CleanDirectory { .. } | ActionKind::PruneCache { .. } | ActionKind::CleanVariants { .. })
+        })
         .map(|a| a.id)
         .collect();
     if offered.is_empty() {

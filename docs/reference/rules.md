@@ -64,6 +64,7 @@ stable.
 | `regenerable` | `true` | Whether tools can rebuild the content. Only regenerable folders are ever offered for deletion. |
 | `recursive` | `false` | Match at any depth below the project, not only next to the manifest (`__pycache__`). Needs a literal one-component `path` and `requires`. |
 | `caches` | `[]` | Folders inside the target that only hold the tool's own cache, which it rebuilds by itself (`["*/incremental", "*/*/incremental"]`). Each can be offered for deletion alone while the target is in use. Relative paths, at most three levels, a component may be `*` except the last. Only in a regenerable target. |
+| `variants` | `[]` | Folders inside the target that each hold the builds of one thing side by side, in subfolders named by a hash (`["*/build/*"]` for Cargo's `<profile>/build/<package>/<hash>`). A build that nothing used for seven days, while a newer one of the same thing was, can be offered for deletion. Two to four levels, a component may be `*`. Only in a regenerable target. |
 
 ## `[[adapter.global]]`
 

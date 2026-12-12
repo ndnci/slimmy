@@ -159,6 +159,19 @@ pub fn build(report: &ScanReport, config: &Config, options: &PlanOptions) -> Pla
                     false,
                 );
             }
+            // Old builds that newer ones replaced: what stays is what is in use.
+            if let Some(stale) = target.stale_variants.filter(|stale| stale.reclaimable >= MIN_WORTHWHILE_SAVINGS) {
+                push(
+                    &mut plan,
+                    ActionKind::CleanVariants { path: path.to_path_buf() },
+                    "superseded-builds",
+                    Some(target),
+                    stale.reclaimable,
+                    Risk::Low,
+                    Reversibility::Irreversible,
+                    false,
+                );
+            }
         }
         // A cache whose own tool can drop what nothing uses any more: often the better first
         // step, since what is still used stays. How much it frees is only known afterwards.
@@ -311,6 +324,7 @@ mod tests {
             caches: Vec::new(),
             prunable: false,
             blocked: None,
+            stale_variants: None,
         }
     }
 
@@ -464,6 +478,20 @@ mod tests {
         assert!(plan.actions.iter().filter(|a| a.kind.id() == "clean-directory").all(|a| !a.selected));
         let automatic = build(&report, &Config::default(), &PlanOptions { include_cleanup: true, automatic: true, ..Default::default() });
         assert!(automatic.actions.iter().all(|a| a.kind.id() != "clean-directory"), "never on its own");
+    }
+
+    #[test]
+    fn superseded_builds_are_offered_on_request_only() {
+        let mut used = target("/home/dev/code/app/target", 1 << 30, Tier::Hot);
+        used.stale_variants = Some(slimmy_core::model::StaleVariants { count: 40, reclaimable: 300 << 20 });
+        let report = report(vec![used]);
+        let plan = build(&report, &Config::default(), &PlanOptions { include_cleanup: true, ..Default::default() });
+        let offered: Vec<&Action> = plan.actions.iter().filter(|a| a.kind.id() == "clean-variants").collect();
+        assert_eq!(offered.len(), 1);
+        assert_eq!((offered[0].reason.as_str(), offered[0].estimated_savings, offered[0].selected), ("superseded-builds", 300 << 20, false));
+        for options in [PlanOptions::default(), PlanOptions { include_cleanup: true, automatic: true, ..Default::default() }] {
+            assert!(build(&report, &Config::default(), &options).actions.iter().all(|a| a.kind.id() != "clean-variants"));
+        }
     }
 
     fn subject(action: &Action) -> &str {

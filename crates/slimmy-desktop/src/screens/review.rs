@@ -20,6 +20,7 @@ pub fn subject(view: &View, action: &Action) -> String {
         | ActionKind::AdoptIntoStore { path }
         | ActionKind::CleanDirectory { path }
         | ActionKind::PruneCache { path }
+        | ActionKind::CleanVariants { path }
         | ActionKind::FixAccess { path } => view.show_path(path),
         ActionKind::DedupFiles { paths, .. } => {
             let first = paths.first().map(|p| view.show_path(p)).unwrap_or_default();
@@ -83,7 +84,7 @@ fn reason_icon(reason: &str) -> &'static str {
         "duplicate-content" => "duplicate",
         "unused-regenerable" | "recently-used" => "clock",
         "rebuildable-cache" | "rebuilt-on-next-build" => "refresh",
-        "tool-prune" => "broom",
+        "tool-prune" | "superseded-builds" => "broom",
         "worktree-orphaned" | "worktree-branch-deleted" => "trash",
         "unmovable" => "lock",
         _ => "info",
