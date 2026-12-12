@@ -51,6 +51,27 @@ paths = ["${CARGO_TARGET_DIR}", "${CARGO_BUILD_TARGET_DIR}"]
 markers = ["CACHEDIR.TAG", ".rustc_info.json"]
 caches = ["*/incremental", "*/*/incremental"]
 
+# Mr Boxington (`mbx`): a build cache that hard-links compiler outputs into the targets of every
+# checkout, and keeps those targets under it (`target` becomes a symbolic link). Its own
+# collector keeps it within a budget; moving or deleting it would only duplicate what the links
+# share.
+[[adapter.global]]
+id = "mbx-cache"
+link_source = true
+paths = ["${MBX_CACHE_DIR}", "{cache}/mbx"]
+markers = ["actions/cas", "actions/action-results"]
+prune = ["mbx", "gc"]  # removes what is over its budget or no longer used
+
+# The huacnlee/cargo fork builds every project in `$CARGO_HOME/targets/<name>-<hash>` (shared by
+# the worktrees of a repository) and shared dependencies in `targets/shared-deps`; the files in
+# each `./target` are hard links to them. It collects unused units itself after builds.
+[[adapter.global]]
+id = "cargo-fork-targets"
+kind = "build-artifacts"
+link_source = true
+paths = ["${CARGO_HOME:-~/.cargo}/targets"]
+markers = ["shared-deps", "*/.cargo-gc-last"]
+
 [[adapter.global]]
 id = "sccache"
 paths = ["${SCCACHE_DIR}", "{cache}/sccache", "{cache}/Mozilla.sccache"]
