@@ -270,11 +270,7 @@ impl Shared {
         let mut failed = Vec::new();
         for (path, result) in engine.mount_all() {
             match result {
-                Ok(MountState::Mounted) => {
-                    self.runtime().mount_failures.remove(&path);
-                }
-                Ok(found) => {
-                    tracing::info!(path = %path.display(), ?found, "mounted a managed directory");
+                Ok(_) => {
                     self.runtime().mount_failures.remove(&path);
                 }
                 Err(error) => {

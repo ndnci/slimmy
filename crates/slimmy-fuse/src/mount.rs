@@ -1,8 +1,10 @@
 //! Inspecting, starting and stopping Slimmy mounts from the outside (daemon, CLI, tests).
 
 use slimmy_core::{Error, Result};
+use std::fs::{File, OpenOptions};
+use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 /// State of a path that is expected to be a Slimmy mount point.
@@ -74,6 +76,34 @@ pub struct MountRequest {
     pub extra_args: Vec<String>,
 }
 
+fn mount_log(command: &mut Command, path: Option<&Path>) -> Option<(File, u64)> {
+    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    let file = OpenOptions::new().read(true).create(true).append(true).open(path?).ok()?;
+    let offset = file.metadata().ok()?.len();
+    command.stderr(Stdio::from(file.try_clone().ok()?));
+    Some((file, offset))
+}
+
+fn mount_exit(status: ExitStatus, log: Option<(File, u64)>) -> Error {
+    // Read only this attempt's output, and cap the amount read from the append-only log.
+    let detail = log.and_then(|(mut file, offset)| {
+        let length = file.metadata().ok()?.len();
+        let start = offset.max(length.saturating_sub(16 * 1024));
+        file.seek(SeekFrom::Start(start)).ok()?;
+        let mut bytes = Vec::new();
+        file.take(length.saturating_sub(start)).read_to_end(&mut bytes).ok()?;
+        String::from_utf8_lossy(&bytes).lines().rev().find_map(|line| line.strip_prefix("slimmy-fs: ").map(str::to_owned))
+    });
+    let detail = detail.unwrap_or_else(|| format!("slimmy-fs exited before the mount was ready ({status})"));
+    match status.code() {
+        Some(code) if code == Error::Refused(String::new()).exit_code() => {
+            Error::Refused(detail.strip_prefix("refused by a safety rule: ").unwrap_or(&detail).to_owned())
+        }
+        Some(code) if code == Error::Unsupported(String::new()).exit_code() => Error::Unsupported(detail),
+        _ => Error::io("starting slimmy-fs", io::Error::other(detail)),
+    }
+}
+
 /// Start a detached `slimmy-fs` process and wait until the mount answers. The process is its
 /// own session leader: it outlives the caller, which is what keeps files reachable when the
 /// daemon or the desktop app stops.
@@ -96,11 +126,7 @@ pub fn start(request: &MountRequest) -> Result<u32> {
     if let Some(cache) = request.cache_mib {
         command.args(["--cache-mib", &cache.to_string()]);
     }
-    let stderr = match &request.log_file {
-        Some(path) => std::fs::OpenOptions::new().create(true).append(true).open(path).map(Stdio::from).unwrap_or_else(|_| Stdio::null()),
-        None => Stdio::null(),
-    };
-    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(stderr);
+    let log = mount_log(&mut command, request.log_file.as_deref());
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
@@ -121,7 +147,7 @@ pub fn start(request: &MountRequest) -> Result<u32> {
             return Ok(pid);
         }
         if let Ok(Some(status)) = child.try_wait() {
-            return Err(Error::Unsupported(format!("slimmy-fs exited before the mount was ready ({status})")));
+            return Err(mount_exit(status, log));
         }
         if Instant::now() > deadline {
             let _ = child.kill();
@@ -167,11 +193,7 @@ pub fn start_group(request: &GroupRequest) -> Result<u32> {
     if let Some(cache) = request.cache_mib {
         command.args(["--cache-mib", &cache.to_string()]);
     }
-    let stderr = match &request.log_file {
-        Some(path) => std::fs::OpenOptions::new().create(true).append(true).open(path).map(Stdio::from).unwrap_or_else(|_| Stdio::null()),
-        None => Stdio::null(),
-    };
-    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(stderr);
+    let log = mount_log(&mut command, request.log_file.as_deref());
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
@@ -191,7 +213,7 @@ pub fn start_group(request: &GroupRequest) -> Result<u32> {
             return Ok(pid);
         }
         if let Ok(Some(status)) = child.try_wait() {
-            return Err(Error::Unsupported(format!("slimmy-fs exited before the mounts were ready ({status})")));
+            return Err(mount_exit(status, log));
         }
         if Instant::now() > deadline {
             let _ = child.kill();

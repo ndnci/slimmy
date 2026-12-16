@@ -7,6 +7,7 @@ use serde::Serialize;
 use slimmy_core::model::{Project, Volume};
 use slimmy_core::{Error, Result};
 use slimmy_engine::{Engine, ManagedStatus, MigrationReport};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -464,6 +465,7 @@ pub fn repair(ctx: &Ctx, engine: &Engine) -> Result<Exit> {
     let _lock = engine.job_lock("slimmy repair")?;
     let mut steps = Vec::new();
     let mut failures = 0;
+    let mut recovery_failures = HashSet::new();
     let mut push = |path: &Path, outcome: &str, error: Option<&Error>| {
         match error {
             Some(error) => ctx.warn(format!("{} — {}: {error}", show(engine, path), ctx.i18n.id("error", error.code()))),
@@ -477,14 +479,19 @@ pub fn repair(ctx: &Ctx, engine: &Engine) -> Result<Exit> {
             Err(error) => {
                 failures += 1;
                 push(&path, "failed", Some(&error));
+                recovery_failures.insert(path);
             }
         }
     }
     for (path, result) in engine.mount_all() {
         match result {
             Ok(slimmy_fuse::mount::MountState::Mounted) => push(&path, "mounted", None),
-            Ok(slimmy_fuse::mount::MountState::NotMounted) => push(&path, "not-mounted", None),
-            Ok(slimmy_fuse::mount::MountState::Stale) => push(&path, "stale", None),
+            Ok(slimmy_fuse::mount::MountState::NotMounted) if recovery_failures.contains(&path) => {}
+            Ok(state) => {
+                failures += 1;
+                let outcome = if state == slimmy_fuse::mount::MountState::Stale { "stale" } else { "not-mounted" };
+                push(&path, outcome, None);
+            }
             Err(error) => {
                 failures += 1;
                 push(&path, "failed", Some(&error));

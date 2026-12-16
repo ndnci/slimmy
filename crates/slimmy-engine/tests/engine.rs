@@ -290,7 +290,7 @@ fn a_directory_is_adopted_served_and_restored_without_changing_a_byte() {
     assert_eq!(fs::read_dir(&modules).unwrap_err().kind(), std::io::ErrorKind::PermissionDenied);
     assert_eq!(bench.engine.managed()[0].state, "not-mounted");
     let remounted = bench.engine.mount_all();
-    assert!(remounted.iter().all(|(_, result)| result.is_ok()), "{remounted:?}");
+    assert!(matches!(remounted.as_slice(), [(_, Ok(MountState::Mounted))]), "{remounted:?}");
     assert_eq!(bench.digest(&modules), live);
 
     // The store itself is sound, and maintenance leaves it mounted.
@@ -1192,7 +1192,7 @@ fn the_worktrees_of_a_repository_share_one_store_and_come_and_go_independently()
     }
     assert_eq!(mount::state(&feature), MountState::Stale);
     let remounted = bench.engine.mount_all();
-    assert!(remounted.iter().all(|(_, r)| r.is_ok()), "{remounted:?}");
+    assert!(matches!(remounted.as_slice(), [(_, Ok(MountState::Mounted))]), "{remounted:?}");
     assert_eq!(bench.digest(&feature), feature_live);
 
     // The main worktree joins again; then both leave and nothing remains.

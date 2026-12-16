@@ -359,6 +359,11 @@ fn optimize_asks_first_then_compresses_and_restore_gives_the_directory_back() {
     let status = world.json(&["status"]);
     assert_eq!(status["managed"][0]["state"], "mounted");
     assert_eq!(status["totals"]["saved_compression"], saved);
+    assert!(Command::new("fusermount3").arg("-u").arg(&modules).status().unwrap().success());
+    let repair = world.json(&["repair"]);
+    assert_eq!(repair[0]["outcome"], "mounted", "{repair}");
+    assert_eq!(checksum(&modules), before);
+
     let compression = world.ok(&["compression", "status"]);
     assert!(compression.contains("node_modules"), "{compression}");
     assert!(world.ok(&["history"]).contains("node_modules"));
