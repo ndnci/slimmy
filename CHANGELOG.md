@@ -7,6 +7,14 @@ contain breaking changes; they are always called out.
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-16
+
+### Fixed
+
+- `slimmy repair` reports successful remounts for standalone and shared stores, shows the
+  mount helper's reason for a refusal, and avoids a duplicate message when recovery already
+  reported the failure.
+
 ## [0.6.0] - 2026-12-12
 
 ### Added
@@ -246,7 +254,8 @@ support in the documentation).
 
 - SQLite is bundled at version 3.54 (rusqlite 0.41) to avoid RUSTSEC-2026-0459.
 
-[Unreleased]: https://github.com/ndnci/slimmy/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/ndnci/slimmy/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/ndnci/slimmy/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/ndnci/slimmy/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/ndnci/slimmy/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/ndnci/slimmy/compare/v0.3.0...v0.4.0
