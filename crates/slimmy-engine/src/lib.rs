@@ -365,7 +365,7 @@ impl Engine {
         out
     }
 
-    /// Serve every managed directory that is not being served. Never unmounts anything.
+    /// Serve managed directories and report their resulting mount states.
     pub fn mount_all(&self) -> Vec<(PathBuf, Result<MountState>)> {
         let volumes = self.volumes();
         let context = self.context(&volumes);

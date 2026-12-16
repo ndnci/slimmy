@@ -16,6 +16,33 @@ use std::time::Duration;
 
 const HELPER: &str = env!("CARGO_BIN_EXE_slimmy-fs");
 
+#[test]
+fn guarded_mount_reports_why_it_refused_an_occupied_placeholder() {
+    let root = tempfile::tempdir().unwrap();
+    let mnt = root.path().join("mount");
+    let existing = mnt.join("existing");
+    fs::create_dir(&mnt).unwrap();
+    fs::write(&existing, b"keep me").unwrap();
+    fs::set_permissions(&mnt, fs::Permissions::from_mode(0o000)).unwrap();
+    let log_file = root.path().join("mount.log");
+    fs::write(&log_file, b"slimmy-fs: an error from a previous attempt\n").unwrap();
+    let request = MountRequest {
+        store: root.path().join("store"),
+        mount_point: mnt.clone(),
+        log_file: Some(log_file),
+        helper: Some(PathBuf::from(HELPER)),
+        guard: true,
+        ..Default::default()
+    };
+
+    let error = mount::start(&request).unwrap_err();
+    assert!(matches!(error, slimmy_core::Error::Refused(detail) if detail.contains("mounting there would hide its content")));
+    assert_eq!(mount::state(&mnt), MountState::NotMounted);
+    fs::set_permissions(&mnt, fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(fs::read(existing).unwrap(), b"keep me");
+    assert!(!request.store.exists());
+}
+
 struct Mounted {
     _root: tempfile::TempDir,
     store: PathBuf,

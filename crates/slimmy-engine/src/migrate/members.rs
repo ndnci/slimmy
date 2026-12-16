@@ -653,9 +653,8 @@ impl Context<'_> {
         if Journal::load(&managed.location).is_some() {
             return Ok(MountState::NotMounted);
         }
-        let found = mount::state(path);
-        match found {
-            MountState::Mounted => return Ok(found),
+        match mount::state(path) {
+            MountState::Mounted => return Ok(MountState::Mounted),
             MountState::Stale => mount::detach_stale(path)?,
             MountState::NotMounted => {}
         }
@@ -668,7 +667,7 @@ impl Context<'_> {
         }
         let (group, record) = group_of(&managed.location)?;
         self.mount_member(&group, &record, &member_id(&managed.location)?, path)?;
-        Ok(found)
+        Ok(MountState::Mounted)
     }
 
     /// The store of a member, to inspect or look after while the members stay mounted.

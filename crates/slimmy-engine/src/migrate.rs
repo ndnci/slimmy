@@ -992,7 +992,7 @@ impl Context<'_> {
         }
     }
 
-    /// Make sure a managed directory is being served. Returns the state it was found in.
+    /// Make sure a managed directory is being served. Returns its state after the attempt.
     pub fn ensure_mounted(&self, managed: &Managed) -> Result<MountState> {
         let path = &managed.origin.path;
         if !managed.is_store() || Journal::load(&managed.location).is_some() {
@@ -1002,9 +1002,8 @@ impl Context<'_> {
         if managed.origin.group.is_some() {
             return self.ensure_member_mounted(managed);
         }
-        let found = mount::state(path);
-        match found {
-            MountState::Mounted => return Ok(found),
+        match mount::state(path) {
+            MountState::Mounted => return Ok(MountState::Mounted),
             MountState::Stale => mount::detach_stale(path)?,
             MountState::NotMounted => {}
         }
@@ -1017,7 +1016,7 @@ impl Context<'_> {
         }
         mount::wait_store_released(&managed.store_dir(), Duration::from_secs(15));
         mount::start(&self.mount_request(&managed.location, path, managed.origin.level))?;
-        Ok(found)
+        Ok(MountState::Mounted)
     }
 
     /// Stop serving a managed directory (it must be idle). The data stays in its store.
