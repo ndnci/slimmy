@@ -169,6 +169,12 @@ pub enum ProjectsCommand {
     Exclude { path: PathBuf },
     /// Turn managed directories back into ordinary ones
     Restore(RestoreArgs),
+    /// Find detached stores and possible new mount points
+    Detached { roots: Vec<PathBuf> },
+    /// Attach a detached store to a new mount point
+    Relocate { old: PathBuf, new: PathBuf },
+    /// Permanently discard the store of one missing managed directory
+    Discard { path: PathBuf },
 }
 
 #[derive(Debug, Args)]

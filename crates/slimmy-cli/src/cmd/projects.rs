@@ -5,6 +5,7 @@ use crate::args::{CompactArgs, ProjectsCommand, RestoreArgs, VerifyArgs};
 use crate::out::{Ctx, Exit, Style};
 use serde::Serialize;
 use slimmy_core::model::{Project, Volume};
+use slimmy_core::paths::expand_tilde;
 use slimmy_core::{Error, Result};
 use slimmy_engine::{Engine, ManagedStatus, MigrationReport};
 use std::collections::HashSet;
@@ -176,6 +177,67 @@ pub fn projects(ctx: &Ctx, mut engine: Engine, command: ProjectsCommand) -> Resu
     match command {
         ProjectsCommand::List => list(ctx, &engine),
         ProjectsCommand::Restore(args) => restore(ctx, &engine, &args),
+        ProjectsCommand::Detached { roots } => {
+            let roots = roots.iter().map(|root| directory(root)).collect::<Result<Vec<_>>>()?;
+            let detached = engine.detached_stores(&roots);
+            ctx.emit(&detached)?;
+            if detached.is_empty() {
+                ctx.say(ctx.t("detached-none"));
+            }
+            for entry in detached {
+                let path = show(&engine, &entry.path);
+                let store = entry.store.display().to_string();
+                let state = ctx.i18n.id("detached", entry.state);
+                let size = ctx.bytes(entry.disk_bytes);
+                ctx.say(ctx.f(
+                    "detached-entry",
+                    &[
+                        ("path", path.as_str().into()),
+                        ("state", state.as_str().into()),
+                        ("store", store.as_str().into()),
+                        ("size", size.as_str().into()),
+                    ],
+                ));
+                if let Some(member) = entry.member {
+                    ctx.say(ctx.f("detached-member", &[("member", member.as_str().into())]));
+                }
+                for candidate in entry.candidates {
+                    let key = if candidate.matched_identity { "detached-identity" } else { "detached-candidate" };
+                    ctx.say(ctx.f(key, &[("path", candidate.path.display().to_string().as_str().into())]));
+                }
+                for item in entry.trash {
+                    ctx.say(ctx.f("detached-trash-path", &[("path", item.display().to_string().as_str().into())]));
+                }
+                if entry.can_discard {
+                    ctx.say(ctx.t("detached-discard-hint"));
+                }
+            }
+            Ok(Exit::Ok)
+        }
+        ProjectsCommand::Relocate { old, new } => {
+            let old = expand_tilde(&old);
+            let new = expand_tilde(&new);
+            let from = old.display().to_string();
+            let to = new.display().to_string();
+            if !ctx.confirm(&ctx.f("detached-relocate-confirm", &[("from", from.as_str().into()), ("to", to.as_str().into())]))? {
+                return Err(Error::Cancelled);
+            }
+            engine.relocate_store(&old, &new)?;
+            ctx.emit(&new)?;
+            ctx.say(ctx.f("detached-relocated", &[("path", to.as_str().into())]));
+            Ok(Exit::Ok)
+        }
+        ProjectsCommand::Discard { path } => {
+            if !ctx.interactive {
+                return Err(Error::Refused(ctx.t("detached-discard-terminal")));
+            }
+            let path = expand_tilde(&path);
+            let label = path.display().to_string();
+            engine.discard_detached_store(&path, || ctx.ask_person(&ctx.f("detached-discard-confirm", &[("path", label.as_str().into())])))?;
+            ctx.emit(&path)?;
+            ctx.say(ctx.f("detached-discarded", &[("path", label.as_str().into())]));
+            Ok(Exit::Ok)
+        }
         ProjectsCommand::Add { path } => {
             let path = directory(&path)?;
             if engine.config.is_protected(&path) {
@@ -501,6 +563,8 @@ pub fn repair(ctx: &Ctx, engine: &Engine) -> Result<Exit> {
     ctx.emit(&steps)?;
     if steps.is_empty() {
         ctx.say(ctx.t("repair-nothing"));
+    } else if failures > 0 {
+        ctx.note(ctx.t("detached-repair-hint"));
     }
     Ok(if failures > 0 { Exit::Partial } else { Exit::Ok })
 }

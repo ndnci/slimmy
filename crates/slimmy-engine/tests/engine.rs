@@ -251,6 +251,86 @@ fn kinds(engine: &Engine) -> Vec<(String, String)> {
 }
 
 #[test]
+fn a_renamed_mount_point_can_be_found_and_relocated_without_losing_files() {
+    if !fuse_available() {
+        return;
+    }
+    let bench = Bench::single();
+    let engine = &bench.engine;
+    let old = bench.project("old", 1).join("node_modules");
+    let before = bench.digest(&old);
+    bench.adopt(&old).unwrap();
+    let identity = engine.managed_brief()[0].origin.placeholder;
+    engine.unmount(&old).unwrap();
+    let moved_project = bench.home().join("moved");
+    fs::rename(old.parent().unwrap(), &moved_project).unwrap();
+    let new = moved_project.join("renamed");
+    fs::rename(moved_project.join("node_modules"), &new).unwrap();
+
+    let detached = engine.detached_stores(&[bench.home()]);
+    assert_eq!(detached.len(), 1);
+    assert_eq!(detached[0].state, "missing");
+    if identity.is_some() {
+        assert_eq!(detached[0].candidates.len(), 1);
+        assert_eq!(detached[0].candidates[0].path, new);
+        assert!(detached[0].candidates[0].matched_identity);
+    }
+    let occupied = bench.home().join("occupied");
+    fs::create_dir(&occupied).unwrap();
+    fs::write(occupied.join("keep"), b"keep").unwrap();
+    assert!(matches!(engine.relocate_store(&old, &occupied), Err(Error::Refused(_))));
+    assert_eq!(engine.managed_brief()[0].origin.path, old);
+    assert_eq!(fs::read(occupied.join("keep")).unwrap(), b"keep");
+
+    engine.relocate_store(&old, &new).unwrap();
+    assert_eq!(engine.managed_brief()[0].origin.path, new);
+    assert_eq!(mount::state(&new), MountState::Mounted);
+    assert_eq!(bench.digest(&new), before);
+}
+
+#[test]
+fn discarding_a_missing_store_requires_confirmation_and_rechecks_the_path() {
+    if !fuse_available() {
+        return;
+    }
+    let bench = Bench::single();
+    let engine = &bench.engine;
+    let path = bench.project("deleted", 1).join("node_modules");
+    bench.adopt(&path).unwrap();
+    engine.unmount(&path).unwrap();
+    mount::remove_placeholder(&path).unwrap();
+    let location = engine.managed_brief().remove(0).location;
+    assert!(matches!(engine.discard_detached_store(&path, || false), Err(Error::Cancelled)));
+    assert!(location.exists());
+
+    let result = engine.discard_detached_store(&path, || {
+        fs::create_dir(&path).unwrap();
+        fs::write(path.join("keep"), b"keep").unwrap();
+        true
+    });
+    assert!(matches!(result, Err(Error::Refused(_))));
+    assert!(location.exists());
+    assert_eq!(fs::read(path.join("keep")).unwrap(), b"keep");
+    fs::remove_dir_all(&path).unwrap();
+
+    let trash = bench.home().join(".local/share/Trash");
+    fs::create_dir_all(trash.join("info")).unwrap();
+    fs::create_dir_all(trash.join("files/deleted")).unwrap();
+    mount::create_placeholder(&trash.join("files/deleted/node_modules")).unwrap();
+    let info = trash.join("info/deleted.trashinfo");
+    fs::write(&info, format!("[Trash Info]\nPath={}\nDeletionDate=2026-01-01T10:00:00\n", path.parent().unwrap().display())).unwrap();
+    assert_eq!(engine.detached_stores(&[])[0].state, "trashed");
+    assert!(matches!(engine.discard_detached_store(&path, || true), Err(Error::Refused(_))));
+    assert!(location.exists());
+    mount::remove_placeholder(&trash.join("files/deleted/node_modules")).unwrap();
+    fs::remove_file(info).unwrap();
+
+    engine.discard_detached_store(&path, || true).unwrap();
+    assert!(!location.exists());
+    assert!(engine.managed_brief().is_empty());
+}
+
+#[test]
 fn a_directory_is_adopted_served_and_restored_without_changing_a_byte() {
     if !fuse_available() {
         return;
@@ -1137,6 +1217,27 @@ fn groups(bench: &Bench) -> Vec<(PathBuf, managed::GroupRecord)> {
 }
 
 #[test]
+fn discarding_a_missing_worktree_member_preserves_other_members() {
+    if !fuse_available() {
+        return;
+    }
+    let bench = Bench::new();
+    let (main, feature) = worktrees(&bench, "shop");
+    let feature_content = bench.digest(&feature);
+    bench.adopt(&main).unwrap();
+    bench.adopt(&feature).unwrap();
+    bench.engine.unmount(&main).unwrap();
+    mount::remove_placeholder(&main).unwrap();
+
+    bench.engine.discard_detached_store(&main, || true).unwrap();
+    let managed = bench.engine.managed_brief();
+    assert_eq!(managed.len(), 1);
+    assert_eq!(managed[0].origin.path, feature);
+    assert_eq!(bench.digest(&feature), feature_content);
+    assert_eq!(mount::state(&feature), MountState::Mounted);
+}
+
+#[test]
 fn the_worktrees_of_a_repository_share_one_store_and_come_and_go_independently() {
     if !fuse_available() {
         return;
@@ -1205,6 +1306,37 @@ fn the_worktrees_of_a_repository_share_one_store_and_come_and_go_independently()
     assert!(bench.engine.managed().is_empty());
     assert!(groups(&bench).is_empty());
     assert!(bench.containers().is_empty());
+}
+
+#[test]
+fn relocating_an_interrupted_shared_adoption_finishes_the_move_at_the_new_path() {
+    if !fuse_available() {
+        return;
+    }
+    let bench = Bench::new();
+    let (main, feature) = worktrees(&bench, "mill");
+    let feature_content = bench.digest(&feature);
+    bench.adopt(&main).unwrap();
+    let main_content = bench.digest(&main);
+    let (group, record) = groups(&bench).pop().unwrap();
+    let id = "00ff00ff00ff00ff";
+    let member = managed::create_member_dir(&group, id, &feature).unwrap();
+    let mut origin = managed::Origin::new(id, &feature, slimmy_storage::backend::BackendId::SlimstoreFuse, None, None, &record.codec, record.level);
+    origin.group = Some(record.id);
+    managed::write_json(&member.join(managed::ORIGIN_FILE), &origin).unwrap();
+    let backup = member.join("original");
+    let mut journal = Journal::new(Operation::Adopt, Stage::Draining, id, &feature, &backup);
+    journal.advance(&member, Stage::Draining).unwrap();
+    fs::rename(&feature, &backup).unwrap();
+
+    let new = feature.with_file_name("relocated");
+    assert!(matches!(bench.engine.discard_detached_store(&feature, || true), Err(Error::Refused(_))));
+    bench.engine.relocate_store(&feature, &new).unwrap();
+    assert_eq!(mount::state(&new), MountState::Mounted);
+    assert_eq!(bench.digest(&new), feature_content);
+    assert_eq!(bench.digest(&main), main_content);
+    assert!(!backup.exists());
+    assert!(!member.join(managed::JOURNAL_FILE).exists());
 }
 
 #[test]

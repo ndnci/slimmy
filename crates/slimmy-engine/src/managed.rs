@@ -59,6 +59,33 @@ pub struct Origin {
     /// worktrees of its repository. `None`: the directory has a store of its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
+    /// Identity of the underlying mount point, recorded before it is covered by FUSE.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placeholder: Option<PlaceholderIdentity>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct PlaceholderIdentity {
+    device: u64,
+    inode: u64,
+    created: std::time::SystemTime,
+}
+
+impl PlaceholderIdentity {
+    #[cfg(unix)]
+    pub(crate) fn read(path: &Path) -> Option<Self> {
+        use std::os::unix::fs::MetadataExt;
+        let md = std::fs::symlink_metadata(path).ok()?;
+        if !md.is_dir() || md.mode() & 0o777 != 0 || md.uid() != slimmy_platform::current_uid() {
+            return None;
+        }
+        Some(Self { device: md.dev(), inode: md.ino(), created: md.created().ok()? })
+    }
+
+    #[cfg(not(unix))]
+    pub(crate) fn read(_: &Path) -> Option<Self> {
+        None
+    }
 }
 
 /// What a group container is for: one directory (`relative`) of the checkouts of one Git
@@ -197,6 +224,7 @@ impl Origin {
             codec: codec.to_string(),
             level,
             group: None,
+            placeholder: None,
         }
     }
 }

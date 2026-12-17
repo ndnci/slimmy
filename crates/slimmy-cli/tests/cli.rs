@@ -433,6 +433,9 @@ fn yes_never_answers_for_a_deletion() {
     assert!(output.status.success(), "{}", text(&output.stderr));
     assert!(text(&output.stderr).contains("slimmy plan --cleanup"), "the way to delete is explained: {}", text(&output.stderr));
     assert!(project.join("node_modules").is_dir(), "--yes alone deleted nothing");
+    let discard = world.slimmy(&["--yes", "projects", "discard", project.to_str().unwrap()]);
+    assert_eq!(discard.status.code(), Some(10));
+    assert!(text(&discard.stderr).contains("interactive terminal"));
 }
 
 #[test]

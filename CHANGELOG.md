@@ -7,6 +7,12 @@ contain breaking changes; they are always called out.
 
 ## [Unreleased]
 
+### Added
+
+- Inspect detached stores, relocate them to a confirmed mount point, and explicitly discard an
+  eligible missing store after an interactive confirmation. Stores can suggest mount points
+  found under approved or selected roots and report matches in the desktop trash.
+
 ## [0.6.1] - 2026-12-16
 
 ### Fixed

@@ -281,6 +281,7 @@ tmpfs
 TOCTOU
 toolcache
 tracefs
+trashinfo
 truffleruby
 tzip
 ucred
