@@ -1,8 +1,8 @@
 {
-  "commit": "02962a8fde7b734d3e63effadf5092a211c34d9f",
-  "ref": "v0.6.1",
+  "commit": "9818e48d9f5ddf7753aad5a3fc4aab214386f494",
+  "ref": "v0.7.0",
   "event": "workflow_dispatch",
-  "run": "https://github.com/ndnci/slimmy/actions/runs/49891851707",
+  "run": "https://github.com/ndnci/slimmy/actions/runs/50093310041",
   "runner": "GitHub-hosted ubuntu-24.04 (4 vCPU, 15 GiB)",
-  "finished_at": "2026-12-16T20:31:08Z"
+  "finished_at": "2026-12-17T16:24:22Z"
 }
