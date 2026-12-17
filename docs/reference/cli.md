@@ -46,6 +46,9 @@ A command asks for confirmation only in a terminal; with `--json`, without a ter
 | `projects add <PATH>` | Approve a folder for automatic work. |
 | `projects exclude <PATH>` | Protect a folder: nothing below it is ever changed. |
 | `projects restore [PATH] [--all] [--assume-idle]` | Turn managed folders back into ordinary ones. |
+| `projects detached [ROOTS]...` | Inspect unmounted stores and search the supplied roots for moved mount points. Defaults to approved folders. |
+| `projects relocate <OLD> <NEW>` | Confirm a new mount point for one detached store. |
+| `projects discard <PATH>` | Permanently delete one eligible missing store after an interactive confirmation. |
 | `verify [PATH] [--all]` | Read every block of managed folders back and check it. Exit code 7 on damage. |
 | `compact [PATH] [--all]` | Give back the space of blocks no file uses any more. |
 | `repair` | Finish or undo interrupted operations, and serve every managed folder again. |

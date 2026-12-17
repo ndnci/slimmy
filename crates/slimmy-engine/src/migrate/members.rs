@@ -255,6 +255,7 @@ impl Context<'_> {
                     }
                     ensure_idle(&backup, options.assume_idle)?;
                     mount::create_placeholder(path)?;
+                    origin.placeholder = managed::PlaceholderIdentity::read(path);
                     sync_parent(path)?;
                     self.mount_member(&group, &record, &id, path)?;
                     if std::fs::read_dir(path).at(path)?.count() != std::fs::read_dir(&backup).at(&backup)?.count() {
@@ -291,6 +292,7 @@ impl Context<'_> {
                     return Err(error);
                 }
                 // Written before the move, so that a move finished by recovery keeps its rule.
+                origin.placeholder = managed::PlaceholderIdentity::read(path);
                 origin.files = before.files;
                 origin.logical_bytes = before.logical;
                 origin.physical_before = before.physical;
@@ -409,7 +411,7 @@ impl Context<'_> {
 
     /// Take a member out of its group's store and delete its record. The group goes with its
     /// last member.
-    fn discard_member(&self, member_dir: &Path) -> Result<()> {
+    pub(super) fn discard_member(&self, member_dir: &Path) -> Result<()> {
         // The set-aside original lives in the record directory: never deleted along with it.
         let original = sidecar(member_dir, "original");
         if std::fs::symlink_metadata(&original).is_ok() {
@@ -594,10 +596,11 @@ impl Context<'_> {
                 {
                     // Someone deleted the set-aside original: a fragment of something rebuildable
                     // is worse than nothing.
-                    if mount::is_placeholder(&journal.path) {
-                        mount::remove_placeholder(&journal.path)?;
-                        sync_parent(&journal.path)?;
+                    if !mount::is_placeholder(&journal.path) {
+                        return Err(Error::Refused(format!("the files left from {} are kept in {}", journal.path.display(), member_dir.display())));
                     }
+                    mount::remove_placeholder(&journal.path)?;
+                    sync_parent(&journal.path)?;
                     return self.discard_member(member_dir).map(|()| "rolled-back");
                 }
                 if mount::state(&journal.path) != MountState::Mounted {

@@ -41,6 +41,7 @@ use slimmy_storage::{Store, StoreOptions, transfer};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+pub(crate) mod detached;
 #[cfg(target_os = "linux")]
 pub(crate) mod members;
 
@@ -475,6 +476,7 @@ impl Context<'_> {
             }
             ensure_idle(&backup, options.assume_idle)?;
             mount::create_placeholder(path)?;
+            origin.placeholder = managed::PlaceholderIdentity::read(path);
             sync_parent(path)?;
             mount::start(&self.mount_request(&container, path, level))?;
             if mount::state(path) != MountState::Mounted
@@ -562,6 +564,7 @@ impl Context<'_> {
         // Written before the move, so that a move finished by recovery keeps its rule.
         let mut origin =
             Origin::new(&id, path, BackendId::SlimstoreFuse, options.rule.clone(), options.ecosystem.clone(), &self.config.compression.codec, level);
+        origin.placeholder = managed::PlaceholderIdentity::read(path);
         origin.files = before.files;
         origin.logical_bytes = before.logical;
         origin.physical_before = before.physical;
@@ -834,6 +837,13 @@ impl Context<'_> {
         let mut out = Vec::new();
         let containers = managed::containers(self.layout, self.volumes, self.uid);
         for container in &containers {
+            if std::fs::symlink_metadata(container.join(detached::RELOCATION)).is_ok()
+                && let Err(error) = self.finish_relocation(container)
+            {
+                let path = managed::read_json::<Origin>(&container.join(ORIGIN_FILE)).map_or_else(|_| container.clone(), |origin| origin.path);
+                out.push((path, Err(error)));
+                continue;
+            }
             let Some(journal) = Journal::load(container) else { continue };
             let path = journal.path.clone();
             let operation = journal.operation;
@@ -955,10 +965,11 @@ impl Context<'_> {
                     && origin.as_ref().is_some_and(|o| o.rule.is_some())
                     && mount::state(&journal.path) != MountState::Mounted
                 {
-                    if mount::is_placeholder(&journal.path) {
-                        mount::remove_placeholder(&journal.path)?;
-                        sync_parent(&journal.path)?;
+                    if !mount::is_placeholder(&journal.path) {
+                        return Err(Error::Refused(format!("the files left from {} are kept in {}", journal.path.display(), container.display())));
                     }
+                    mount::remove_placeholder(&journal.path)?;
+                    sync_parent(&journal.path)?;
                     return self.discard_container(container).map(|()| "rolled-back");
                 }
                 if mount::state(&journal.path) != MountState::Mounted {
@@ -995,7 +1006,7 @@ impl Context<'_> {
     /// Make sure a managed directory is being served. Returns its state after the attempt.
     pub fn ensure_mounted(&self, managed: &Managed) -> Result<MountState> {
         let path = &managed.origin.path;
-        if !managed.is_store() || Journal::load(&managed.location).is_some() {
+        if !managed.is_store() || Journal::load(&managed.location).is_some() || managed.location.join(detached::RELOCATION).exists() {
             return Ok(MountState::NotMounted);
         }
         #[cfg(target_os = "linux")]

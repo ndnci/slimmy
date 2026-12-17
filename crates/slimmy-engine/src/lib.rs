@@ -20,6 +20,7 @@ pub use fingerprint::{Fingerprint, fingerprint};
 pub use layout::Layout;
 pub use lock::{JobLock, MOUNT_CHECK};
 pub use managed::{Managed, Origin};
+pub use migrate::detached::{DetachedStore, RelocationCandidate};
 pub use migrate::{
     AdoptOptions, Migration, MigrationReport, Recovered, choose as choose_migration, copy_needs, in_place_needs, reserve as migration_reserve,
 };

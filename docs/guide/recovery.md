@@ -31,6 +31,40 @@ slimmy repair              # or: slimmy daemon start
 
 To have it happen at every login, run `slimmy daemon install`.
 
+## A managed folder was moved, replaced or deleted
+
+`slimmy projects detached` lists the last known path, the backing store and the disk space
+attributed to each unmounted folder. Supply a directory to search there for a moved mount
+point. With no arguments it searches approved folders.
+
+```sh
+slimmy projects detached ~/work
+slimmy projects relocate /old/project/node_modules /new/project/node_modules
+```
+
+New stores record the sealed mount point's filesystem identity when available. Renaming
+that directory on the same filesystem can preserve its identity. For older stores, Slimmy
+can suggest paths based on a matching suffix. Check that the selected destination belongs
+to the right project. Relocation requires confirmation, keeps the store, and serves it at
+the new path. Pick the moved mount point or a path that does not exist in an existing
+directory. A regular directory already at the destination is refused.
+
+On Linux, Slimmy can look for the old path in the desktop trash metadata. Folders found
+there stay detached. A path can also be unavailable because a volume was disconnected.
+Slimmy keeps the store in either case. To recover stored files separately from an occupied
+destination, use `slimmy-rescue extract` into a fresh directory. For a shared store, pass
+`--only` with the member ID shown by `projects detached`.
+
+If you removed a folder permanently and no longer want its stored files, run
+`slimmy projects discard /old/project/node_modules`. The command asks in a terminal for
+that one directory. A missing path with a candidate in the search roots or an entry in
+the trash is ineligible, as is an interrupted migration. With a shared store, the command
+discards only the selected member. Other members keep their files and shared blocks may
+keep occupying space.
+
+Deleting individual files through a live mount updates the store. A later mount or
+relocation shows the updated contents.
+
 ## The disk is full
 
 Adopting and restoring check free space first and keep a reserve on the volume (1 % of it,
