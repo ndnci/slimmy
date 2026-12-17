@@ -188,8 +188,8 @@ importers:
   docs:
     devDependencies:
       '@tabler/icons-vue':
-        specifier: ^3.56.0
-        version: 3.56.0(vue@3.5.47)
+        specifier: ^3.57.0
+        version: 3.57.0(vue@3.5.47)
       vitepress:
         specifier: ^1.6.4
         version: 1.6.4(@algolia/client-search@5.65.1)(postcss@8.5.34)(search-insights@2.17.3)
@@ -629,13 +629,13 @@ packages:
   '@shikijs/vscode-textmate@10.1.0':
     resolution: {integrity: sha512-cVBuhDQjBZaNMTwBquYfPydrUP+E3hE6oYGasx8h6ZrODIM7/r+gxLDXdd66oszbrggZHEntdE6j+5gYIVyMWQ==}
 
-  '@tabler/icons-vue@3.56.0':
-    resolution: {integrity: sha512-KaExe3bGt6lLJywxsfSo4HGJFqIHPdGJpEoGRqi0bRzoxqxbyKUTBMzq5sA6wzOzDQSWgzmyv6xsoVGUue8VFw==}
+  '@tabler/icons-vue@3.57.0':
+    resolution: {integrity: sha512-oHHu5jgP2lO1WFNWsbHRHz5FQ5yPU28TGuIH/tvH60HaxTYRjKoIHdkyTyVVkkGdDlSJoQrzjtEjevxm2Juklw==}
     peerDependencies:
       vue: '>=3.0.1'
 
-  '@tabler/icons@3.56.0':
-    resolution: {integrity: sha512-kQ5lou/qy7PxE6DekLxGWC/DV9F2OXEwDBQ/RhSc7NbB/XvZijZBLFGLHvPJRcKabqjKgCkR3VhbasZe1eaM9w==}
+  '@tabler/icons@3.57.0':
+    resolution: {integrity: sha512-hopwQR9//iYIT/f6eyoDuXRkE2T9HuaX7EnAWytzEXlzCDll4OC676pPLiUsnNwg0WuLO1YHPvkUlDZ3wwE3Ow==}
 
   '@types/estree@1.0.11':
     resolution: {integrity: sha512-YBdNe5JcjYR0sPhJW1QIeRCmI11YhYvaRuGCs9+WCeTTb+Yhb2BE2XMe5/wAqF10FK5g3+q1PDhQABfT7aX0gg==}
@@ -1353,12 +1353,12 @@ snapshots:
 
   '@shikijs/vscode-textmate@10.1.0': {}
 
-  '@tabler/icons-vue@3.56.0(vue@3.5.47)':
+  '@tabler/icons-vue@3.57.0(vue@3.5.47)':
     dependencies:
-      '@tabler/icons': 3.56.0
+      '@tabler/icons': 3.57.0
       vue: 3.5.47
 
-  '@tabler/icons@3.56.0': {}
+  '@tabler/icons@3.57.0': {}
 
   '@types/estree@1.0.11': {}
 
