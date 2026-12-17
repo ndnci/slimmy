@@ -584,7 +584,7 @@ fn section(view: &View, key: &str, cx: &App) -> Vec<AnyElement> {
         }
         "recovery" => {
             out.push(ui::muted(t(cx, "desk-settings-recovery-detail"), cx).into_any_element());
-            let repair = view.act(|s, cx| s.repair(cx));
+            let repair = view.act(|s, cx| s.review_repair(cx));
             let verify = view.confirm(t(cx, "desk-verify"), t(cx, "verify-offline-note"), t(cx, "desk-verify"), false, {
                 let state = view.state.clone();
                 move |cx| state.update(cx, |s, cx| s.verify(cx))

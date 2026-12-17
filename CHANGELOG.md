@@ -9,6 +9,9 @@ contain breaking changes; they are always called out.
 
 ### Added
 
+- Guide recovery from `slimmy repair` and the desktop Storage screen. Review suggested relocation
+  paths in batches, export individual stores, and explicitly select each store for bulk deletion.
+
 - Inspect detached stores, relocate them to a confirmed mount point, and explicitly discard an
   eligible missing store after an interactive confirmation. Stores can suggest mount points
   found under approved or selected roots and report matches in the desktop trash.

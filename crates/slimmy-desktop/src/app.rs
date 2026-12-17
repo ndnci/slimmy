@@ -115,6 +115,7 @@ pub struct Root {
     pub path_input: Entity<TextField>,
     pub pattern_input: Entity<TextField>,
     pub docker_input: Entity<TextField>,
+    pub repair_input: Entity<TextField>,
     /// A press on the title bar that becomes a window move once the pointer moves.
     pub drag: Rc<Cell<bool>>,
     pub content_scroll: ui::Scroller,
@@ -133,6 +134,7 @@ pub struct View<'a> {
     pub path_input: &'a Entity<TextField>,
     pub pattern_input: &'a Entity<TextField>,
     pub docker_input: &'a Entity<TextField>,
+    pub repair_input: &'a Entity<TextField>,
 }
 
 pub type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
@@ -207,7 +209,9 @@ impl Root {
         let path_input = cx.new(|cx| TextField::new(t(cx, "desk-path"), t(cx, "desk-path-placeholder"), cx));
         let pattern_input = cx.new(|cx| TextField::new(t(cx, "desk-pattern"), t(cx, "desk-pattern-placeholder"), cx));
         let docker_input = cx.new(|cx| TextField::new(t(cx, "desk-docker-protect-input"), t(cx, "desk-docker-protect-placeholder"), cx));
+        let repair_input = cx.new(|cx| TextField::new(t(cx, "guided-new-path"), t(cx, "desk-path-placeholder"), cx));
         cx.subscribe(&search, |_, _, _: &crate::input::Changed, cx| cx.notify()).detach();
+        cx.subscribe(&repair_input, |_, _, _: &crate::input::Changed, cx| cx.notify()).detach();
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         // A button that goes away once used (Analyze, Apply…) takes the focus with it, and
@@ -226,6 +230,7 @@ impl Root {
             path_input,
             pattern_input,
             docker_input,
+            repair_input,
             drag: Rc::new(Cell::new(false)),
             content_scroll: ui::Scroller::default(),
             onboarding_scroll: ui::Scroller::default(),
@@ -253,6 +258,7 @@ impl Root {
             (&self.path_input, "desk-path", "desk-path-placeholder"),
             (&self.pattern_input, "desk-pattern", "desk-pattern-placeholder"),
             (&self.docker_input, "desk-docker-protect-input", "desk-docker-protect-placeholder"),
+            (&self.repair_input, "guided-new-path", "desk-path-placeholder"),
         ];
         for (field, label, placeholder) in texts {
             let (label, placeholder) = (t(cx, label), t(cx, placeholder));
@@ -308,6 +314,7 @@ impl Render for Root {
             path_input: &self.path_input,
             pattern_input: &self.pattern_input,
             docker_input: &self.docker_input,
+            repair_input: &self.repair_input,
         };
         let body: AnyElement = match &self.onboarding {
             Some(onboarding) => crate::onboarding::render(onboarding, &view, &self.onboarding_scroll, cx),
@@ -907,7 +914,7 @@ fn confirm_dialog(c: &Confirm, view: &View, cx: &App) -> AnyElement {
                 .border_color(t_.border_strong)
                 .shadow_lg()
                 .child(ui::heading(c.title.clone(), 2, cx))
-                .child(ui::muted(c.body.clone(), cx))
+                .child(div().id("confirm-body").max_h(rems(17.)).overflow_y_scroll().child(ui::muted(c.body.clone(), cx)))
                 .child(div().flex().justify_end().gap(rems(0.5)).child(button("confirm-no", t(cx, "desk-cancel")).on_click(close)).child(confirm)),
         )
         .into_any_element()
@@ -965,13 +972,19 @@ pub fn outcome(view: &View, cx: &App) -> Option<AnyElement> {
                 (!errors.is_empty()).then(|| errors.join("\n").into()),
             )
         }
-        Finished::Repair(results) => {
+        Finished::Repair(results, detached) => {
             let failed: Vec<String> = results.iter().filter_map(|(p, r)| r.as_ref().err().map(|e| format!("{}: {e}", view.show_path(p)))).collect();
             let fine = results.len() - failed.len();
             (
                 if failed.is_empty() { t_.success } else { t_.danger },
                 if failed.is_empty() { "check" } else { "alert" },
-                if results.is_empty() { t(cx, "repair-nothing") } else { f(cx, "desk-repair-done", &[("count", (fine as u64).into())]) },
+                if let [(path, Ok("exported"))] = results.as_slice() {
+                    f(cx, "guided-exported", &[("path", view.show_path(path).as_str().into())])
+                } else if results.is_empty() {
+                    t(cx, if detached.is_empty() { "repair-nothing" } else { "guided-title" })
+                } else {
+                    f(cx, "desk-repair-done", &[("count", (fine as u64).into())])
+                },
                 (!failed.is_empty()).then(|| failed.join("\n").into()),
             )
         }

@@ -20,7 +20,7 @@ pub use fingerprint::{Fingerprint, fingerprint};
 pub use layout::Layout;
 pub use lock::{JobLock, MOUNT_CHECK};
 pub use managed::{Managed, Origin};
-pub use migrate::detached::{DetachedStore, RelocationCandidate};
+pub use migrate::detached::{DetachedStore, RelocationCandidate, suggested_relocations};
 pub use migrate::{
     AdoptOptions, Migration, MigrationReport, Recovered, choose as choose_migration, copy_needs, in_place_needs, reserve as migration_reserve,
 };
@@ -37,7 +37,8 @@ use slimmy_core::plan::Plan;
 use slimmy_core::progress::{CancelToken, ProgressSink};
 use slimmy_core::{Error, Result};
 use slimmy_ecosystems::{Candidate, Env, Listing, Registry, RuleWarning};
-use slimmy_fuse::mount::{self, MountState};
+use slimmy_fuse::mount;
+pub use slimmy_fuse::mount::MountState;
 use slimmy_scanner::ScanOptions;
 use slimmy_storage::store::{Stats, VerifyReport};
 use slimmy_storage::{Store, StoreOptions};

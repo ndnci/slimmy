@@ -1396,3 +1396,21 @@ help-projects-detached = Encontrar armazenamentos desvinculados e possíveis nov
 help-projects-relocate = Vincular um armazenamento desvinculado a um novo ponto de montagem
 help-projects-discard = Excluir permanentemente o armazenamento de uma pasta gerenciada ausente
 detached-discard-terminal = Confirme a exclusão em um terminal interativo.
+
+guided-search = Pasta onde procurar pontos de montagem movidos (Enter para ignorar):
+guided-review = Revisar os armazenamentos restantes um por um?
+guided-actions = Ação para { $path } (número, Enter para ignorar):
+guided-relocate-bulk = Vincular os armazenamentos aos caminhos mostrados acima?
+guided-title = Armazenamentos desvinculados
+guided-find = Pesquisar em outra pasta
+guided-relocate = Vincular
+guided-relocate-many = Vincular sugestões
+guided-choose = Escolher destino
+guided-new-path = Caminho de destino
+guided-discard = Excluir permanentemente
+guided-discard-selected = Excluir selecionados
+guided-select-discard = Selecionar para exclusão permanente
+guided-discard-preview = Excluir permanentemente os arquivos armazenados dos caminhos abaixo? Esta ação não pode ser desfeita.
+    { $paths }
+guided-export = Exportar uma cópia
+guided-exported = Cópia exportada para { $path }.

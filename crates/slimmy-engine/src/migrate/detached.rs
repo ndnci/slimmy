@@ -18,14 +18,14 @@ use std::path::{Path, PathBuf};
 
 pub(super) const RELOCATION: &str = "RELOCATION.json";
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct RelocationCandidate {
     pub path: PathBuf,
     /// The sealed directory has the same filesystem identity as at adoption.
     pub matched_identity: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct DetachedStore {
     pub path: PathBuf,
     pub store: PathBuf,
@@ -36,6 +36,26 @@ pub struct DetachedStore {
     pub candidates: Vec<RelocationCandidate>,
     pub trash: Vec<PathBuf>,
     pub can_discard: bool,
+    pub can_relocate: bool,
+    pub can_export: bool,
+}
+
+/// Unique suggestions suitable for a batch preview. Destinations shared by several
+/// stores are left for individual review.
+pub fn suggested_relocations(stores: &[DetachedStore]) -> Vec<(PathBuf, PathBuf)> {
+    let pairs: Vec<_> = stores
+        .iter()
+        .filter(|store| store.can_relocate)
+        .filter_map(|store| match store.candidates.as_slice() {
+            [only] => Some((store.path.clone(), only.path.clone())),
+            _ => None,
+        })
+        .collect();
+    let mut counts = HashMap::new();
+    for (_, destination) in &pairs {
+        *counts.entry(destination.clone()).or_insert(0_u32) += 1;
+    }
+    pairs.into_iter().filter(|(_, destination)| counts[destination] == 1).collect()
 }
 
 #[derive(Serialize, Deserialize)]
@@ -106,33 +126,95 @@ impl Engine {
                 let member = m.origin.group.as_ref().map(|_| m.origin.id.clone());
                 let can_discard =
                     state == "missing" && candidates.iter().all(|candidate| !candidate.matched_identity) && !self.config.is_protected(&m.origin.path);
+                let can_relocate = trash.is_empty() && ctx.check_relocation_source(&m).is_ok();
+                let can_export = !busy(&m) && !self.config.is_protected(&m.origin.path) && mount::state(&m.origin.path) == MountState::NotMounted;
                 let disk_bytes = shares.get(&m.origin.path).copied().unwrap_or(0);
-                DetachedStore { path: m.origin.path, store, member, disk_bytes, state, candidates, trash, can_discard }
+                DetachedStore { path: m.origin.path, store, member, disk_bytes, state, candidates, trash, can_discard, can_relocate, can_export }
             })
             .collect()
     }
 
     /// Attach one store to a user-selected path. Registration is durable before mounting.
     pub fn relocate_store(&self, old: &Path, new: &Path) -> Result<()> {
+        self.relocate_at(old, new, false)
+    }
+
+    /// Apply a reviewed suggestion only while its mount point still matches the discovery.
+    pub fn relocate_suggestion(&self, old: &Path, new: &Path) -> Result<()> {
+        self.relocate_at(old, new, true)
+    }
+
+    fn relocate_at(&self, old: &Path, new: &Path, suggested: bool) -> Result<()> {
         let _lock = self.job_lock("slimmy projects relocate")?;
         let all = self.volumes();
         let m = self.find_managed(&all, old)?;
-        self.context(&all).relocate(m, new)
+        self.context(&all).relocate(m, new, suggested)
+    }
+
+    /// Ask the installed standalone rescue tool for a separate, verified copy.
+    pub fn export_detached_copy(&self, entry: &DetachedStore, dest: &Path) -> Result<()> {
+        let _lock = self.job_lock("slimmy repair: export")?;
+        let all = self.volumes();
+        let m = self.find_managed(&all, &entry.path)?;
+        let parent = dest
+            .parent()
+            .filter(|_| dest.is_absolute() && dest.file_name().is_some())
+            .ok_or_else(|| Error::Invalid("give an absolute destination below an existing directory".into()))?;
+        if !m.is_store()
+            || m.store_dir() != entry.store
+            || native_member(&m) != entry.member.as_deref()
+            || busy(&m)
+            || self.config.is_protected(&entry.path)
+            || mount::state(&entry.path) != MountState::NotMounted
+            || self.config.is_protected(dest)
+            || canonical(parent).at(parent)? != parent
+            || !absent(dest)?
+            || dest.starts_with(&self.layout.data_dir)
+            || volumes::volume_for(&all, dest)
+                .is_none_or(|v| v.network || v.removable || v.read_only || dest.starts_with(Layout::volume_stores_dir(&v.mount_point, self.uid)))
+            || managed::list(&self.layout, &all, self.uid).iter().any(|other| dest.starts_with(&other.origin.path))
+        {
+            return Err(Error::Refused(format!("{} is not a safe export destination for {}", dest.display(), entry.path.display())));
+        }
+        let tool = std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(|dir| dir.join(format!("slimmy-rescue{}", std::env::consts::EXE_SUFFIX))))
+            .filter(|path| path.is_file())
+            .or_else(|| slimmy_platform::which("slimmy-rescue"))
+            .ok_or_else(|| Error::NotFound("slimmy-rescue".into()))?;
+        let mut command = std::process::Command::new(tool);
+        command.args(["--json", "extract"]).arg(&entry.store).arg(dest).stdin(std::process::Stdio::null());
+        if let Some(member) = &entry.member {
+            command.arg("--only").arg(member);
+        }
+        let output = command.output().map_err(|error| Error::io("starting slimmy-rescue", error))?;
+        if !output.status.success() {
+            let detail = String::from_utf8_lossy(&output.stderr);
+            let response = serde_json::from_slice::<serde_json::Value>(&output.stderr).ok();
+            let reason =
+                response.as_ref().and_then(|value| value.pointer("/error/message")).and_then(serde_json::Value::as_str).unwrap_or(detail.trim());
+            return Err(Error::Refused(format!("extraction to {} did not finish successfully ({}): {}", dest.display(), output.status, reason)));
+        }
+        Ok(())
     }
 
     /// Permanently discard one explicitly selected detached store or shared member.
-    pub fn discard_detached_store(&self, path: &Path, confirm: impl FnOnce() -> bool) -> Result<()> {
+    pub fn discard_detached_store(&self, path: &Path, confirm: impl FnOnce(&Managed) -> bool) -> Result<()> {
         let _lock = self.job_lock("slimmy projects discard")?;
         let all = self.volumes();
         let m = self.find_managed(&all, path)?;
         let context = self.context(&all);
         context.check_discard(&m)?;
-        if !confirm() {
+        if !confirm(&m) {
             return Err(Error::Cancelled);
         }
         context.check_discard(&m)?;
         context.discard_detached(&m)
     }
+}
+
+fn native_member(m: &Managed) -> Option<&str> {
+    m.origin.group.as_ref().map(|_| m.origin.id.as_str())
 }
 
 impl Context<'_> {
@@ -198,12 +280,7 @@ impl Context<'_> {
             }
         }
         for (candidates, m) in results.iter_mut().zip(detached) {
-            let score = |candidate: &RelocationCandidate| {
-                (
-                    candidate.matched_identity,
-                    m.origin.path.components().rev().zip(candidate.path.components().rev()).take_while(|(a, b)| a == b).count(),
-                )
-            };
+            let score = |candidate: &RelocationCandidate| (candidate.matched_identity, suffix_depth(&m.origin.path, &candidate.path));
             candidates.sort_by(|a, b| score(b).cmp(&score(a)).then_with(|| a.path.cmp(&b.path)));
             if let Some(best) = candidates.first().map(score) {
                 candidates.retain(|candidate| score(candidate) == best);
@@ -212,7 +289,7 @@ impl Context<'_> {
         results
     }
 
-    fn relocate(&self, mut m: Managed, new: &Path) -> Result<()> {
+    fn check_relocation_source(&self, m: &Managed) -> Result<()> {
         let old = &m.origin.path;
         if !m.is_store() || mount::state(old) != MountState::NotMounted || self.config.is_protected(old) {
             return Err(Error::Refused(format!("{} is not a detached store", old.display())));
@@ -220,13 +297,21 @@ impl Context<'_> {
         if !absent(old)? && mount::is_placeholder(old) {
             return Err(Error::Refused(format!("{} still has its mount point", old.display())));
         }
+        if !absent(&m.location.join(RELOCATION))? {
+            return Err(Error::Busy(format!("repair the interrupted relocation of {} first", old.display())));
+        }
         if let Some(journal) = Journal::load(&m.location) {
             if journal.operation != Operation::Adopt || journal.stage != Stage::Draining || absent(&journal.sidecar)? {
                 return Err(Error::Busy(format!("repair the interrupted operation on {} first", old.display())));
             }
-        } else if busy(&m) {
+        } else if busy(m) {
             return Err(Error::Busy(format!("repair the interrupted operation on {} first", old.display())));
         }
+        Ok(())
+    }
+
+    fn relocate(&self, mut m: Managed, new: &Path, suggested: bool) -> Result<()> {
+        self.check_relocation_source(&m)?;
         let parent = new
             .parent()
             .filter(|p| new.is_absolute() && new.file_name().is_some() && *p != new)
@@ -248,9 +333,16 @@ impl Context<'_> {
         if !create_placeholder && !mount::is_placeholder(new) {
             return Err(Error::Refused(format!("{} already exists; choose an empty mount point", new.display())));
         }
+        let identity = PlaceholderIdentity::read(new);
+        if suggested
+            && (create_placeholder
+                || m.origin.placeholder.map_or_else(|| suffix_depth(&m.origin.path, new) < 2, |expected| identity != Some(expected)))
+        {
+            return Err(Error::Refused(format!("the suggested mount point at {} changed; search again", new.display())));
+        }
         let previous = m.origin.path.clone();
         m.origin.path = new.to_path_buf();
-        m.origin.placeholder = PlaceholderIdentity::read(new);
+        m.origin.placeholder = identity;
         managed::write_json(&m.location.join(RELOCATION), &Relocation { previous, origin: m.origin.clone(), create_placeholder })?;
         m.origin = self.finish_relocation(&m.location)?;
         if let Some(journal) = Journal::load(&m.location) {
@@ -337,6 +429,10 @@ impl Context<'_> {
         safefs::remove_tree(&m.location, md.id)?;
         sync_parent(&m.location)
     }
+}
+
+fn suffix_depth(old: &Path, new: &Path) -> usize {
+    old.components().rev().zip(new.components().rev()).take_while(|(a, b)| a == b).count()
 }
 
 fn trash_for(path: &Path, entries: &[(PathBuf, PathBuf)]) -> Vec<PathBuf> {

@@ -1243,3 +1243,21 @@ help-projects-detached = 切り離されたストアと新しいマウントポ�
 help-projects-relocate = 切り離されたストアを新しいマウントポイントに再接続する
 help-projects-discard = 見つからない管理対象フォルダーのストアを完全に削除する
 detached-discard-terminal = 対話型ターミナルで削除を確認してください。
+
+guided-search = 移動したマウントポイントを探すフォルダー（Enter でスキップ）:
+guided-review = 残りのストアを個別に確認しますか？
+guided-actions = { $path } の操作（番号、Enter でスキップ）:
+guided-relocate-bulk = 上に表示されたパスにストアを再接続しますか？
+guided-title = 切り離されたストア
+guided-find = 別のフォルダーを検索
+guided-relocate = 再接続
+guided-relocate-many = 候補に一括再接続
+guided-choose = 接続先を選択
+guided-new-path = 保存先のパス
+guided-discard = 完全に削除
+guided-discard-selected = 選択したストアを削除
+guided-select-discard = 完全に削除する項目として選択
+guided-discard-preview = 以下のパスの保存ファイルを完全に削除しますか？この操作は取り消せません。
+    { $paths }
+guided-export = コピーを書き出す
+guided-exported = { $path } にコピーを書き出しました。

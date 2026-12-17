@@ -274,6 +274,7 @@ fn a_renamed_mount_point_can_be_found_and_relocated_without_losing_files() {
         assert_eq!(detached[0].candidates.len(), 1);
         assert_eq!(detached[0].candidates[0].path, new);
         assert!(detached[0].candidates[0].matched_identity);
+        assert_eq!(slimmy_engine::suggested_relocations(&detached), [(old.clone(), new.clone())]);
     }
     let occupied = bench.home().join("occupied");
     fs::create_dir(&occupied).unwrap();
@@ -282,7 +283,14 @@ fn a_renamed_mount_point_can_be_found_and_relocated_without_losing_files() {
     assert_eq!(engine.managed_brief()[0].origin.path, old);
     assert_eq!(fs::read(occupied.join("keep")).unwrap(), b"keep");
 
-    engine.relocate_store(&old, &new).unwrap();
+    let vanished = moved_project.join("vanished");
+    assert!(matches!(engine.relocate_suggestion(&old, &vanished), Err(Error::Refused(_))));
+    assert!(!vanished.exists());
+    if identity.is_some() {
+        engine.relocate_suggestion(&old, &new).unwrap();
+    } else {
+        engine.relocate_store(&old, &new).unwrap();
+    }
     assert_eq!(engine.managed_brief()[0].origin.path, new);
     assert_eq!(mount::state(&new), MountState::Mounted);
     assert_eq!(bench.digest(&new), before);
@@ -300,10 +308,10 @@ fn discarding_a_missing_store_requires_confirmation_and_rechecks_the_path() {
     engine.unmount(&path).unwrap();
     mount::remove_placeholder(&path).unwrap();
     let location = engine.managed_brief().remove(0).location;
-    assert!(matches!(engine.discard_detached_store(&path, || false), Err(Error::Cancelled)));
+    assert!(matches!(engine.discard_detached_store(&path, |_| false), Err(Error::Cancelled)));
     assert!(location.exists());
 
-    let result = engine.discard_detached_store(&path, || {
+    let result = engine.discard_detached_store(&path, |_| {
         fs::create_dir(&path).unwrap();
         fs::write(path.join("keep"), b"keep").unwrap();
         true
@@ -320,12 +328,12 @@ fn discarding_a_missing_store_requires_confirmation_and_rechecks_the_path() {
     let info = trash.join("info/deleted.trashinfo");
     fs::write(&info, format!("[Trash Info]\nPath={}\nDeletionDate=2026-01-01T10:00:00\n", path.parent().unwrap().display())).unwrap();
     assert_eq!(engine.detached_stores(&[])[0].state, "trashed");
-    assert!(matches!(engine.discard_detached_store(&path, || true), Err(Error::Refused(_))));
+    assert!(matches!(engine.discard_detached_store(&path, |_| true), Err(Error::Refused(_))));
     assert!(location.exists());
     mount::remove_placeholder(&trash.join("files/deleted/node_modules")).unwrap();
     fs::remove_file(info).unwrap();
 
-    engine.discard_detached_store(&path, || true).unwrap();
+    engine.discard_detached_store(&path, |_| true).unwrap();
     assert!(!location.exists());
     assert!(engine.managed_brief().is_empty());
 }
@@ -1229,7 +1237,7 @@ fn discarding_a_missing_worktree_member_preserves_other_members() {
     bench.engine.unmount(&main).unwrap();
     mount::remove_placeholder(&main).unwrap();
 
-    bench.engine.discard_detached_store(&main, || true).unwrap();
+    bench.engine.discard_detached_store(&main, |_| true).unwrap();
     let managed = bench.engine.managed_brief();
     assert_eq!(managed.len(), 1);
     assert_eq!(managed[0].origin.path, feature);
@@ -1330,7 +1338,7 @@ fn relocating_an_interrupted_shared_adoption_finishes_the_move_at_the_new_path()
     fs::rename(&feature, &backup).unwrap();
 
     let new = feature.with_file_name("relocated");
-    assert!(matches!(bench.engine.discard_detached_store(&feature, || true), Err(Error::Refused(_))));
+    assert!(matches!(bench.engine.discard_detached_store(&feature, |_| true), Err(Error::Refused(_))));
     bench.engine.relocate_store(&feature, &new).unwrap();
     assert_eq!(mount::state(&new), MountState::Mounted);
     assert_eq!(bench.digest(&new), feature_content);

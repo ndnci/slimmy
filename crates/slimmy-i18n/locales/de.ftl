@@ -1396,3 +1396,21 @@ help-projects-detached = Getrennte Speicher und mögliche neue Einhängepunkte f
 help-projects-relocate = Einen getrennten Speicher mit einem neuen Einhängepunkt verbinden
 help-projects-discard = Den Speicher eines fehlenden verwalteten Ordners endgültig löschen
 detached-discard-terminal = Bestätigen Sie den Löschvorgang in einem interaktiven Terminal.
+
+guided-search = Ordner, in dem nach verschobenen Einhängepunkten gesucht wird (Eingabetaste zum Überspringen):
+guided-review = Die verbleibenden Speicher einzeln prüfen?
+guided-actions = Aktion für { $path } (Nummer, Eingabetaste zum Überspringen):
+guided-relocate-bulk = Speicher mit den oben angezeigten Pfaden verbinden?
+guided-title = Getrennte Speicher
+guided-find = In einem anderen Ordner suchen
+guided-relocate = Verbinden
+guided-relocate-many = Vorgeschlagene Pfade verbinden
+guided-choose = Ziel auswählen
+guided-new-path = Zielpfad
+guided-discard = Endgültig löschen
+guided-discard-selected = Auswahl löschen
+guided-select-discard = Zum endgültigen Löschen auswählen
+guided-discard-preview = Gespeicherte Dateien der folgenden Pfade endgültig löschen? Dies kann nicht rückgängig gemacht werden.
+    { $paths }
+guided-export = Kopie exportieren
+guided-exported = Kopie nach { $path } exportiert.

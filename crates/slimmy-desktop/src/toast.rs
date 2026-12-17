@@ -266,14 +266,20 @@ pub fn result(last: &Last, state: &AppState, cx: &App) -> Option<Toast> {
             )
             .maybe_body((!errors.is_empty()).then(|| errors.join("\n").into()))
         }
-        Finished::Repair(results) => {
+        Finished::Repair(results, detached) => {
             let failed: Vec<String> = results.iter().filter_map(|(p, r)| r.as_ref().err().map(|e| format!("{}: {e}", state.show(p)))).collect();
             let fine = results.len() - failed.len();
             Toast::new(
                 "job",
                 if failed.is_empty() { Level::Success } else { Level::Danger },
                 if failed.is_empty() { "check" } else { "alert" },
-                if results.is_empty() { t(cx, "repair-nothing") } else { f(cx, "desk-repair-done", &[("count", (fine as u64).into())]) },
+                if let [(path, Ok("exported"))] = results.as_slice() {
+                    f(cx, "guided-exported", &[("path", state.show(path).as_str().into())])
+                } else if results.is_empty() {
+                    t(cx, if detached.is_empty() { "repair-nothing" } else { "guided-title" })
+                } else {
+                    f(cx, "desk-repair-done", &[("count", (fine as u64).into())])
+                },
             )
             .maybe_body((!failed.is_empty()).then(|| failed.join("\n").into()))
         }

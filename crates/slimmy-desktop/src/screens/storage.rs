@@ -159,7 +159,7 @@ pub fn render(view: &View, cx: &App) -> AnyElement {
         managed = managed.child(div().p(rems(0.9)).child(ui::muted(t(cx, "managed-none"), cx)));
     }
     let any_problem = data.managed.iter().any(|m| !matches!(m.state.as_str(), "mounted" | "native"));
-    let repair = view.act(|s, cx| s.repair(cx));
+    let repair = view.act(|s, cx| s.review_repair(cx));
     let verify = view.confirm(t(cx, "desk-verify"), t(cx, "verify-offline-note"), t(cx, "desk-verify"), false, {
         let state = view.state.clone();
         move |cx| state.update(cx, |s, cx| s.verify(cx))
@@ -175,6 +175,7 @@ pub fn render(view: &View, cx: &App) -> AnyElement {
         .flex_col()
         .gap(rems(1.2))
         .child(header(t(cx, "desk-nav-storage"), Some(t(cx, "desk-storage-subtitle")), vec![], cx))
+        .when_some(super::repair::render(view, cx), |el, repair| el.child(repair))
         .child(volumes)
         .child(
             div()

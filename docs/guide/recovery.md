@@ -33,6 +33,16 @@ To have it happen at every login, run `slimmy daemon install`.
 
 ## A managed folder was moved, replaced or deleted
 
+In an interactive terminal, `slimmy repair` offers to look for moved mount points and
+review blocked folders. You can confirm a preview of the suggested relocations together,
+choose another destination for an individual store, export a copy, or confirm the
+permanent deletion of an eligible missing store one at a time.
+
+On the desktop, **Repair** opens **Storage**. Use the actions on each detached store
+or review all unambiguous suggestions together. For bulk deletion, select each store
+to discard and confirm the list. The export action copies files to a separate destination
+using `slimmy-rescue`.
+
 `slimmy projects detached` lists the last known path, the backing store and the disk space
 attributed to each unmounted folder. Supply a directory to search there for a moved mount
 point. With no arguments it searches approved folders.

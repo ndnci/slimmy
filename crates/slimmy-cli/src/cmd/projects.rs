@@ -7,7 +7,7 @@ use serde::Serialize;
 use slimmy_core::model::{Project, Volume};
 use slimmy_core::paths::expand_tilde;
 use slimmy_core::{Error, Result};
-use slimmy_engine::{Engine, ManagedStatus, MigrationReport};
+use slimmy_engine::{DetachedStore, Engine, ManagedStatus, MigrationReport, suggested_relocations};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -233,7 +233,7 @@ pub fn projects(ctx: &Ctx, mut engine: Engine, command: ProjectsCommand) -> Resu
             }
             let path = expand_tilde(&path);
             let label = path.display().to_string();
-            engine.discard_detached_store(&path, || ctx.ask_person(&ctx.f("detached-discard-confirm", &[("path", label.as_str().into())])))?;
+            engine.discard_detached_store(&path, |_| ctx.ask_person(&ctx.f("detached-discard-confirm", &[("path", label.as_str().into())])))?;
             ctx.emit(&path)?;
             ctx.say(ctx.f("detached-discarded", &[("path", label.as_str().into())]));
             Ok(Exit::Ok)
@@ -516,7 +516,134 @@ pub fn verify(ctx: &Ctx, engine: &Engine, args: &VerifyArgs) -> Result<Exit> {
     }
 }
 
-pub fn repair(ctx: &Ctx, engine: &Engine) -> Result<Exit> {
+fn review_detached(ctx: &Ctx, engine: &Engine, mut rows: Vec<DetachedStore>, roots: &[PathBuf]) -> HashSet<PathBuf> {
+    let mut resolved = HashSet::new();
+    if roots.is_empty()
+        && rows.iter().any(|entry| entry.can_relocate && entry.candidates.is_empty())
+        && let Some(root) = ctx.read_answer(&ctx.t("guided-search"))
+        && !root.is_empty()
+    {
+        match directory(&expand_tilde(Path::new(&root))) {
+            Ok(root) => rows = engine.detached_stores(&[root]),
+            Err(error) => ctx.warn(error.to_string()),
+        }
+    }
+    let pairs = suggested_relocations(&rows);
+    if !pairs.is_empty() {
+        for (old, new) in &pairs {
+            ctx.say(format!("{} → {}", show(engine, old), show(engine, new)));
+        }
+        if ctx.ask_person(&ctx.t("guided-relocate-bulk")) {
+            for (old, new) in pairs {
+                if relocate_from_repair(ctx, engine, &old, &new, true) {
+                    resolved.insert(old);
+                }
+            }
+        }
+    }
+    if !rows.iter().any(|entry| !resolved.contains(&entry.path) && (entry.can_relocate || entry.can_discard || entry.can_export))
+        || !ctx.ask_person(&ctx.t("guided-review"))
+    {
+        return resolved;
+    }
+    for entry in rows {
+        if resolved.contains(&entry.path) {
+            continue;
+        }
+        let Some(done) = review_one_store(ctx, engine, &entry) else { break };
+        if done {
+            resolved.insert(entry.path);
+        }
+    }
+    resolved
+}
+
+enum RepairChoice<'a> {
+    Suggestion(&'a Path),
+    Choose,
+    Export,
+    Discard,
+}
+
+fn review_one_store(ctx: &Ctx, engine: &Engine, entry: &DetachedStore) -> Option<bool> {
+    let path = show(engine, &entry.path);
+    let mut choices = Vec::new();
+    if entry.can_relocate {
+        for candidate in &entry.candidates {
+            let from = show(engine, &candidate.path);
+            choices.push((format!("{} · {from}", ctx.t("guided-relocate")), RepairChoice::Suggestion(&candidate.path)));
+        }
+        choices.push((ctx.t("guided-choose"), RepairChoice::Choose));
+    }
+    if entry.can_export {
+        choices.push((ctx.t("guided-export"), RepairChoice::Export));
+    }
+    if entry.can_discard {
+        choices.push((ctx.t("guided-discard"), RepairChoice::Discard));
+    }
+    if choices.is_empty() {
+        return Some(false);
+    }
+    let choice = loop {
+        for (index, (label, _)) in choices.iter().enumerate() {
+            ctx.say(format!("{}. {label}", index + 1));
+        }
+        let answer = ctx.read_answer(&ctx.f("guided-actions", &[("path", path.as_str().into())]))?;
+        if answer.is_empty() {
+            return Some(false);
+        }
+        if let Some((_, choice)) = answer.parse::<usize>().ok().and_then(|n| n.checked_sub(1)).and_then(|i| choices.get(i)) {
+            break choice;
+        }
+    };
+    match choice {
+        RepairChoice::Suggestion(new) => Some(relocate_from_repair(ctx, engine, &entry.path, new, true)),
+        RepairChoice::Choose | RepairChoice::Export => {
+            let answer = ctx.read_answer(&ctx.t("guided-new-path"))?;
+            if answer.is_empty() {
+                return Some(false);
+            }
+            let dest = expand_tilde(Path::new(&answer));
+            if matches!(choice, RepairChoice::Choose) {
+                return Some(relocate_from_repair(ctx, engine, &entry.path, &dest, false));
+            }
+            ctx.note(ctx.f("rescue-extracting", &[("path", show(engine, &dest).as_str().into())]));
+            match engine.export_detached_copy(entry, &dest) {
+                Ok(()) => ctx.say(ctx.f("guided-exported", &[("path", show(engine, &dest).as_str().into())])),
+                Err(error) => ctx.warn(format!("{path} — {error}")),
+            }
+            Some(false)
+        }
+        RepairChoice::Discard => match engine
+            .discard_detached_store(&entry.path, |_| ctx.ask_person(&ctx.f("detached-discard-confirm", &[("path", path.as_str().into())])))
+        {
+            Ok(()) => {
+                ctx.say(ctx.f("detached-discarded", &[("path", path.as_str().into())]));
+                Some(true)
+            }
+            Err(Error::Cancelled) => Some(false),
+            Err(error) => {
+                ctx.warn(format!("{path} — {error}"));
+                Some(false)
+            }
+        },
+    }
+}
+
+fn relocate_from_repair(ctx: &Ctx, engine: &Engine, old: &Path, new: &Path, suggested: bool) -> bool {
+    let path = show(engine, new);
+    let result = if suggested { engine.relocate_suggestion(old, new) } else { engine.relocate_store(old, new) };
+    match result {
+        Ok(()) => ctx.say(ctx.f("detached-relocated", &[("path", path.as_str().into())])),
+        Err(error) => {
+            ctx.warn(format!("{path} — {error}"));
+            return false;
+        }
+    }
+    true
+}
+
+pub fn repair(ctx: &Ctx, engine: &Engine, roots: &[PathBuf]) -> Result<Exit> {
     #[derive(Serialize)]
     struct Step {
         path: PathBuf,
@@ -524,9 +651,10 @@ pub fn repair(ctx: &Ctx, engine: &Engine) -> Result<Exit> {
         outcome: String,
         error: Option<slimmy_core::error::ErrorInfo>,
     }
-    let _lock = engine.job_lock("slimmy repair")?;
+    let roots = roots.iter().map(|root| directory(&expand_tilde(root))).collect::<Result<Vec<_>>>()?;
+    let lock = engine.job_lock("slimmy repair")?;
     let mut steps = Vec::new();
-    let mut failures = 0;
+    let mut failures = HashSet::new();
     let mut recovery_failures = HashSet::new();
     let mut push = |path: &Path, outcome: &str, error: Option<&Error>| {
         match error {
@@ -539,7 +667,7 @@ pub fn repair(ctx: &Ctx, engine: &Engine) -> Result<Exit> {
         match result {
             Ok(recovered) => push(&path, recovered.outcome, None),
             Err(error) => {
-                failures += 1;
+                failures.insert(path.clone());
                 push(&path, "failed", Some(&error));
                 recovery_failures.insert(path);
             }
@@ -550,21 +678,28 @@ pub fn repair(ctx: &Ctx, engine: &Engine) -> Result<Exit> {
             Ok(slimmy_fuse::mount::MountState::Mounted) => push(&path, "mounted", None),
             Ok(slimmy_fuse::mount::MountState::NotMounted) if recovery_failures.contains(&path) => {}
             Ok(state) => {
-                failures += 1;
+                failures.insert(path.clone());
                 let outcome = if state == slimmy_fuse::mount::MountState::Stale { "stale" } else { "not-mounted" };
                 push(&path, outcome, None);
             }
             Err(error) => {
-                failures += 1;
+                failures.insert(path.clone());
                 push(&path, "failed", Some(&error));
             }
         }
     }
+    drop(lock);
     ctx.emit(&steps)?;
     if steps.is_empty() {
         ctx.say(ctx.t("repair-nothing"));
-    } else if failures > 0 {
+    } else if !failures.is_empty() && ctx.interactive && !ctx.json && !ctx.yes {
+        let rows = engine.detached_stores(&roots);
+        for path in review_detached(ctx, engine, rows, &roots) {
+            failures.remove(&path);
+        }
+    }
+    if !failures.is_empty() {
         ctx.note(ctx.t("detached-repair-hint"));
     }
-    Ok(if failures > 0 { Exit::Partial } else { Exit::Ok })
+    Ok(if failures.is_empty() { Exit::Ok } else { Exit::Partial })
 }

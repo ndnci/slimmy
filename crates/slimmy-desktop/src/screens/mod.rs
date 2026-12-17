@@ -4,6 +4,7 @@ mod activity;
 mod dashboard;
 mod docker;
 mod projects;
+mod repair;
 pub mod review;
 pub mod settings;
 mod storage;

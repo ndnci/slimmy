@@ -12,7 +12,7 @@ use slimmy_core::model::{ScanMode, ScanReport, Volume};
 use slimmy_core::plan::{ActionKind, ApplyReport, Plan};
 use slimmy_core::{CancelToken, Config, Error, Progress, ProgressSink, Result};
 use slimmy_docker::{CleanupOptions, CleanupPlan, DockerReport};
-use slimmy_engine::{Engine, HistoryEntry, Layout, ManagedStatus, Migration, PlanOptions, Totals, Tuning};
+use slimmy_engine::{DetachedStore, Engine, HistoryEntry, Layout, ManagedStatus, Migration, MountState, PlanOptions, Totals, Tuning};
 use slimmy_i18n::{Arg, I18n};
 use slimmy_ipc::{Client, DaemonStatus, Request, Response};
 use std::collections::{HashMap, HashSet};
@@ -248,7 +248,7 @@ pub enum Finished {
     /// The report, and the folders that were asked for.
     FixAccess(Box<ApplyReport>, Vec<PathBuf>),
     Restore(Vec<(PathBuf, std::result::Result<u64, String>)>),
-    Repair(Vec<(PathBuf, std::result::Result<&'static str, String>)>),
+    Repair(Vec<(PathBuf, std::result::Result<&'static str, String>)>, Vec<DetachedStore>),
     Verify(Vec<(PathBuf, std::result::Result<Vec<String>, String>)>),
     Docker(Box<DockerReport>),
     DockerCleanup {
@@ -472,6 +472,10 @@ pub struct AppState {
     pub load_error: Option<Error>,
     pub job: Option<Job>,
     pub last: Option<Last>,
+    pub detached: Option<Vec<DetachedStore>>,
+    pub repair_roots: Vec<PathBuf>,
+    pub repair_discard: HashSet<PathBuf>,
+    pub repair_edit: Option<(PathBuf, bool)>,
     /// The plan under review, with the user's selection.
     pub plan: Option<Plan>,
     /// Which actions the planner itself selected, to restore them when a category is re-enabled.
@@ -518,6 +522,10 @@ impl AppState {
             load_error: None,
             job: None,
             last: None,
+            detached: None,
+            repair_roots: Vec::new(),
+            repair_discard: HashSet::new(),
+            repair_edit: None,
             plan: None,
             planner_selected: Vec::new(),
             allowed: Allowed::default(),
@@ -746,6 +754,11 @@ impl AppState {
                     }
                     Finished::DockerCleanup { .. } | Finished::DockerCachePrune { .. } => {
                         self.docker.preview = None;
+                    }
+                    Finished::Repair(_, detached) => {
+                        self.detached = Some(detached.clone());
+                        self.repair_discard.clear();
+                        self.repair_edit = None;
                     }
                     Finished::Failed(e) if job.kind == JobKind::Docker => self.docker.error = Some(crate::app::error_text(e, cx)),
                     _ => {}
@@ -1103,17 +1116,85 @@ impl AppState {
     }
 
     pub fn repair(&mut self, cx: &mut Context<Self>) {
+        let roots = self.repair_roots.clone();
+        let not_mounted = t(cx, "repair-not-mounted").to_string();
         self.run(JobKind::Repair, cx, move |engine, _, _| {
-            let _lock = match engine.job_lock("slimmy desktop: repair") {
+            let lock = match engine.job_lock("slimmy desktop: repair") {
                 Ok(lock) => lock,
                 Err(e) => return Finished::Failed(e),
             };
             let mut out: Vec<(PathBuf, std::result::Result<&'static str, String>)> =
                 engine.recover().into_iter().map(|(p, r)| (p, r.map(|r| r.outcome).map_err(|e| e.to_string()))).collect();
             for (path, mounted) in engine.mount_all() {
-                out.push((path, mounted.map(|_| "mounted").map_err(|e| e.to_string())));
+                match mounted {
+                    Ok(MountState::Mounted) => out.push((path, Ok("mounted"))),
+                    Ok(_) if out.iter().any(|(old, result)| old == &path && result.is_err()) => {}
+                    Ok(_) => out.push((path, Err(not_mounted.clone()))),
+                    Err(error) => out.push((path, Err(error.to_string()))),
+                }
             }
-            Finished::Repair(out)
+            drop(lock);
+            Finished::Repair(out, engine.detached_stores(&roots))
+        });
+    }
+
+    pub fn review_repair(&mut self, cx: &mut Context<Self>) {
+        self.screen = Screen::Storage;
+        self.repair(cx);
+    }
+
+    pub fn find_detached(&mut self, root: PathBuf, cx: &mut Context<Self>) {
+        self.repair_roots = if root.as_os_str().is_empty() { Vec::new() } else { vec![root] };
+        let roots = self.repair_roots.clone();
+        self.run(JobKind::Repair, cx, move |engine, _, _| {
+            for root in &roots {
+                if !root.is_dir() {
+                    return Finished::Failed(Error::NotFound(root.display().to_string()));
+                }
+            }
+            Finished::Repair(Vec::new(), engine.detached_stores(&roots))
+        });
+    }
+
+    pub fn relocate_detached(&mut self, pairs: Vec<(PathBuf, PathBuf)>, suggested: bool, cx: &mut Context<Self>) {
+        let roots = self.repair_roots.clone();
+        self.run(JobKind::Repair, cx, move |engine, _, _| {
+            let results = pairs
+                .into_iter()
+                .map(|(old, new)| {
+                    let result = if suggested { engine.relocate_suggestion(&old, &new) } else { engine.relocate_store(&old, &new) };
+                    let result = result.map(|()| "mounted").map_err(|e| e.to_string());
+                    (old, result)
+                })
+                .collect();
+            Finished::Repair(results, engine.detached_stores(&roots))
+        });
+    }
+
+    pub fn discard_detached(&mut self, entries: Vec<DetachedStore>, cx: &mut Context<Self>) {
+        let roots = self.repair_roots.clone();
+        self.run(JobKind::Repair, cx, move |engine, _, _| {
+            let results = entries
+                .into_iter()
+                .map(|entry| {
+                    let result = engine
+                        .discard_detached_store(&entry.path, |managed| {
+                            managed.store_dir() == entry.store && managed.origin.group.as_ref().map(|_| &managed.origin.id) == entry.member.as_ref()
+                        })
+                        .map(|()| "discarded")
+                        .map_err(|e| e.to_string());
+                    (entry.path, result)
+                })
+                .collect();
+            Finished::Repair(results, engine.detached_stores(&roots))
+        });
+    }
+
+    pub fn export_detached(&mut self, entry: DetachedStore, dest: PathBuf, cx: &mut Context<Self>) {
+        let roots = self.repair_roots.clone();
+        self.run(JobKind::Repair, cx, move |engine, _, _| {
+            let result = engine.export_detached_copy(&entry, &dest).map(|()| "exported").map_err(|e| e.to_string());
+            Finished::Repair(vec![(dest, result)], engine.detached_stores(&roots))
         });
     }
 
