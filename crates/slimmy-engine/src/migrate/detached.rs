@@ -104,7 +104,8 @@ impl Engine {
                 };
                 let store = m.store_dir();
                 let member = m.origin.group.as_ref().map(|_| m.origin.id.clone());
-                let can_discard = state == "missing" && candidates.is_empty() && !self.config.is_protected(&m.origin.path);
+                let can_discard =
+                    state == "missing" && candidates.iter().all(|candidate| !candidate.matched_identity) && !self.config.is_protected(&m.origin.path);
                 let disk_bytes = shares.get(&m.origin.path).copied().unwrap_or(0);
                 DetachedStore { path: m.origin.path, store, member, disk_bytes, state, candidates, trash, can_discard }
             })
@@ -196,8 +197,17 @@ impl Context<'_> {
                 stack.extend(entries.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()));
             }
         }
-        for candidates in &mut results {
-            candidates.sort_by(|a, b| b.matched_identity.cmp(&a.matched_identity).then_with(|| a.path.cmp(&b.path)));
+        for (candidates, m) in results.iter_mut().zip(detached) {
+            let score = |candidate: &RelocationCandidate| {
+                (
+                    candidate.matched_identity,
+                    m.origin.path.components().rev().zip(candidate.path.components().rev()).take_while(|(a, b)| a == b).count(),
+                )
+            };
+            candidates.sort_by(|a, b| score(b).cmp(&score(a)).then_with(|| a.path.cmp(&b.path)));
+            if let Some(best) = candidates.first().map(score) {
+                candidates.retain(|candidate| score(candidate) == best);
+            }
         }
         results
     }
@@ -298,7 +308,11 @@ impl Context<'_> {
             return Err(Error::Refused(format!("{} is no longer an eligible missing directory", path.display())));
         }
         if self.home.as_ref().is_some_and(|home| !trash_for(path, &trash_entries(home, self.volumes, self.uid)).is_empty())
-            || self.candidates(std::slice::from_ref(m), &self.config.automation.approved_paths).iter().any(|items| !items.is_empty())
+            || self
+                .candidates(std::slice::from_ref(m), &self.config.automation.approved_paths)
+                .iter()
+                .flatten()
+                .any(|candidate| candidate.matched_identity)
         {
             return Err(Error::Refused(format!("a possible location for {} was found; inspect the detached store first", path.display())));
         }

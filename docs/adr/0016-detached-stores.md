@@ -14,6 +14,6 @@ an interrupted adoption or mounts the store. A relocation only changes the regis
 and mount point. Existing store files and the identity of a shared member stay in place.
 
 Discarding a missing directory's store is an interactive per-directory operation.
-Candidates, known trash entries, inaccessible paths, protected directories, and interrupted
+Verified mount points, known trash entries, inaccessible paths, protected directories, and interrupted
 operations are ineligible. A shared store removes only the requested member. Automatic
 work keeps detached stores.

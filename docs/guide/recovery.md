@@ -57,8 +57,8 @@ destination, use `slimmy-rescue extract` into a fresh directory. For a shared st
 
 If you removed a folder permanently and no longer want its stored files, run
 `slimmy projects discard /old/project/node_modules`. The command asks in a terminal for
-that one directory. A missing path with a candidate in the search roots or an entry in
-the trash is ineligible, as is an interrupted migration. With a shared store, the command
+that one directory. A missing path with a verified mount point in the search roots or an
+entry in the trash is ineligible, as is an interrupted migration. With a shared store, the command
 discards only the selected member. Other members keep their files and shared blocks may
 keep occupying space.
 
