@@ -1309,3 +1309,21 @@ help-projects-detached = Bağlantısı kesilmiş depoları ve olası yeni bağla
 help-projects-relocate = Bağlantısı kesilmiş bir depoyu yeni bir bağlama noktasına bağla
 help-projects-discard = Bulunamayan bir yönetilen klasörün deposunu kalıcı olarak sil
 detached-discard-terminal = Bu silme işlemini etkileşimli bir terminalde onaylayın.
+
+guided-search = Taşınan bağlama noktalarının aranacağı klasör (atlamak için Enter):
+guided-review = Kalan depolar ayrı ayrı incelensin mi?
+guided-actions = { $path } için işlem (numara, atlamak için Enter):
+guided-relocate-bulk = Depolar yukarıda gösterilen yollara bağlansın mı?
+guided-title = Bağlantısı kesilmiş depolar
+guided-find = Başka bir klasörde ara
+guided-relocate = Bağla
+guided-relocate-many = Önerilen yolları bağla
+guided-choose = Hedef seç
+guided-new-path = Hedef yol
+guided-discard = Kalıcı olarak sil
+guided-discard-selected = Seçilenleri sil
+guided-select-discard = Kalıcı silme için seç
+guided-discard-preview = Aşağıdaki yolların depolanan dosyaları kalıcı olarak silinsin mi? Bu işlem geri alınamaz.
+    { $paths }
+guided-export = Bir kopya dışa aktar
+guided-exported = Kopya { $path } konumuna aktarıldı.

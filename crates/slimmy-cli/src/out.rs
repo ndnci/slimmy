@@ -165,6 +165,17 @@ impl Ctx {
         self.is_yes(&answer)
     }
 
+    pub fn read_answer(&self, prompt: &str) -> Option<String> {
+        if !self.interactive {
+            return None;
+        }
+        let mut err = std::io::stderr();
+        write!(err, "{prompt} ").ok()?;
+        err.flush().ok()?;
+        let mut answer = String::new();
+        (std::io::stdin().read_line(&mut answer).ok()? > 0).then(|| answer.trim().to_owned())
+    }
+
     fn is_yes(&self, answer: &str) -> bool {
         let answer = answer.trim().to_lowercase();
         let yes = self.t("confirm-yes").to_lowercase();

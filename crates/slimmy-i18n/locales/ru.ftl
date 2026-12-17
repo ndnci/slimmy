@@ -1282,3 +1282,21 @@ help-projects-detached = Поиск отсоединённых хранилищ 
 help-projects-relocate = Подключить отсоединённое хранилище к новой точке монтирования
 help-projects-discard = Безвозвратно удалить хранилище отсутствующей управляемой папки
 detached-discard-terminal = Подтвердите удаление в интерактивном терминале.
+
+guided-search = Папка для поиска перемещённых точек монтирования (Enter для пропуска):
+guided-review = Проверить оставшиеся хранилища по одному?
+guided-actions = Действие для { $path } (номер, Enter для пропуска):
+guided-relocate-bulk = Подключить хранилища по указанным выше путям?
+guided-title = Отсоединённые хранилища
+guided-find = Искать в другой папке
+guided-relocate = Подключить
+guided-relocate-many = Подключить по предложенным путям
+guided-choose = Выбрать путь
+guided-new-path = Путь назначения
+guided-discard = Удалить безвозвратно
+guided-discard-selected = Удалить выбранное
+guided-select-discard = Выбрать для безвозвратного удаления
+guided-discard-preview = Безвозвратно удалить сохранённые файлы по указанным ниже путям? Это действие нельзя отменить.
+    { $paths }
+guided-export = Экспортировать копию
+guided-exported = Копия экспортирована в { $path }.

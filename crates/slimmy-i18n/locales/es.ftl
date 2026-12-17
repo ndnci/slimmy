@@ -1396,3 +1396,21 @@ help-projects-detached = Buscar almacenes desvinculados y posibles puntos de mon
 help-projects-relocate = Vincular un almacén desvinculado a un nuevo punto de montaje
 help-projects-discard = Eliminar definitivamente el almacén de una carpeta gestionada que falta
 detached-discard-terminal = Confirma la eliminación en un terminal interactivo.
+
+guided-search = Carpeta donde buscar puntos de montaje movidos (Intro para omitir):
+guided-review = ¿Revisar los almacenes restantes uno por uno?
+guided-actions = Acción para { $path } (número, Intro para omitir):
+guided-relocate-bulk = ¿Vincular los almacenes a las rutas mostradas arriba?
+guided-title = Almacenes desvinculados
+guided-find = Buscar en otra carpeta
+guided-relocate = Vincular
+guided-relocate-many = Vincular las sugerencias
+guided-choose = Elegir destino
+guided-new-path = Ruta de destino
+guided-discard = Eliminar definitivamente
+guided-discard-selected = Eliminar selección
+guided-select-discard = Seleccionar para eliminar definitivamente
+guided-discard-preview = ¿Eliminar definitivamente los archivos almacenados de las rutas siguientes? Esta acción no se puede deshacer.
+    { $paths }
+guided-export = Exportar una copia
+guided-exported = Copia exportada a { $path }.

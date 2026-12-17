@@ -1400,3 +1400,21 @@ help-projects-detached = Find detached stores and possible new mount points
 help-projects-relocate = Attach a detached store to a new mount point
 help-projects-discard = Permanently discard the store of one missing managed directory
 detached-discard-terminal = Confirm this deletion in an interactive terminal.
+
+guided-search = Folder to search for moved mount points (Enter to skip):
+guided-review = Review the remaining stores individually?
+guided-actions = Action for { $path } (number, Enter to skip):
+guided-relocate-bulk = Relocate the stores to the paths shown above?
+guided-title = Detached stores
+guided-find = Search another folder
+guided-relocate = Relocate
+guided-relocate-many = Relocate suggestions
+guided-choose = Choose destination
+guided-new-path = Destination path
+guided-discard = Permanently discard
+guided-discard-selected = Discard selected
+guided-select-discard = Select for permanent deletion
+guided-discard-preview = Permanently delete the stored files for the paths below? This cannot be undone.
+    { $paths }
+guided-export = Export a copy
+guided-exported = Exported a copy to { $path }.

@@ -264,7 +264,7 @@ fn health(view: &View, cx: &App) -> impl IntoElement {
         .child(ui::field(t(cx, "backend-slimstore-fuse"), ui::capitalized(t(cx, if data.fuse { "desk-available" } else { "desk-unavailable" })), cx))
         .child(ui::field(t(cx, "desk-native-compression"), ui::capitalized(t(cx, if native { "desk-available" } else { "desk-unavailable" })), cx));
     if problems > 0 {
-        let repair = view.act(|s, cx| s.repair(cx));
+        let repair = view.act(|s, cx| s.review_repair(cx));
         card = card.child(button("repair", t(cx, "desk-repair")).icon("lifebuoy").disabled(view.s.busy()).on_click(repair));
     }
     card

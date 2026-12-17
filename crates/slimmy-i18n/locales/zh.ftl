@@ -1243,3 +1243,21 @@ help-projects-detached = 查找已分离的存储和可能的新挂载点
 help-projects-relocate = 将已分离的存储关联到新挂载点
 help-projects-discard = 永久删除一个缺失的受管文件夹的存储
 detached-discard-terminal = 请在交互式终端中确认删除。
+
+guided-search = 搜索已移动挂载点的文件夹（按 Enter 跳过）:
+guided-review = 是否逐个查看剩余的存储？
+guided-actions = { $path } 的操作（编号，按 Enter 跳过）:
+guided-relocate-bulk = 是否将存储关联到上面显示的路径？
+guided-title = 已分离的存储
+guided-find = 搜索其他文件夹
+guided-relocate = 重新关联
+guided-relocate-many = 批量关联建议路径
+guided-choose = 选择目标
+guided-new-path = 目标路径
+guided-discard = 永久删除
+guided-discard-selected = 删除选中项
+guided-select-discard = 选中以永久删除
+guided-discard-preview = 永久删除以下路径的已存储文件？此操作无法撤销。
+    { $paths }
+guided-export = 导出副本
+guided-exported = 副本已导出到 { $path }。

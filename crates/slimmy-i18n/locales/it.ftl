@@ -1396,3 +1396,21 @@ help-projects-detached = Cerca gli archivi scollegati e i possibili nuovi punti 
 help-projects-relocate = Collega un archivio scollegato a un nuovo punto di montaggio
 help-projects-discard = Elimina definitivamente l’archivio di una cartella gestita mancante
 detached-discard-terminal = Conferma l’eliminazione in un terminale interattivo.
+
+guided-search = Cartella in cui cercare punti di montaggio spostati (Invio per saltare):
+guided-review = Esaminare singolarmente gli archivi rimanenti?
+guided-actions = Azione per { $path } (numero, Invio per saltare):
+guided-relocate-bulk = Collegare gli archivi ai percorsi mostrati sopra?
+guided-title = Archivi scollegati
+guided-find = Cerca in un’altra cartella
+guided-relocate = Collega
+guided-relocate-many = Collega i suggerimenti
+guided-choose = Scegli destinazione
+guided-new-path = Percorso di destinazione
+guided-discard = Elimina definitivamente
+guided-discard-selected = Elimina selezionati
+guided-select-discard = Seleziona per l’eliminazione definitiva
+guided-discard-preview = Eliminare definitivamente i file archiviati dei percorsi indicati sotto? L’azione è irreversibile.
+    { $paths }
+guided-export = Esporta una copia
+guided-exported = Copia esportata in { $path }.

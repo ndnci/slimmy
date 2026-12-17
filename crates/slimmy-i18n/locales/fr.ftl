@@ -1396,3 +1396,21 @@ help-projects-detached = Rechercher les stockages détachés et leurs nouveaux p
 help-projects-relocate = Rattacher un stockage détaché à un nouveau point de montage
 help-projects-discard = Supprimer définitivement le stockage d’un dossier géré introuvable
 detached-discard-terminal = Confirmez cette suppression dans un terminal interactif.
+
+guided-search = Dossier où chercher les points de montage déplacés (Entrée pour passer) :
+guided-review = Examiner les stockages restants un par un ?
+guided-actions = Action pour { $path } (numéro, Entrée pour passer) :
+guided-relocate-bulk = Rattacher les stockages aux chemins affichés ci-dessus ?
+guided-title = Stockages détachés
+guided-find = Chercher dans un autre dossier
+guided-relocate = Rattacher
+guided-relocate-many = Rattacher les suggestions
+guided-choose = Choisir la destination
+guided-new-path = Chemin de destination
+guided-discard = Supprimer définitivement
+guided-discard-selected = Supprimer la sélection
+guided-select-discard = Sélectionner pour suppression définitive
+guided-discard-preview = Supprimer définitivement les fichiers stockés pour les chemins ci-dessous ? Cette action est irréversible.
+    { $paths }
+guided-export = Exporter une copie
+guided-exported = Copie exportée vers { $path }.

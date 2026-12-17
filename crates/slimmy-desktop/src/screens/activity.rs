@@ -101,7 +101,7 @@ pub fn render(view: &View, cx: &App) -> AnyElement {
     // Interrupted operations.
     let interrupted: Vec<_> = data.managed.iter().filter(|m| m.state == "migrating").collect();
     if !interrupted.is_empty() {
-        let repair = view.act(|s, cx| s.repair(cx));
+        let repair = view.act(|s, cx| s.review_repair(cx));
         let mut card =
             ui::card(cx).child(ui::notice(t_.danger, "alert", t(cx, "desk-interrupted-title"), Some(t(cx, "desk-interrupted-detail")), cx));
         for m in &interrupted {

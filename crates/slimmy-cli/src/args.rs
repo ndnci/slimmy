@@ -86,7 +86,7 @@ pub enum Command {
     /// Give back the space of data that managed directories no longer use
     Compact(CompactArgs),
     /// Finish or undo interrupted operations and bring managed directories back
-    Repair,
+    Repair { roots: Vec<PathBuf> },
     /// Tool settings that keep space from being used in the first place
     #[command(subcommand)]
     Tune(TuneCommand),
