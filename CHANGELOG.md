@@ -46,6 +46,8 @@ contain breaking changes; they are always called out.
   longer grows without limit, and the same repair failure is no longer noted again and again.
 - `slimmy repair <folder>` repairs only that folder.
 - A command could report a busy machine at the moment the service finished checking its mounts.
+- Restoring a worktree that shares its store, or mounting it again, could fail with "is mounted" right
+  after it was unmounted.
 
 ## [0.7.0] - 2026-12-17
 
