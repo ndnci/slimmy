@@ -215,6 +215,22 @@ pub fn apply(db: &Connection, block_size: u64, op: &Op) -> Result<()> {
     Ok(())
 }
 
+/// The segment recorded for a block the log names but no segment holds. Real segments start at 1.
+pub const MISSING_SEGMENT: u64 = 0;
+
+/// Apply an operation while the index is rebuilt from the whole log. The log still names blocks
+/// that compaction removed because the files using them had changed or gone: such a block is
+/// noted under [`MISSING_SEGMENT`] and only matters if a file still uses it at the end.
+pub fn apply_rebuilding(db: &Connection, block_size: u64, op: &Op) -> Result<()> {
+    if let Op::Ex { b, .. } = op {
+        for (_, hash) in b.iter().filter(|(_, hash)| !hash.is_empty()) {
+            let hash = hash_from_hex(hash).ok_or_else(|| inconsistent("invalid block hash"))?;
+            insert_chunk(db, &hash, MISSING_SEGMENT, 0, 0, 0)?;
+        }
+    }
+    apply(db, block_size, op)
+}
+
 pub fn attr(db: &Connection, ino: u64) -> Result<Option<Attr>> {
     db.prepare_cached("SELECT kind, mode, uid, gid, rdev, size, nlink, atime, mtime, ctime FROM inodes WHERE ino = ?1")
         .and_then(|mut s| {

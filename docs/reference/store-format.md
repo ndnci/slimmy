@@ -67,6 +67,9 @@ Rules:
   first such record is valid; a reader scanning a segment stops there.
 * Segments are append-only; Slimmy starts a new one at 64 MiB. Compaction copies live records
   to the newest segment, then deletes old segments.
+* The log may name blocks that no segment holds any more: compaction removes a block once no
+  file uses it, and records of past states can remain. Only a block that the *final* state of a
+  file refers to must exist; a reader never stops at an earlier mention of a missing one.
 
 ## Metadata log
 
