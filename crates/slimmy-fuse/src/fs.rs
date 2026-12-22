@@ -705,10 +705,15 @@ impl Drop for MountGuard {
 /// over, whether it succeeded or not.
 pub fn serve(store: Store, mount_point: &Path, settings: MountSettings, guard: Option<MountGuard>) -> Result<()> {
     let config = mount_config(settings);
+    let store_dir = store.dir().to_path_buf();
     let fs = SlimFs::new(store, settings);
+    let shared = fs.store.clone();
     let session = Session::new(fs, mount_point, &config);
     drop(guard);
     let mut session = session.map_err(|e| slimmy_core::Error::io(format!("mounting {}", mount_point.display()), e))?;
+    if !settings.read_only {
+        crate::group::listen_alone(shared, store_dir);
+    }
     let unmounter = Mutex::new(session.unmount_callable());
     let handler = ctrlc::set_handler(move || {
         if let Ok(mut unmounter) = unmounter.lock() {

@@ -443,7 +443,9 @@ impl Store {
             let before = self.metadata_bytes();
             // Neither is needed for the store to be right, and a full disk may have no room for
             // the new copy: the next pass tries again.
-            if let Err(error) = self.checkpoint_log() {
+            // Rewriting the log takes time that file operations spend waiting: only for a gain.
+            let rewritten = self.log_exceeds(1 << 20, 2).and_then(|worth| if worth { self.checkpoint_log() } else { Ok(()) });
+            if let Err(error) = rewritten {
                 tracing::warn!(%error, "the metadata log could not be rewritten after a compaction");
             }
             if let Err(error) = self.shrink_index() {
@@ -487,12 +489,13 @@ impl Store {
         Ok(())
     }
 
-    pub(super) fn log_needs_checkpoint(&self) -> Result<bool> {
+    /// Whether the log takes more than `floor` bytes and `times` what it needs (an estimate).
+    pub(super) fn log_exceeds(&self, floor: u64, times: u64) -> Result<bool> {
         let log_bytes = dir_size(&log_dir(&self.dir));
         let inodes = index::count(&self.db, "SELECT COUNT(*) FROM inodes")?;
         let extents = index::count(&self.db, "SELECT COUNT(*) FROM extents")?;
         let compact = inodes * 300 + extents * 80;
-        Ok(log_bytes > 8 << 20 && log_bytes > compact * 4)
+        Ok(log_bytes > floor && log_bytes > compact * times)
     }
 
     /// Rewrite the log as a compact description of the current tree.

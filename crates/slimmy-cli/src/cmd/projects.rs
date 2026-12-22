@@ -406,7 +406,9 @@ pub fn compact(ctx: &Ctx, engine: &Engine, args: &CompactArgs) -> Result<Exit> {
         return Ok(Exit::Ok);
     }
     let _lock = engine.job_lock("slimmy compact")?;
-    ctx.note(ctx.t("compact-offline-note"));
+    if paths.iter().any(|path| engine.compacts_offline(path)) {
+        ctx.note(ctx.t("compact-offline-note"));
+    }
     let mut document = Vec::new();
     let mut given_back = 0;
     let mut failed: Option<Error> = None;

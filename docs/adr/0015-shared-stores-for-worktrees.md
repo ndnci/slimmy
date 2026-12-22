@@ -99,7 +99,7 @@ links keep sharing.
 * A damaged shared store affects every worktree of one repository instead of one folder: all
   of it is rebuildable, and it is limited to one repository, not the volume 0014 weighed.
 * `slimmy compact` and `slimmy verify` on a member run while the members stay mounted. Compaction
-  works in small steps, and the file operations that wait go in between; they wait for the
+  works in small steps (as for any mounted store), and the file operations that wait go in between; they wait for the
   whole verification.
 * `slimmy status` splits the measured size of a shared store between its members in
   proportion to their size, so that totals count it once.

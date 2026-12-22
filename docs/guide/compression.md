@@ -110,9 +110,11 @@ its limits.
   the parts of the store that are at least half waste, starting with the emptiest. When the
   disk is almost full the limit is 10 %; `--min-waste <percent>` sets another one. You can stop
   it at any time: what it gave back stays so, and the next run goes on from there.
-* `slimmy verify` reads every block back and checks it. Both commands take the folder offline
-  for a moment and skip folders in use, except for folders that share a store with other
-  worktrees: those stay mounted and usable while compaction runs.
+  Folders stay mounted and usable while it runs. Only a folder still mounted by an
+  older version is taken offline for a moment, and skipped when it is in use.
+* `slimmy verify` reads every block back and checks it. It takes the folder offline for a moment
+  and skips folders in use. Folders that share a store with other worktrees stay mounted, but
+  their file operations wait until it is done.
 
 ```sh
 slimmy compression status          # managed folders, methods, measured savings

@@ -926,3 +926,47 @@ fn a_shared_store_is_compacted_while_it_is_used_and_survives_a_kill_in_the_middl
     let mut store = Store::open(&store, StoreOptions::default()).unwrap();
     assert!(store.verify(&mut |_, _| Ok(())).unwrap().is_ok());
 }
+
+#[test]
+fn a_folder_with_its_own_store_is_compacted_while_it_is_used_and_survives_a_kill_in_the_middle() {
+    if !slimmy_platform::volumes::fuse_available() {
+        eprintln!("SKIPPED: FUSE is not available here");
+        return;
+    }
+    let root = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let store = root.path().join("store");
+    let mnt = root.path().join("a");
+    Store::create(&store, StoreOptions::default()).unwrap().close().unwrap();
+    placeholder(&mnt);
+    let request =
+        MountRequest { store: store.clone(), mount_point: mnt.clone(), guard: true, helper: Some(PathBuf::from(HELPER)), ..Default::default() };
+    let pid = mount::start(&request).unwrap();
+    // The process takes requests an instant after the mount is there.
+    let connected = (0..100).find_map(|_| {
+        std::thread::sleep(Duration::from_millis(20));
+        Client::connect(&store).unwrap()
+    });
+    let mut client = connected.expect("the process answers");
+    // What only makes sense for a store shared by several folders is refused.
+    assert!(client.call::<()>(&Request::Remove { member: "a".into() }, &mut |_, _| Ok(())).is_err());
+    fs::write(mnt.join("x"), vec![7; 300_000]).unwrap();
+    let stats: slimmy_storage::store::Stats = client.call(&Request::Stats, &mut |_, _| Ok(())).unwrap();
+    assert_eq!((stats.files, stats.logical_bytes), (1, 300_000));
+    fs::remove_file(mnt.join("x")).unwrap();
+
+    compacts_while_in_use(&mnt, &store, pid, || {
+        mount::start(&request).unwrap();
+        for _ in 0..100 {
+            if Client::connect(&store).unwrap().is_some() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    });
+    // Somebody connected does not keep the folder mounted.
+    let _idle = Client::connect(&store).unwrap();
+    mount::stop(&mnt).unwrap();
+    assert!(mount::wait_store_released(&store, Duration::from_secs(10)));
+    let mut store = Store::open(&store, StoreOptions::default()).unwrap();
+    assert!(store.verify(&mut |_, _| Ok(())).unwrap().is_ok());
+}

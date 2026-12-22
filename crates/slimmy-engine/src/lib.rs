@@ -37,6 +37,8 @@ use slimmy_core::plan::Plan;
 use slimmy_core::progress::{CancelToken, Progress, ProgressSink, Throttle};
 use slimmy_core::{Error, Result};
 use slimmy_ecosystems::{Candidate, Env, Listing, Registry, RuleWarning};
+#[cfg(target_os = "linux")]
+use slimmy_fuse::control::{Client, Request};
 use slimmy_fuse::mount;
 pub use slimmy_fuse::mount::MountState;
 use slimmy_scanner::ScanOptions;
@@ -452,6 +454,23 @@ impl Engine {
         self.context(&volumes).member_access(&m).map(Some)
     }
 
+    /// The process serving a directory that has a store of its own, when it takes requests:
+    /// those started by an older version do not.
+    #[cfg(target_os = "linux")]
+    fn serving(&self, path: &Path) -> Result<Option<Client>> {
+        let m = self.find_managed(&self.volumes(), path)?;
+        if m.is_store() && m.origin.group.is_none() { Client::connect(&m.store_dir()) } else { Ok(None) }
+    }
+
+    /// Whether [`Engine::compact`] has to unmount a directory, which then must be idle.
+    pub fn compacts_offline(&self, path: &Path) -> bool {
+        #[cfg(target_os = "linux")]
+        if matches!(self.serving(path), Ok(Some(_))) || self.find_managed(&self.volumes(), path).is_ok_and(|m| m.origin.group.is_some()) {
+            return false;
+        }
+        mount::state(path) == MountState::Mounted
+    }
+
     /// Check every block of a managed directory against its checksum.
     pub fn verify(&self, path: &Path, cancel: &CancelToken) -> Result<VerifyReport> {
         #[cfg(target_os = "linux")]
@@ -466,11 +485,16 @@ impl Engine {
         if let Some(access) = self.member_access(path)? {
             return access.stats();
         }
+        #[cfg(target_os = "linux")]
+        if let Some(mut client) = self.serving(path)? {
+            return client.call(&Request::Stats, &mut |_, _| Ok(()));
+        }
         self.with_store(path, |store| store.stats())
     }
 
-    /// Reclaim the space of blocks no file refers to any more. A store shared by several
-    /// worktrees is compacted while they stay mounted and in use.
+    /// Reclaim the space of blocks no file refers to any more. A mounted directory stays
+    /// mounted and in use, unless its process is of a version that cannot do it: see
+    /// [`Engine::compacts_offline`].
     ///
     /// Only the parts of the store of which at least `min_waste_percent` is garbage are
     /// rewritten. Without it: half, or [`SHORT_OF_SPACE_WASTE_PERCENT`] on a volume short of
@@ -497,6 +521,10 @@ impl Engine {
         #[cfg(target_os = "linux")]
         if let Some(access) = self.member_access(path)? {
             return access.compact(percent, &mut report).map(|report| report.bytes_reclaimed);
+        }
+        #[cfg(target_os = "linux")]
+        if let Some(mut client) = self.serving(path)? {
+            return client.compact(percent, &mut report).map(|report| report.bytes_reclaimed);
         }
         self.with_store(path, |store| store.gc_with(percent, &mut report).map(|report| report.bytes_reclaimed))
     }

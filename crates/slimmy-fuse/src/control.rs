@@ -1,4 +1,4 @@
-//! The control channel of a process that serves several folders from one store.
+//! The control channel of a process that serves a store.
 //!
 //! Folders of one Git repository (the same build directory in each worktree) can share one
 //! store: each folder is a *member*, a top-level directory of the store, mounted at its own
@@ -6,6 +6,8 @@
 //! of the abstract namespace, named after the store, so that the engine can mount another
 //! member, move a folder in or out, or look after the store while the other members stay
 //! mounted and in use. Only processes of the same user may connect.
+//!
+//! The process of a store with a single mount listens too, for `ping`, `stats` and `gc` only.
 //!
 //! One request per line, as JSON; the answer is zero or more progress lines, then one line with
 //! the result or the error.
