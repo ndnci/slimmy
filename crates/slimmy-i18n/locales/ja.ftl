@@ -248,6 +248,7 @@ phase-restore-prepare = 準備中
 phase-restore-export = 復元中
 phase-restore-verify = 検証中
 phase-restore-switch = 切り替え中
+phase-compact = 圧縮整理中
 
 warning-permission-denied = アクセスが拒否されました
 warning-unreadable = 読み取れません
@@ -287,6 +288,7 @@ dedup-explanation = 同一ファイルは保存領域を共有しつつ独立し
 
 compact-offline-note = ストアの圧縮整理中、ディレクトリは一時的に利用できなくなります。使用中のディレクトリはスキップします。
 compact-done = { $path }: { $size } を回収しました。
+compact-total = 合計 { $size } を回収しました。
 update-checking = 新しいバージョンを探しています…
 update-up-to-date = Slimmy { $version } は最新バージョンです。
 update-none-published = このチャンネルではまだバージョンが公開されていません。

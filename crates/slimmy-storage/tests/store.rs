@@ -3,6 +3,7 @@
 
 use proptest::prelude::*;
 use slimmy_compression::{Codec, Settings};
+use slimmy_core::Error;
 use slimmy_storage::format::{Kind, ROOT_INO, log_path, seg_path};
 use slimmy_storage::store::SetAttr;
 use slimmy_storage::{FsError, Store, StoreOptions};
@@ -498,6 +499,90 @@ fn garbage_collection_reclaims_space_and_never_loses_live_blocks() {
     drop(store);
     let mut store = Store::open(&dir.path().join("store"), small_segments).unwrap();
     assert_intact(&mut store, &kept);
+}
+
+#[test]
+fn a_compaction_given_up_half_way_loses_nothing_and_goes_on_later() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = StoreOptions { segment_size: 1, compression: Settings { codec: Codec::None, level: 1, min_gain_percent: 5 }, ..opts() };
+    let mut store = Store::create(&dir.path().join("store"), options).unwrap();
+    // One block per segment: more segments than one step takes.
+    let mut kept = HashMap::new();
+    for i in 0..300u64 {
+        let ino = file(&mut store, ROOT_INO, &format!("f{i}"));
+        let data = content(i, 3000);
+        store.write(ino, 0, &data).unwrap();
+        store.flush_inode(ino).unwrap();
+        if i % 3 == 0 {
+            kept.insert(ino, data);
+        } else {
+            store.unlink(ROOT_INO, format!("f{i}").as_bytes()).unwrap();
+        }
+    }
+    let segments = |store: &mut Store| store.stats().unwrap().segment_bytes;
+    let full = segments(&mut store);
+    let mut calls = Vec::new();
+    let stopped = store.gc_with(50, &mut |progress| {
+        calls.push(*progress);
+        if calls.len() == 2 { Err(Error::Cancelled) } else { Ok(()) }
+    });
+    assert!(matches!(stopped, Err(Error::Cancelled)));
+    assert!(calls[0].done_bytes == 0 && calls[1].done_bytes > 0 && calls[1].done_bytes < calls[1].total_bytes, "{calls:?}");
+    let part = segments(&mut store);
+    assert!(part < full);
+    // Killed there, then used, then compacted again.
+    drop(store);
+    let mut store = Store::open(&dir.path().join("store"), options).unwrap();
+    assert!(!store.recovery().lost_data(), "{:?}", store.recovery());
+    for (ino, data) in &kept {
+        assert_eq!(&read_all(&mut store, *ino), data);
+    }
+    let mut pass = store.gc_start(50).unwrap();
+    assert!(store.gc_step(&mut pass).unwrap());
+    // A block given up as garbage comes back to life between two steps.
+    let again = file(&mut store, ROOT_INO, "again");
+    store.write(again, 0, &content(299, 3000)).unwrap();
+    store.flush_inode(again).unwrap();
+    kept.insert(again, content(299, 3000));
+    while store.gc_step(&mut pass).unwrap() {}
+    assert!(store.gc_finish(pass).unwrap().segments_removed > 0);
+    for (ino, data) in &kept {
+        assert_eq!(&read_all(&mut store, *ino), data);
+    }
+    let stats = store.stats().unwrap();
+    assert!(stats.garbage_bytes == 0 && stats.segment_bytes == stats.stored_bytes, "{stats:?}");
+    assert!(store.verify(&mut |_, _| Ok(())).unwrap().is_ok());
+}
+
+#[test]
+fn a_damaged_block_does_not_stop_a_compaction_nor_disappear() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = StoreOptions { segment_size: 8000, compression: Settings { codec: Codec::None, level: 1, min_gain_percent: 5 }, ..opts() };
+    let mut store = Store::create(&dir.path().join("store"), options).unwrap();
+    let mut inos = Vec::new();
+    for i in 0..30u64 {
+        let ino = file(&mut store, ROOT_INO, &format!("f{i}"));
+        store.write(ino, 0, &content(i, 3000)).unwrap();
+        store.flush_inode(ino).unwrap();
+        inos.push(ino);
+    }
+    // Three blocks a segment, of which one stays.
+    for i in (0..30).filter(|i| i % 3 != 0) {
+        store.unlink(ROOT_INO, format!("f{i}").as_bytes()).unwrap();
+    }
+    store.sync().unwrap();
+    let path = seg_path(&dir.path().join("store"), 2);
+    let mut bytes = std::fs::read(&path).unwrap();
+    bytes[500] ^= 0xff;
+    std::fs::write(&path, bytes).unwrap();
+    assert!(matches!(store.gc(), Err(Error::Integrity(_))));
+    assert!(path.exists(), "the damaged block is still there to be reported");
+    let stats = store.stats().unwrap();
+    assert!(stats.garbage_bytes < 10_000, "the other segments were compacted: {stats:?}");
+    assert_eq!(store.verify(&mut |_, _| Ok(())).unwrap().damaged_files, ["f3"]);
+    for i in (0..30).step_by(3).filter(|i| *i != 3) {
+        assert_eq!(read_all(&mut store, inos[i]), content(i as u64, 3000));
+    }
 }
 
 /// Forget the index, as a damaged one is: only the log and the segments are left.

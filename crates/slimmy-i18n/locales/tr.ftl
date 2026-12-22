@@ -248,6 +248,7 @@ phase-restore-prepare = Hazırlanıyor
 phase-restore-export = Geri yükleniyor
 phase-restore-verify = Doğrulanıyor
 phase-restore-switch = Geçiş yapılıyor
+phase-compact = Sıkıştırılıyor
 
 warning-permission-denied = erişim reddedildi
 warning-unreadable = okunamadı
@@ -287,6 +288,7 @@ dedup-explanation = Aynı dosyalar depolama alanını paylaşır ve bağımsız 
 
 compact-offline-note = Bir dizinin deposu sıkıştırılırken dizin bir an kullanılamaz. Kullanımda olan dizinler atlanır.
 compact-done = { $path }: { $size } geri kazanıldı.
+compact-total = Toplam geri kazanılan: { $size }.
 update-checking = Yeni sürüm aranıyor…
 update-up-to-date = Slimmy { $version } en son sürüm.
 update-none-published = Bu kanalda henüz hiçbir sürüm yayımlanmadı.

@@ -16,12 +16,13 @@ serde_json = "1.0.157"
 slimmy-compression = { version = "0.7.0", path = "../slimmy-compression" }
 slimmy-core = { version = "0.7.0", path = "../slimmy-core" }
 slimmy-platform = { version = "0.7.0", path = "../slimmy-platform", optional = true }
+tracing = { version = "0.1.44", optional = true }
 
 [features]
 default = ["index"]
 # The SQLite index and everything that writes to a store. Without it only the read-only
 # format code remains, which is what the standalone rescue tool builds on.
-index = ["dep:rusqlite", "dep:slimmy-platform"]
+index = ["dep:rusqlite", "dep:slimmy-platform", "dep:tracing"]
 
 [lints]
 workspace = true

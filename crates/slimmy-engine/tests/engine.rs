@@ -1279,7 +1279,7 @@ fn the_worktrees_of_a_repository_share_one_store_and_come_and_go_independently()
     // Maintenance reaches the store through the process serving it: nothing is unmounted.
     assert!(bench.engine.verify(&main, &CancelToken::new()).unwrap().is_ok());
     assert!(bench.engine.store_stats(&feature).unwrap().files > 0);
-    bench.engine.compact(&main).unwrap();
+    bench.engine.compact(&main, None, &NoProgress, &CancelToken::new()).unwrap();
     assert_eq!(mount::state(&feature), MountState::Mounted);
 
     // One worktree is restored while the other is in use; it keeps its files.

@@ -107,11 +107,12 @@ its limits.
   own workload with [the benchmarks](../benchmarks/) before approving folders you rebuild all
   day.
 * Space freed by deleted or rewritten files is given back by `slimmy compact`, which rewrites
-  segments that are less than half used. The segment being written to (up to 64 MiB) is not
-  compacted.
+  the parts of the store that are at least half waste, starting with the emptiest. When the
+  disk is almost full the limit is 10 %; `--min-waste <percent>` sets another one. You can stop
+  it at any time: what it gave back stays so, and the next run goes on from there.
 * `slimmy verify` reads every block back and checks it. Both commands take the folder offline
   for a moment and skip folders in use, except for folders that share a store with other
-  worktrees: those stay mounted, and their file operations wait while compaction runs.
+  worktrees: those stay mounted and usable while compaction runs.
 
 ```sh
 slimmy compression status          # managed folders, methods, measured savings

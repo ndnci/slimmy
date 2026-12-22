@@ -50,7 +50,7 @@ A command asks for confirmation only in a terminal; with `--json`, without a ter
 | `projects relocate <OLD> <NEW>` | Confirm a new mount point for one detached store. |
 | `projects discard <PATH>` | Permanently delete one eligible missing store after an interactive confirmation. |
 | `verify [PATH] [--all]` | Read every block of managed folders back and check it. Exit code 7 on damage. |
-| `compact [PATH] [--all]` | Give back the space of blocks no file uses any more. |
+| `compact [PATH] [--all] [--min-waste PERCENT]` | Give back the space of blocks no file uses any more. |
 | `repair [ROOTS]...` | Finish or undo interrupted operations and remount available folders. In an interactive terminal, review the remaining stores and confirm actions. |
 | `tune list` | Tool settings that keep space from being used, for the tools on this machine, with their state: `available`, `applied` (by Slimmy) or `already` (yours). |
 | `tune apply <ID>` | Set one key in the tool's own configuration file, after recording what it held. |

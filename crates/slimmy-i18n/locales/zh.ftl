@@ -248,6 +248,7 @@ phase-restore-prepare = 正在准备
 phase-restore-export = 正在还原
 phase-restore-verify = 正在校验
 phase-restore-switch = 正在切换
+phase-compact = 正在压缩整理
 
 warning-permission-denied = 拒绝访问
 warning-unreadable = 无法读取
@@ -287,6 +288,7 @@ dedup-explanation = 相同文件共享存储但彼此独立：修改其中一个
 
 compact-offline-note = 压缩整理存储时，目录会短暂不可用。正在使用的目录会被跳过。
 compact-done = { $path }：已回收 { $size }。
+compact-total = 共回收 { $size }。
 update-checking = 正在查找新版本…
 update-up-to-date = Slimmy { $version } 已是最新版本。
 update-none-published = 此渠道尚未发布任何版本。

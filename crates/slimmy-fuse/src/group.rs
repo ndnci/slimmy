@@ -128,6 +128,11 @@ impl Server {
                 Err(e) => Err(Error::Protocol(e.to_string())),
                 Ok(Request::Ping) => Ok(serde_json::Value::String(format!("pong {}", slimmy_core::VERSION))),
                 Ok(Request::Mount { member, path }) => self.mount(&member, &path).map(|()| serde_json::Value::Null),
+                Ok(Request::Gc { min_waste_percent: Some(percent) }) => control::compact(&self.store, percent, &mut |progress| {
+                    let reply = Reply::Compacting { done_bytes: progress.done_bytes, total_bytes: progress.total_bytes };
+                    send(&mut writer, &reply).map_err(|_| Error::Cancelled)
+                })
+                .and_then(|report| serde_json::to_value(report).map_err(|e| Error::Protocol(e.to_string()))),
                 Ok(request) => {
                     let mut progress = |bytes: u64, current: &Path| -> Result<()> {
                         send(&mut writer, &Reply::Progress { bytes, current: current.to_path_buf() }).map_err(|_| Error::Cancelled)

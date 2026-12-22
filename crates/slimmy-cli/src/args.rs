@@ -382,6 +382,10 @@ pub struct CompactArgs {
     /// Compact every managed directory
     #[arg(long, conflicts_with = "path")]
     pub all: bool,
+    /// Rewrite the parts of a store of which at least this much is waste. Lower gives back more
+    /// space for more writes [default: 50, or 10 when the disk is almost full]
+    #[arg(long, value_name = "PERCENT", value_parser = clap::value_parser!(u8).range(1..=100))]
+    pub min_waste: Option<u8>,
 }
 
 #[derive(Debug, Args)]

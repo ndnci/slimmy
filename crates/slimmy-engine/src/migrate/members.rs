@@ -95,8 +95,11 @@ impl Access {
         self.close().and(stats)
     }
 
-    pub(crate) fn gc(mut self) -> Result<GcReport> {
-        let report = self.quiet(Request::Gc);
+    pub(crate) fn compact(mut self, min_waste_percent: u8, progress: slimmy_fuse::control::CompactProgress<'_>) -> Result<GcReport> {
+        let report = match &mut self {
+            Access::Remote(client) => client.compact(min_waste_percent, progress),
+            Access::Local(store) => slimmy_fuse::control::compact(store, min_waste_percent, progress),
+        };
         self.close().and(report)
     }
 }
@@ -426,7 +429,7 @@ impl Context<'_> {
             if members.contains(&id) {
                 let () = access.quiet(Request::Remove { member: id })?;
                 // The blocks only this member used come back now.
-                let _: GcReport = access.quiet(Request::Gc)?;
+                let _: GcReport = access.quiet(Request::Gc { min_waste_percent: None })?;
             }
             access.close()?;
         }
