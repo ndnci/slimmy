@@ -86,7 +86,7 @@ folders.
 ## Checking what happened
 
 ```sh
-slimmy status              # daemon state, next run, managed folders, total saved
+slimmy status              # space saved now, what can be given back, daemon state, next run
 slimmy history             # each operation with sizes measured before and after
 slimmy history --export csv > slimmy-history.csv
 ```

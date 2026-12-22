@@ -7,7 +7,7 @@ use serde::Serialize;
 use slimmy_core::model::{Project, Volume};
 use slimmy_core::paths::expand_tilde;
 use slimmy_core::{Error, Result};
-use slimmy_engine::{DetachedStore, Engine, ManagedStatus, MigrationReport, suggested_relocations};
+use slimmy_engine::{CurrentSavings, DetachedStore, Engine, ManagedStatus, MigrationReport, suggested_relocations};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -19,17 +19,18 @@ fn managed_table(ctx: &Ctx, engine: &Engine, managed: &[ManagedStatus]) {
     let rows: Vec<Vec<String>> = managed
         .iter()
         .map(|m| {
-            let ratio = if m.disk_bytes > 0 && m.state != "native" {
-                i.percent(100.0 * m.disk_bytes as f64 / m.origin.logical_bytes.max(1) as f64)
-            } else {
-                "—".into()
+            // The current size; for a folder its filesystem compresses, the one it had then.
+            let content = if m.state == "native" { Some(m.origin.logical_bytes) } else { m.content_bytes };
+            let ratio = match content {
+                Some(content) if content > 0 && m.disk_bytes > 0 && m.state != "native" => i.percent(100.0 * m.disk_bytes as f64 / content as f64),
+                _ => "—".into(),
             };
             let on_disk = if m.state == "native" { "—".into() } else { ctx.bytes(m.disk_bytes) };
             vec![
                 show(engine, &m.origin.path),
                 i.id("backend", m.origin.backend.id()),
                 i.id("state", &m.state),
-                ctx.bytes(m.origin.logical_bytes),
+                content.map_or_else(|| "?".into(), |content| ctx.bytes(content)),
                 on_disk,
                 ratio,
             ]
@@ -285,26 +286,54 @@ fn volume_rows(ctx: &Ctx, volumes: &[Volume], capability: impl Fn(&Volume) -> Ve
         .collect()
 }
 
+/// What the stores bring right now, and what a compaction would give back.
+pub fn current_savings(ctx: &Ctx, engine: &Engine, managed: &[ManagedStatus]) {
+    let now = CurrentSavings::of(managed);
+    if now.measured > 0 {
+        let size = ctx.bytes(now.gain_bytes.unsigned_abs());
+        let (key, style) = if now.gain_bytes < 0 { ("status-loss-now", Style::Red) } else { ("status-gain-now", Style::Green) };
+        ctx.say(ctx.f(key, &[("size", (&ctx.paint(style, &size)).into())]));
+        ctx.say(format!(
+            "  {}",
+            ctx.f("compression-now", &[("content", (&ctx.bytes(now.content_bytes)).into()), ("disk", (&ctx.bytes(now.disk_bytes)).into())])
+        ));
+    }
+    if now.unknown > 0 {
+        ctx.say(format!("  {}", ctx.f("status-unmeasured", &[("count", now.unknown.into())])));
+    }
+    for m in managed.iter().filter(|m| m.bigger_than_content()) {
+        let content = ctx.bytes(m.content_bytes.unwrap_or(0));
+        ctx.warn(ctx.f(
+            "status-store-bigger",
+            &[("path", (&show(engine, &m.origin.path)).into()), ("disk", (&ctx.bytes(m.disk_bytes)).into()), ("content", (&content).into())],
+        ));
+    }
+    if now.waste_bytes > 0 {
+        ctx.say(format!("  {}", ctx.f("status-waste", &[("size", (&ctx.bytes(now.waste_bytes)).into())])));
+        if now.suggests_compaction() {
+            ctx.say(format!("  {}", ctx.t("status-compact-hint")));
+        }
+    }
+}
+
 pub fn compression_status(ctx: &Ctx, engine: &Engine) -> Result<Exit> {
     #[derive(Serialize)]
     struct Document {
         codec: String,
         levels: [i32; 3],
         saved_measured: u64,
-        content_bytes: u64,
-        disk_bytes: u64,
+        #[serde(flatten)]
+        current: CurrentSavings,
         managed: Vec<ManagedStatus>,
         volumes: Vec<Volume>,
     }
     let managed = engine.managed();
-    let stores: Vec<&ManagedStatus> = managed.iter().filter(|m| m.state != "native").collect();
     let c = &engine.config.compression;
     let document = Document {
         codec: c.codec.clone(),
         levels: [c.level_hot, c.level_warm, c.level_cold],
         saved_measured: engine.totals()?.saved_compression,
-        content_bytes: stores.iter().map(|m| m.origin.logical_bytes).sum(),
-        disk_bytes: stores.iter().map(|m| m.disk_bytes).sum(),
+        current: CurrentSavings::of(&managed),
         managed,
         volumes: engine.volumes(),
     };
@@ -329,9 +358,7 @@ pub fn compression_status(ctx: &Ctx, engine: &Engine) -> Result<Exit> {
     } else {
         managed_table(ctx, engine, &document.managed);
         ctx.say("");
-        ctx.say(
-            ctx.f("compression-now", &[("content", (&ctx.bytes(document.content_bytes)).into()), ("disk", (&ctx.bytes(document.disk_bytes)).into())]),
-        );
+        current_savings(ctx, engine, &document.managed);
     }
     ctx.say("");
     let headers = ["column-volume", "column-filesystem", "column-free", "column-native-compression", "column-fuse"].map(|k| ctx.t(k)).to_vec();

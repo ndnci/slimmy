@@ -136,7 +136,16 @@ scan-next-step = Ejecuta «slimmy optimize --dry-run» para ver el plan o «slim
 
 ## Estado
 
-status-saved = Ahorrado hasta ahora: { $size }
+status-saved = Acumulado desde el principio, medido en cada operación: { $size }
+status-gain-now = Espacio ahorrado ahora mismo: { $size }
+status-loss-now = Los almacenes ocupan { $size } más que sus archivos
+status-unmeasured = { $count ->
+    [one] 1 carpeta no se cuenta: no está montada, o la montó una versión anterior de Slimmy.
+   *[other] { $count } carpetas no se cuentan: no están montadas, o las montó una versión anterior de Slimmy.
+}
+status-store-bigger = { $path } ocupa { $disk } para { $content } de archivos
+status-waste = Se pueden recuperar hasta { $size }
+status-compact-hint = `slimmy compact --all` lo devuelve ya; el servicio lo hace solo cuando hay suficiente.
 status-saved-detail = compresión { $compression }, deduplicación { $dedup }
 status-freed-cleanup = liberado al borrar contenido regenerable: { $size }
 status-managed = { $count ->
@@ -797,6 +806,8 @@ desk-job-fix-access = Devolviendo las carpetas
 desk-job-restore = Restaurando
 desk-job-repair = Reparando
 desk-job-verify = Verificando
+desk-job-compact = Devolviendo espacio
+desk-job-compact-failed = No se pudo devolver el espacio
 desk-job-docker = Analizando Docker
 desk-job-docker-cleanup = Limpiando Docker
 desk-job-docker-cache-prune = Podando la caché de compilación
@@ -916,7 +927,10 @@ desk-stat-managed-detail = { $count ->
     [one] { $count } carpeta con { $size }
    *[other] { $count } carpetas con { $size }
 }
-desk-stat-saved = Ahorrado
+desk-stat-saved = Acumulado desde el principio
+desk-stat-gain = Ahorro actual
+desk-stat-loss = Pérdida actual
+desk-stat-gain-detail = hasta { $size } recuperables
 desk-stat-saved-detail = compresión { $compression }, compartición { $dedup }, medido
 desk-stat-freed = Liberado al borrar
 desk-stat-freed-detail = contenido regenerable que decidió borrar
@@ -1124,6 +1138,10 @@ desk-no-volumes-detail = Slimmy no pudo listar los sistemas de archivos montados
 desk-managed-title = Carpetas gestionadas
 desk-content = Contenido
 desk-verify = Verificar
+desk-compact = Compactar
+desk-compact-detail = Devuelve el espacio que los archivos eliminados o reescritos aún ocupan en los almacenes. Ningún archivo cambia y las carpetas siguen disponibles.
+desk-compact-done = { $size } recuperados
+desk-compact-nothing = Nada que valga la pena recuperar
 desk-restore-all = Restaurar todo
 desk-restore-all-body = Cada carpeta gestionada vuelve a ser una carpeta normal. Cada una necesita todo su tamaño libre en disco, y las carpetas en uso se omiten.
 desk-fuse-missing = FUSE no está disponible: las carpetas comprimidas no se pueden servir en este equipo.

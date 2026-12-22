@@ -6,7 +6,7 @@ use crate::out::{Ctx, Exit, Style};
 use serde::Serialize;
 use slimmy_core::Result;
 use slimmy_core::model::{ScanReport, Volume};
-use slimmy_engine::{Engine, ManagedStatus, Totals};
+use slimmy_engine::{CurrentSavings, Engine, ManagedStatus, Totals};
 use slimmy_ipc::{DaemonStatus, Request, Response};
 use slimmy_platform::service::ServiceState;
 use std::time::Duration;
@@ -111,6 +111,8 @@ struct Status {
     daemon: Option<DaemonStatus>,
     automation: bool,
     managed: Vec<ManagedStatus>,
+    /// What the stores bring now; `totals` adds up what each operation saved at the time.
+    current: CurrentSavings,
     totals: Totals,
     last_scan: Option<LastScan>,
     volumes: Vec<Volume>,
@@ -146,12 +148,14 @@ pub fn status(ctx: &Ctx, engine: &Engine) -> Result<Exit> {
         _ => None,
     });
     let last = engine.last_scan();
+    let managed = engine.managed();
     let status = Status {
         version: env!("CARGO_PKG_VERSION"),
         service: slimmy_platform::service::state(),
         daemon: daemon_status,
         automation: engine.config.automation.enabled,
-        managed: engine.managed(),
+        current: CurrentSavings::of(&managed),
+        managed,
         totals: engine.totals()?,
         last_scan: last.as_ref().map(|r| LastScan {
             at: r.started_at,
@@ -168,6 +172,7 @@ pub fn status(ctx: &Ctx, engine: &Engine) -> Result<Exit> {
     }
     let i = &ctx.i18n;
     ctx.heading(format!("Slimmy {}", status.version));
+    super::projects::current_savings(ctx, engine, &status.managed);
     let saved = status.totals.saved_compression + status.totals.saved_dedup;
     ctx.say(ctx.f("status-saved", &[("size", (&ctx.paint(Style::Green, &ctx.bytes(saved))).into())]));
     ctx.say(format!(

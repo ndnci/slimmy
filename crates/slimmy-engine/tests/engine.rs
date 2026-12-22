@@ -12,7 +12,7 @@ use slimmy_core::progress::{CancelToken, NoProgress};
 use slimmy_core::{Error, Result};
 use slimmy_ecosystems::{Env, Os, Registry};
 use slimmy_engine::managed::{self, Journal, Operation, Stage};
-use slimmy_engine::{AdoptOptions, Engine, Layout, Migration, PlanOptions, fingerprint};
+use slimmy_engine::{AdoptOptions, CurrentSavings, Engine, Layout, Migration, PlanOptions, fingerprint};
 use slimmy_fuse::mount::{self, MountState};
 use slimmy_storage::{Store, StoreOptions, transfer};
 use std::fs;
@@ -1445,4 +1445,61 @@ fn old_builds_that_newer_ones_replaced_are_deleted_on_request_and_nothing_else()
     assert_eq!(applied.results[0].outcome, Outcome::Done, "{applied:?}");
     assert!(!old.exists() && current.join("out/lib.rlib").exists() && only.exists());
     assert!(applied.freed_cleanup >= 20 << 20, "{applied:?}");
+}
+
+#[test]
+fn savings_follow_what_the_folders_hold_now() {
+    if !fuse_available() {
+        return;
+    }
+    let bench = Bench::new();
+    let lone = bench.project("lone", 4).join("node_modules");
+    let (main, feature) = worktrees(&bench, "shop");
+    for path in [&lone, &main, &feature] {
+        bench.adopt(path).unwrap();
+    }
+    let size = |path: &Path| fingerprint(path, &CancelToken::new()).unwrap().logical;
+    let status = |path: &Path| bench.engine.managed().into_iter().find(|m| m.origin.path == path).unwrap();
+    // The process of a store takes requests an instant after it is mounted.
+    for _ in 0..100 {
+        if status(&lone).content_bytes.is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    for path in [&lone, &main, &feature] {
+        assert_eq!(status(path).content_bytes, Some(size(path)), "{}", path.display());
+    }
+    let before = CurrentSavings::of(&bench.engine.managed());
+    assert!(before.gain_bytes > 0 && (before.measured, before.unknown) == (3, 0), "{before:?}");
+
+    // Written over and over, then deleted: the store ends up bigger than what it holds.
+    let mut seed = 7;
+    for _ in 0..3 {
+        fs::write(lone.join("big.bin"), source_text(&mut seed, 4 << 20)).unwrap();
+        fs::File::open(lone.join("big.bin")).unwrap().sync_all().unwrap();
+    }
+    fs::remove_file(lone.join("big.bin")).unwrap();
+    for entry in fs::read_dir(&lone).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("pkg-")) {
+        fs::remove_dir_all(entry.path()).unwrap();
+    }
+    let now = status(&lone);
+    assert_eq!(now.content_bytes, Some(size(&lone)));
+    assert!(now.waste_bytes.unwrap() > 1 << 20 && now.disk_bytes > now.content_bytes.unwrap(), "{now:?}");
+    assert!(CurrentSavings::of(std::slice::from_ref(&now)).gain_bytes < 0);
+
+    // Only the worktree that changed changes.
+    fs::remove_file(feature.join("only-feature.js")).unwrap();
+    assert_eq!(status(&feature).content_bytes, Some(size(&feature)));
+    assert_eq!(status(&main).content_bytes, Some(size(&main)));
+
+    bench.engine.compact(&lone, Some(1), &NoProgress, &CancelToken::new()).unwrap();
+    let after = status(&lone);
+    assert!(after.disk_bytes < now.disk_bytes && after.waste_bytes < now.waste_bytes, "{after:?}");
+
+    // Not mounted: unknown, and said so rather than guessed.
+    bench.engine.unmount(&lone).unwrap();
+    assert_eq!(status(&lone).content_bytes, None);
+    let partial = CurrentSavings::of(&bench.engine.managed());
+    assert_eq!((partial.measured, partial.unknown), (2, 1));
 }

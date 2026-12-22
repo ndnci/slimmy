@@ -283,6 +283,11 @@ pub fn result(last: &Last, state: &AppState, cx: &App) -> Option<Toast> {
             )
             .maybe_body((!failed.is_empty()).then(|| failed.join("\n").into()))
         }
+        Finished::Compact(results) => {
+            let (title, failed) = crate::app::compacted(results, |p| state.show(p), cx);
+            let level = if failed.is_some() { Level::Warning } else { Level::Success };
+            Toast::new("job", level, if failed.is_some() { "alert" } else { "check" }, title).maybe_body(failed)
+        }
         Finished::Verify(results) => {
             let damaged: Vec<String> = results
                 .iter()

@@ -140,7 +140,16 @@ scan-next-step = Run “slimmy optimize --dry-run” to see the plan, or “slim
 
 ## Status
 
-status-saved = Saved so far: { $size }
+status-saved = Added up over time, as measured then: { $size }
+status-gain-now = Space saved right now: { $size }
+status-loss-now = The stores take { $size } more than their files would
+status-unmeasured = { $count ->
+    [one] 1 folder is not counted: it is not mounted, or an older version of Slimmy mounted it.
+   *[other] { $count } folders are not counted: they are not mounted, or an older version of Slimmy mounted them.
+}
+status-store-bigger = { $path } takes { $disk } for { $content } of files
+status-waste = Up to { $size } can be given back
+status-compact-hint = `slimmy compact --all` gives it back now; the background service does it on its own when there is enough.
 status-saved-detail = compression { $compression }, deduplication { $dedup }
 status-freed-cleanup = freed by deleting regenerable content: { $size }
 status-managed = { $count ->
@@ -801,6 +810,8 @@ desk-job-fix-access = Giving folders back to you
 desk-job-restore = Restoring
 desk-job-repair = Repairing
 desk-job-verify = Verifying
+desk-job-compact = Giving space back
+desk-job-compact-failed = The space could not be given back
 desk-job-docker = Analyzing Docker
 desk-job-docker-cleanup = Cleaning up Docker
 desk-job-docker-cache-prune = Pruning the build cache
@@ -920,7 +931,10 @@ desk-stat-managed-detail = { $count ->
     [one] { $count } directory holding { $size }
    *[other] { $count } directories holding { $size }
 }
-desk-stat-saved = Saved
+desk-stat-saved = Added up over time
+desk-stat-gain = Saved right now
+desk-stat-loss = Lost right now
+desk-stat-gain-detail = up to { $size } can be given back
 desk-stat-saved-detail = compression { $compression }, sharing { $dedup }, measured
 desk-stat-freed = Freed by deleting
 desk-stat-freed-detail = regenerable content you chose to delete
@@ -1128,6 +1142,10 @@ desk-no-volumes-detail = Slimmy could not list the mounted filesystems.
 desk-managed-title = Managed directories
 desk-content = Contents
 desk-verify = Verify
+desk-compact = Compact
+desk-compact-detail = Gives back the space that deleted and rewritten files still take in the stores. No file changes, and folders stay usable.
+desk-compact-done = { $size } given back
+desk-compact-nothing = Nothing worth giving back
 desk-restore-all = Restore everything
 desk-restore-all-body = Every managed directory becomes an ordinary directory again. Each needs its full size free on disk, and directories in use are skipped.
 desk-fuse-missing = FUSE is not available: compressed directories cannot be served on this computer.

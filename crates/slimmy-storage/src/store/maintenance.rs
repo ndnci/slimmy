@@ -30,6 +30,12 @@ pub struct Stats {
     pub index_bytes: u64,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Sums {
+    content: u64,
+    live: u64,
+}
+
 /// See [`Store::space`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Space {
@@ -183,15 +189,30 @@ impl Store {
     /// What the store holds and takes, cheap enough to ask for regularly. Writes nothing, so
     /// what was written in the last seconds may be missing.
     pub fn space(&self) -> Result<Space> {
+        let sums = match self.sums.get() {
+            Some(sums) => sums,
+            None => Sums {
+                content: index::count(&self.db, "SELECT SUM(size) FROM inodes WHERE kind = 'f'")?,
+                live: index::count(&self.db, "SELECT SUM(clen + 52) FROM chunks WHERE refs > 0")?,
+            },
+        };
+        self.sums.set(Some(sums));
         let segment_bytes = dir_size(&seg_dir(&self.dir));
-        let live = index::count(&self.db, "SELECT SUM(clen + 52) FROM chunks WHERE refs > 0")?;
         let index_bytes: u64 = ["index.db", "index.db-wal"].iter().filter_map(|f| std::fs::metadata(self.dir.join(f)).ok()).map(|m| m.len()).sum();
         Ok(Space {
-            content_bytes: index::count(&self.db, "SELECT SUM(size) FROM inodes WHERE kind = 'f'")?,
+            content_bytes: sums.content,
             segment_bytes,
-            waste_bytes: segment_bytes.saturating_sub(live),
+            waste_bytes: segment_bytes.saturating_sub(sums.live),
             disk_bytes: segment_bytes + dir_size(&log_dir(&self.dir)) + index_bytes,
         })
+    }
+
+    /// Sum of the file sizes below a directory. A file with several names counts once.
+    pub fn content_below(&self, dir: u64) -> Result<u64> {
+        let sql = "WITH RECURSIVE below(ino) AS (
+                       SELECT ?1 UNION SELECT d.ino FROM dirents d JOIN below b ON d.parent = b.ino
+                   ) SELECT COALESCE(SUM(i.size), 0) FROM below b JOIN inodes i ON i.ino = b.ino WHERE i.kind = 'f'";
+        self.db.query_row(sql, [dir as i64], |r| r.get::<_, i64>(0)).map(|n| n.max(0) as u64).map_err(db_err)
     }
 
     pub fn stats(&mut self) -> Result<Stats> {

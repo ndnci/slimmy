@@ -186,6 +186,8 @@ pub struct Store {
     /// Anything changed, in memory included, since the last successful [`Store::sync`].
     changed: bool,
     on_change: Option<Box<dyn Fn() + Send>>,
+    /// The sums behind [`Store::space`], until something changes: an idle store costs nothing.
+    sums: std::cell::Cell<Option<maintenance::Sums>>,
     recovery: RecoveryReport,
     _lock: std::fs::File,
 }
@@ -271,6 +273,7 @@ impl Store {
             unsynced: true,
             changed: true,
             on_change: None,
+            sums: Default::default(),
             recovery: RecoveryReport::default(),
             _lock: lock,
         };
@@ -314,6 +317,7 @@ impl Store {
     }
 
     fn mark_changed(&mut self) {
+        self.sums.set(None);
         if !self.changed {
             self.changed = true;
             if let Some(wake) = &self.on_change {

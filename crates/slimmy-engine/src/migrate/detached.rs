@@ -103,7 +103,7 @@ impl Engine {
         let volumes = self.volumes();
         let ctx = self.context(&volumes);
         let all = ctx.managed();
-        let shares = crate::store_shares(&all);
+        let shares = crate::store_shares(&all, &Default::default());
         let detached: Vec<_> = all.into_iter().filter(|m| m.is_store() && mount::state(&m.origin.path) != MountState::Mounted).collect();
         let search = if roots.is_empty() { &self.config.automation.approved_paths } else { roots };
         let targets = ctx.candidates(&detached, search);

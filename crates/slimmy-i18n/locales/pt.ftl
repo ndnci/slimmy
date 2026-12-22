@@ -136,7 +136,16 @@ scan-next-step = Execute “slimmy optimize --dry-run” para ver o plano, ou �
 
 ## Estado
 
-status-saved = Economizado até agora: { $size }
+status-saved = Acumulado desde o início, medido em cada operação: { $size }
+status-gain-now = Espaço poupado neste momento: { $size }
+status-loss-now = Os armazenamentos ocupam { $size } a mais do que os seus ficheiros
+status-unmeasured = { $count ->
+    [one] { $count } pasta não é contada: não está montada, ou foi montada por uma versão anterior do Slimmy.
+   *[other] { $count } pastas não são contadas: não estão montadas, ou foram montadas por uma versão anterior do Slimmy.
+}
+status-store-bigger = { $path } ocupa { $disk } para { $content } de ficheiros
+status-waste = É possível recuperar até { $size }
+status-compact-hint = `slimmy compact --all` devolve-o já; o serviço fá-lo sozinho quando há o suficiente.
 status-saved-detail = compressão { $compression }, desduplicação { $dedup }
 status-freed-cleanup = liberado ao apagar conteúdo regenerável: { $size }
 status-managed = { $count ->
@@ -797,6 +806,8 @@ desk-job-fix-access = A devolver as pastas
 desk-job-restore = A restaurar
 desk-job-repair = A reparar
 desk-job-verify = A verificar
+desk-job-compact = A devolver espaço
+desk-job-compact-failed = Não foi possível devolver o espaço
 desk-job-docker = A analisar o Docker
 desk-job-docker-cleanup = A limpar o Docker
 desk-job-docker-cache-prune = A reduzir a cache de compilação
@@ -916,7 +927,10 @@ desk-stat-managed-detail = { $count ->
     [one] { $count } pasta com { $size }
    *[other] { $count } pastas com { $size }
 }
-desk-stat-saved = Poupado
+desk-stat-saved = Acumulado desde o início
+desk-stat-gain = Poupança atual
+desk-stat-loss = Perda atual
+desk-stat-gain-detail = até { $size } recuperáveis
 desk-stat-saved-detail = compressão { $compression }, partilha { $dedup }, medidos
 desk-stat-freed = Libertado ao apagar
 desk-stat-freed-detail = conteúdo regenerável que escolheu apagar
@@ -1124,6 +1138,10 @@ desk-no-volumes-detail = O Slimmy não conseguiu listar os sistemas de ficheiros
 desk-managed-title = Pastas geridas
 desk-content = Conteúdo
 desk-verify = Verificar
+desk-compact = Compactar
+desk-compact-detail = Devolve o espaço que ficheiros eliminados ou reescritos ainda ocupam nos armazenamentos. Nenhum ficheiro muda e as pastas continuam utilizáveis.
+desk-compact-done = { $size } recuperados
+desk-compact-nothing = Nada que valha a pena recuperar
 desk-restore-all = Restaurar tudo
 desk-restore-all-body = Cada pasta gerida volta a ser uma pasta normal. Cada uma precisa de todo o seu tamanho livre no disco; as pastas em uso são ignoradas.
 desk-fuse-missing = O FUSE não está disponível: as pastas comprimidas não podem ser servidas neste computador.

@@ -201,6 +201,7 @@ pub enum JobKind {
     RestoreAll,
     Repair,
     Verify,
+    Compact,
     Docker,
     DockerCleanup,
     DockerCachePrune,
@@ -216,6 +217,7 @@ impl JobKind {
             JobKind::Restore(_) | JobKind::RestoreAll => "restore",
             JobKind::Repair => "repair",
             JobKind::Verify => "verify",
+            JobKind::Compact => "compact",
             JobKind::Docker => "docker",
             JobKind::DockerCleanup => "docker-cleanup",
             JobKind::DockerCachePrune => "docker-cache-prune",
@@ -224,7 +226,7 @@ impl JobKind {
 
     /// Whether it can be paused and cancelled from the interface.
     pub fn interruptible(&self) -> bool {
-        matches!(self, JobKind::Scan | JobKind::Optimize | JobKind::Restore(_) | JobKind::RestoreAll | JobKind::Verify)
+        matches!(self, JobKind::Scan | JobKind::Optimize | JobKind::Restore(_) | JobKind::RestoreAll | JobKind::Verify | JobKind::Compact)
     }
 
     /// Whether it takes the machine-wide job lock, so that it has to wait for the daemon.
@@ -250,6 +252,8 @@ pub enum Finished {
     Restore(Vec<(PathBuf, std::result::Result<u64, String>)>),
     Repair(Vec<(PathBuf, std::result::Result<&'static str, String>)>, Vec<DetachedStore>),
     Verify(Vec<(PathBuf, std::result::Result<Vec<String>, String>)>),
+    /// Bytes given back by each folder.
+    Compact(Vec<(PathBuf, std::result::Result<u64, String>)>),
     Docker(Box<DockerReport>),
     DockerCleanup {
         removed: usize,
@@ -1214,6 +1218,24 @@ impl AppState {
                 out.push((path, result));
             }
             Finished::Verify(out)
+        });
+    }
+
+    /// Give back the space that deleted and rewritten files still take in the stores.
+    pub fn compact(&mut self, cx: &mut Context<Self>) {
+        self.run(JobKind::Compact, cx, move |engine, sink, cancel| {
+            let _lock = match engine.job_lock("slimmy desktop: compact") {
+                Ok(lock) => lock,
+                Err(e) => return Finished::Failed(e),
+            };
+            let mut out = Vec::new();
+            for managed in engine.managed_brief().into_iter().filter(|m| m.is_store()) {
+                match engine.compact(&managed.origin.path, None, sink, cancel) {
+                    Err(e) if e.is_cancelled() => return Finished::Cancelled,
+                    result => out.push((managed.origin.path, result.map_err(|e| e.to_string()))),
+                }
+            }
+            Finished::Compact(out)
         });
     }
 

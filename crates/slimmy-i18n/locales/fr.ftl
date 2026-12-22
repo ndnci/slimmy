@@ -136,7 +136,16 @@ scan-next-step = Lancez « slimmy optimize --dry-run » pour voir le plan, ou «
 
 ## État
 
-status-saved = Gagné jusqu'ici : { $size }
+status-saved = Cumul depuis le début, mesuré à chaque opération : { $size }
+status-gain-now = Place gagnée en ce moment : { $size }
+status-loss-now = Les magasins prennent { $size } de plus que leurs fichiers
+status-unmeasured = { $count ->
+    [one] { $count } dossier n’est pas compté : il n’est pas monté, ou une ancienne version de Slimmy l’a monté.
+   *[other] { $count } dossiers ne sont pas comptés : ils ne sont pas montés, ou une ancienne version de Slimmy les a montés.
+}
+status-store-bigger = { $path } prend { $disk } pour { $content } de fichiers
+status-waste = Jusqu’à { $size } récupérables
+status-compact-hint = `slimmy compact --all` la rend tout de suite ; le service le fait de lui-même quand il y en a assez.
 status-saved-detail = compression { $compression }, déduplication { $dedup }
 status-freed-cleanup = libéré en supprimant du contenu régénérable : { $size }
 status-managed = { $count ->
@@ -797,6 +806,8 @@ desk-job-fix-access = Restitution des dossiers
 desk-job-restore = Restauration en cours
 desk-job-repair = Réparation en cours
 desk-job-verify = Vérification en cours
+desk-job-compact = Libération de place
+desk-job-compact-failed = La place n’a pas pu être libérée
 desk-job-docker = Analyse de Docker
 desk-job-docker-cleanup = Nettoyage de Docker
 desk-job-docker-cache-prune = Élagage du cache de build
@@ -916,7 +927,10 @@ desk-stat-managed-detail = { $count ->
     [one] { $count } dossier contenant { $size }
    *[other] { $count } dossiers contenant { $size }
 }
-desk-stat-saved = Économisé
+desk-stat-saved = Cumul depuis le début
+desk-stat-gain = Gain actuel
+desk-stat-loss = Perte actuelle
+desk-stat-gain-detail = jusqu’à { $size } récupérables
 desk-stat-saved-detail = compression { $compression }, partage { $dedup }, mesurés
 desk-stat-freed = Libéré par suppression
 desk-stat-freed-detail = contenu régénérable que vous avez choisi de supprimer
@@ -1124,6 +1138,10 @@ desk-no-volumes-detail = Slimmy n'a pas pu lister les systèmes de fichiers mont
 desk-managed-title = Dossiers gérés
 desk-content = Contenu
 desk-verify = Vérifier
+desk-compact = Compacter
+desk-compact-detail = Rend la place que des fichiers supprimés ou réécrits occupent encore dans les magasins. Aucun fichier ne change et les dossiers restent utilisables.
+desk-compact-done = { $size } libérés
+desk-compact-nothing = Rien d’utile à récupérer
 desk-restore-all = Tout restaurer
 desk-restore-all-body = Chaque dossier géré redevient un dossier ordinaire. Chacun nécessite sa taille complète en espace libre, et les dossiers utilisés sont ignorés.
 desk-fuse-missing = FUSE n'est pas disponible : les dossiers compressés ne peuvent pas être servis sur cet ordinateur.
