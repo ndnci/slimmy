@@ -277,6 +277,7 @@ impl Store {
                 let (header, payload) = self.reader.read_raw(id, off as u64)?;
                 // Never propagate a damaged block as if it were good.
                 header.open(&payload)?;
+                self.mark_unsynced();
                 let (seg, new_off) = self.seg.append(&header, &payload)?;
                 self.db
                     .execute("UPDATE chunks SET seg = ?1, off = ?2 WHERE hash = ?3", rusqlite::params![seg as i64, new_off as i64, hash])

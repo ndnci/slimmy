@@ -181,6 +181,11 @@ pub struct Store {
     next_ino: u64,
     pending_ops: u32,
     last_commit: Instant,
+    /// Something was appended to the log or a segment since they were last made durable.
+    unsynced: bool,
+    /// Anything changed, in memory included, since the last successful [`Store::sync`].
+    changed: bool,
+    on_change: Option<Box<dyn Fn() + Send>>,
     recovery: RecoveryReport,
     _lock: std::fs::File,
 }
@@ -262,6 +267,10 @@ impl Store {
             next_ino: ROOT_INO + 1,
             pending_ops: 0,
             last_commit: Instant::now(),
+            // What opening replays or repairs may not be on the disk yet.
+            unsynced: true,
+            changed: true,
+            on_change: None,
             recovery: RecoveryReport::default(),
             _lock: lock,
         };
@@ -294,8 +303,33 @@ impl Store {
     // Log + index plumbing
     // -----------------------------------------------------------------------------------------
 
+    /// Call `wake` when the store stops being fully durable: at once if it is not now, then at
+    /// the first change after each successful [`Store::sync`]. It runs with the store locked and
+    /// must not use it.
+    pub fn on_change(&mut self, wake: Box<dyn Fn() + Send>) {
+        if self.changed {
+            wake();
+        }
+        self.on_change = Some(wake);
+    }
+
+    fn mark_changed(&mut self) {
+        if !self.changed {
+            self.changed = true;
+            if let Some(wake) = &self.on_change {
+                wake();
+            }
+        }
+    }
+
+    fn mark_unsynced(&mut self) {
+        self.unsynced = true;
+        self.mark_changed();
+    }
+
     /// Log an operation, then apply it to the index.
     fn record(&mut self, op: Op) -> FsResult<()> {
+        self.mark_unsynced();
         self.log.append(&op)?;
         index::apply(&self.db, self.params.block_size as u64, &op)?;
         self.pending_ops += 1;
@@ -330,17 +364,31 @@ impl Store {
         self.maybe_commit()
     }
 
-    /// Flush every pending write and make the whole store durable.
+    /// Flush every pending write and make the whole store durable. Writes nothing when nothing
+    /// changed since the last time.
     pub fn sync(&mut self) -> Result<()> {
         let dirty: Vec<u64> = self.files.iter().filter(|(_, s)| !s.dirty.is_empty() || s.changed).map(|(ino, _)| *ino).collect();
         for ino in dirty {
             self.flush_inode(ino).map_err(Error::from)?;
         }
+        self.sync_appended()?;
+        self.changed = false;
+        Ok(())
+    }
+
+    /// Make everything appended to the segments and the log durable. After a failure it all
+    /// counts as still to be done.
+    fn sync_appended(&mut self) -> Result<()> {
+        if !self.unsynced {
+            return Ok(());
+        }
         self.seg.sync()?;
         let (seg, off) = self.seg.flushed();
         self.log.append(&Op::Sp { seg, off })?;
         self.log.sync()?;
-        self.commit()
+        self.commit()?;
+        self.unsynced = false;
+        Ok(())
     }
 
     /// Sync and mark the store as cleanly closed.
@@ -697,6 +745,7 @@ impl Store {
         let bs = self.block_size();
         let end = offset.checked_add(data.len() as u64).ok_or(FsError::Invalid)?;
         let old_size = self.state(ino)?.size;
+        self.mark_changed();
         let mut pos = offset;
         while pos < end {
             let index = pos / bs;
@@ -738,6 +787,7 @@ impl Store {
     fn truncate(&mut self, ino: u64, size: u64, mtime: i64) -> FsResult<()> {
         let bs = self.block_size();
         let old_size = self.state(ino)?.size;
+        self.mark_changed();
         if size < old_size {
             let keep = size.div_ceil(bs);
             let state = self.files.get_mut(&ino).ok_or(FsError::NotFound)?;
@@ -775,6 +825,7 @@ impl Store {
         if index::chunk_location(&self.db, &hash)?.is_none() {
             let (codec, packed) = slimmy_compression::compress(&self.opts.compression, &data)?;
             let header = crate::format::ChunkHeader { codec, ulen: data.len() as u32, clen: packed.len() as u32, hash };
+            self.mark_unsynced();
             let (seg, off) = self.seg.append(&header, &packed)?;
             index::insert_chunk(&self.db, &hash, seg, off, header.clen, header.ulen)?;
         }
@@ -819,12 +870,7 @@ impl Store {
     /// Flush one file and make it durable (`fsync`).
     pub fn fsync(&mut self, ino: u64) -> FsResult<()> {
         self.flush_inode(ino)?;
-        self.seg.sync()?;
-        let (seg, off) = self.seg.flushed();
-        self.log.append(&Op::Sp { seg, off })?;
-        self.log.sync()?;
-        self.commit()?;
-        Ok(())
+        Ok(self.sync_appended()?)
     }
 }
 

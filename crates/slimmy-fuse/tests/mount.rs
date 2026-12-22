@@ -697,3 +697,47 @@ fn one_process_serves_several_members_and_moves_folders_in_while_they_are_used()
     // Sealed again underneath.
     assert_eq!(fs::read_dir(&a).unwrap_err().kind(), std::io::ErrorKind::PermissionDenied);
 }
+
+/// `(bytes written to disk, bytes in the store's files, times a thread of the process slept)`.
+fn activity(m: &Mounted) -> (u64, u64, u64) {
+    let number = |text: String, key: &str| -> u64 {
+        text.lines().find_map(|l| l.strip_prefix(key)).and_then(|v| v.trim().parse().ok()).unwrap_or_else(|| panic!("no {key} in {text}"))
+    };
+    let written = number(fs::read_to_string(format!("/proc/{}/io", m.pid)).unwrap(), "write_bytes:");
+    let mut stored = 0;
+    let mut dirs = vec![m.store.clone()];
+    while let Some(dir) = dirs.pop() {
+        for entry in fs::read_dir(dir).unwrap() {
+            let entry = entry.unwrap();
+            let meta = entry.metadata().unwrap();
+            if meta.is_dir() { dirs.push(entry.path()) } else { stored += meta.len() }
+        }
+    }
+    let tasks = fs::read_dir(format!("/proc/{}/task", m.pid)).unwrap();
+    let slept = tasks.map(|t| number(fs::read_to_string(t.unwrap().path().join("status")).unwrap(), "voluntary_ctxt_switches:")).sum();
+    (written, stored, slept)
+}
+
+#[test]
+fn an_idle_mount_writes_nothing_and_a_change_is_still_made_durable() {
+    let Some(m) = mounted() else { return };
+    fs::write(m.mnt.join("file"), source_like(1, 300_000)).unwrap();
+    // Longer than the interval between a change and its sync.
+    std::thread::sleep(Duration::from_secs(8));
+    let before = activity(&m);
+    std::thread::sleep(Duration::from_secs(30));
+    let after = activity(&m);
+    assert_eq!((after.0, after.1), (before.0, before.1), "bytes written while idle");
+    assert!(after.2 - before.2 < 30, "woke up {} times in 30 idle seconds", after.2 - before.2);
+
+    // Nobody calls fsync: the sync thread must notice the change by itself.
+    fs::write(m.mnt.join("later"), source_like(2, 300_000)).unwrap();
+    std::thread::sleep(Duration::from_secs(8));
+    assert!(activity(&m).0 > after.0, "a change after an idle period was not synced");
+    unsafe { libc::kill(m.pid as i32, libc::SIGKILL) };
+    mount::stop(&m.mnt).unwrap();
+    assert!(mount::wait_store_released(&m.store, Duration::from_secs(10)));
+    let mut store = Store::open(&m.store, StoreOptions::default()).unwrap();
+    let ino = store.lookup(slimmy_storage::format::ROOT_INO, b"later").unwrap().ino;
+    assert!(store.read(ino, 0, 300_000).unwrap() == source_like(2, 300_000));
+}
