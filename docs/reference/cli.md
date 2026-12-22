@@ -45,10 +45,10 @@ A command asks for confirmation only in a terminal; with `--json`, without a ter
 | `projects list` | Projects of the last scan and managed folders. |
 | `projects add <PATH>` | Approve a folder for automatic work. |
 | `projects exclude <PATH>` | Protect a folder: nothing below it is ever changed. |
-| `projects restore [PATH] [--all] [--assume-idle]` | Turn managed folders back into ordinary ones. |
+| `projects restore [PATH] [--all] [--to <NEW>] [--assume-idle]` | Turn managed folders back into ordinary ones. `--to` puts the old copy of a folder that is gone or was recreated in a new folder. |
 | `projects detached [ROOTS]...` | Inspect unmounted stores and search the supplied roots for moved mount points. Defaults to approved folders. |
 | `projects relocate <OLD> <NEW>` | Confirm a new mount point for one detached store. |
-| `projects discard <PATH>` | Permanently delete one eligible missing store after an interactive confirmation. |
+| `projects discard <PATH>` | Permanently delete the old copy of a folder that is gone or was recreated, or an adoption that never finished, after an interactive confirmation. The folder now at the path is not touched. |
 | `verify [PATH] [--all]` | Read every block of managed folders back and check it. Exit code 7 on damage. |
 | `compact [PATH] [--all] [--min-waste PERCENT]` | Give back the space of blocks no file uses any more. |
 | `repair [ROOTS]...` | Finish or undo interrupted operations and remount available folders. In an interactive terminal, review the remaining stores and confirm actions. |

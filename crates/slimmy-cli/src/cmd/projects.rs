@@ -125,16 +125,61 @@ fn restore_line(ctx: &Ctx, engine: &Engine, report: &MigrationReport) {
     }
 }
 
+/// The real path of a directory, or the path as typed when nothing answers there.
+fn as_given(path: &Path) -> PathBuf {
+    let path = expand_tilde(path);
+    slimmy_core::paths::canonical(&path).or_else(|_| std::path::absolute(&path)).unwrap_or(path)
+}
+
+fn find_detached(ctx: &Ctx, engine: &Engine, roots: &[PathBuf]) -> Result<Vec<DetachedStore>> {
+    let meter = ctx.progress();
+    engine.find_detached(roots, &meter, &ctx.cancel)
+}
+
+/// Say what an old copy is and what it takes, when the state alone does not.
+fn explain_old_copy(ctx: &Ctx, engine: &Engine, entry: &DetachedStore) {
+    let path = show(engine, &entry.path);
+    let size = ctx.bytes(entry.disk_bytes);
+    if entry.state == "occupied" {
+        ctx.say(ctx.f("detached-recreated", &[("path", path.as_str().into()), ("size", size.as_str().into())]));
+    }
+    if entry.unfinished {
+        ctx.say(ctx.t("detached-unfinished"));
+    }
+    if let Some(original) = &entry.original {
+        ctx.say(ctx.f("detached-original", &[("path", show(engine, original).as_str().into())]));
+    }
+}
+
+/// Delete an old copy once the user has read what goes and confirmed it.
+fn discard(ctx: &Ctx, engine: &Engine, path: &Path) -> Result<()> {
+    let shown = show(engine, path);
+    engine.discard_detached_store(path, |m| {
+        ctx.say(show(engine, &m.location));
+        if std::fs::symlink_metadata(path).is_ok() {
+            ctx.say(ctx.f("detached-discard-kept", &[("path", shown.as_str().into())]));
+        }
+        let original = m.location.join("original");
+        if std::fs::symlink_metadata(&original).is_ok() {
+            ctx.warn(ctx.f("detached-original", &[("path", show(engine, &original).as_str().into())]));
+        }
+        let size = ctx.bytes(engine.old_copy_bytes(m));
+        ctx.ask_person(&ctx.f("detached-discard-confirm", &[("path", shown.as_str().into()), ("size", size.as_str().into())]))
+    })
+}
+
 fn restore(ctx: &Ctx, engine: &Engine, args: &RestoreArgs) -> Result<Exit> {
     let _lock = engine.job_lock("slimmy projects restore")?;
     if let Some(path) = &args.path {
         // The directory may be unreachable (a dead mount): fall back to the path as given.
-        let path = directory(path)
-            .unwrap_or_else(|_| if path.is_absolute() { path.clone() } else { std::env::current_dir().unwrap_or_default().join(path) });
-        let rewritten = engine.rewritten(slimmy_platform::now()).iter().any(|r| r.path == path);
+        let path = as_given(path);
+        let rewritten = args.to.is_none() && engine.rewritten(slimmy_platform::now()).iter().any(|r| r.path == path);
         let report = {
             let meter = ctx.progress();
-            engine.restore(&path, args.assume_idle, &meter, &ctx.cancel)?
+            match &args.to {
+                Some(new) => engine.restore_elsewhere(&path, &as_given(new), &meter, &ctx.cancel)?,
+                None => engine.restore(&path, args.assume_idle, &meter, &ctx.cancel)?,
+            }
         };
         ctx.emit(&report)?;
         restore_line(ctx, engine, &report);
@@ -187,7 +232,7 @@ pub fn projects(ctx: &Ctx, mut engine: Engine, command: ProjectsCommand) -> Resu
         ProjectsCommand::Restore(args) => restore(ctx, &engine, &args),
         ProjectsCommand::Detached { roots } => {
             let roots = roots.iter().map(|root| directory(root)).collect::<Result<Vec<_>>>()?;
-            let detached = engine.detached_stores(&roots);
+            let detached = find_detached(ctx, &engine, &roots)?;
             ctx.emit(&detached)?;
             if detached.is_empty() {
                 ctx.say(ctx.t("detached-none"));
@@ -206,6 +251,7 @@ pub fn projects(ctx: &Ctx, mut engine: Engine, command: ProjectsCommand) -> Resu
                         ("size", size.as_str().into()),
                     ],
                 ));
+                explain_old_copy(ctx, &engine, &entry);
                 if let Some(member) = entry.member {
                     ctx.say(ctx.f("detached-member", &[("member", member.as_str().into())]));
                 }
@@ -216,8 +262,14 @@ pub fn projects(ctx: &Ctx, mut engine: Engine, command: ProjectsCommand) -> Resu
                 for item in entry.trash {
                     ctx.say(ctx.f("detached-trash-path", &[("path", item.display().to_string().as_str().into())]));
                 }
+                if entry.can_relocate && entry.state != "trashed" {
+                    ctx.say(ctx.f("detached-restore-hint", &[("path", path.as_str().into())]));
+                }
                 if entry.can_discard {
-                    ctx.say(ctx.t("detached-discard-hint"));
+                    ctx.say(ctx.f("detached-discard-hint", &[("path", path.as_str().into())]));
+                }
+                if entry.can_set_aside {
+                    ctx.say(ctx.f("detached-aside-hint", &[("path", path.as_str().into())]));
                 }
             }
             Ok(Exit::Ok)
@@ -236,12 +288,16 @@ pub fn projects(ctx: &Ctx, mut engine: Engine, command: ProjectsCommand) -> Resu
             Ok(Exit::Ok)
         }
         ProjectsCommand::Discard { path } => {
+            let path = as_given(&path);
             if !ctx.interactive {
-                return Err(Error::Refused(ctx.t("detached-discard-terminal")));
+                // Nothing is deleted here, but what else stands in the way is worth saying.
+                return match engine.discard_detached_store(&path, |_| false) {
+                    Err(Error::Refused(why)) => Err(Error::Refused(why)),
+                    _ => Err(Error::Refused(ctx.t("detached-discard-terminal"))),
+                };
             }
-            let path = expand_tilde(&path);
             let label = path.display().to_string();
-            engine.discard_detached_store(&path, |_| ctx.ask_person(&ctx.f("detached-discard-confirm", &[("path", label.as_str().into())])))?;
+            discard(ctx, &engine, &path)?;
             ctx.emit(&path)?;
             ctx.say(ctx.f("detached-discarded", &[("path", label.as_str().into())]));
             Ok(Exit::Ok)
@@ -581,13 +637,13 @@ pub fn verify(ctx: &Ctx, engine: &Engine, args: &VerifyArgs) -> Result<Exit> {
 fn review_detached(ctx: &Ctx, engine: &Engine, mut rows: Vec<DetachedStore>, roots: &[PathBuf], scope: &[PathBuf]) -> HashSet<PathBuf> {
     let mut resolved = HashSet::new();
     if roots.is_empty()
-        && rows.iter().any(|entry| entry.can_relocate && entry.candidates.is_empty())
+        && rows.iter().any(|entry| entry.can_relocate && entry.candidates.is_empty() && entry.state != "occupied")
         && let Some(root) = ctx.read_answer(&ctx.t("guided-search"))
         && !root.is_empty()
     {
         match directory(&expand_tilde(Path::new(&root))) {
             Ok(root) => {
-                rows = engine.detached_stores(&[root]);
+                rows = find_detached(ctx, engine, &[root]).unwrap_or_default();
                 rows.retain(|entry| slimmy_engine::in_scope(&entry.path, scope));
             }
             Err(error) => ctx.warn(error.to_string()),
@@ -606,7 +662,9 @@ fn review_detached(ctx: &Ctx, engine: &Engine, mut rows: Vec<DetachedStore>, roo
             }
         }
     }
-    if !rows.iter().any(|entry| !resolved.contains(&entry.path) && (entry.can_relocate || entry.can_discard || entry.can_export))
+    if !rows
+        .iter()
+        .any(|entry| !resolved.contains(&entry.path) && (entry.can_relocate || entry.can_discard || entry.can_export || entry.can_set_aside))
         || !ctx.ask_person(&ctx.t("guided-review"))
     {
         return resolved;
@@ -626,6 +684,8 @@ fn review_detached(ctx: &Ctx, engine: &Engine, mut rows: Vec<DetachedStore>, roo
 enum RepairChoice<'a> {
     Suggestion(&'a Path),
     Choose,
+    RestoreElsewhere,
+    SetAside,
     Export,
     Discard,
 }
@@ -633,7 +693,12 @@ enum RepairChoice<'a> {
 fn review_one_store(ctx: &Ctx, engine: &Engine, entry: &DetachedStore) -> Option<bool> {
     let path = show(engine, &entry.path);
     let mut choices = Vec::new();
+    explain_old_copy(ctx, engine, entry);
+    if entry.can_set_aside {
+        choices.push((ctx.t("guided-set-aside"), RepairChoice::SetAside));
+    }
     if entry.can_relocate {
+        choices.push((ctx.t("guided-restore-elsewhere"), RepairChoice::RestoreElsewhere));
         for candidate in &entry.candidates {
             let from = show(engine, &candidate.path);
             choices.push((format!("{} · {from}", ctx.t("guided-relocate")), RepairChoice::Suggestion(&candidate.path)));
@@ -663,6 +728,31 @@ fn review_one_store(ctx: &Ctx, engine: &Engine, entry: &DetachedStore) -> Option
     };
     match choice {
         RepairChoice::Suggestion(new) => Some(relocate_from_repair(ctx, engine, &entry.path, new, true)),
+        RepairChoice::SetAside => match engine.set_aside(&entry.path) {
+            Ok(aside) => {
+                let aside = show(engine, &aside);
+                ctx.say(ctx.f("guided-set-aside-done", &[("path", path.as_str().into()), ("aside", aside.as_str().into())]));
+                Some(true)
+            }
+            Err(error) => {
+                ctx.warn(format!("{path} — {error}"));
+                Some(false)
+            }
+        },
+        RepairChoice::RestoreElsewhere => {
+            let answer = ctx.read_answer(&ctx.t("guided-new-path"))?;
+            if answer.is_empty() {
+                return Some(false);
+            }
+            let args = RestoreArgs { path: Some(entry.path.clone()), all: false, to: Some(PathBuf::from(answer)), assume_idle: false };
+            match restore(ctx, engine, &args) {
+                Ok(_) => Some(true),
+                Err(error) => {
+                    ctx.warn(format!("{path} — {error}"));
+                    Some(false)
+                }
+            }
+        }
         RepairChoice::Choose | RepairChoice::Export => {
             let answer = ctx.read_answer(&ctx.t("guided-new-path"))?;
             if answer.is_empty() {
@@ -679,9 +769,7 @@ fn review_one_store(ctx: &Ctx, engine: &Engine, entry: &DetachedStore) -> Option
             }
             Some(false)
         }
-        RepairChoice::Discard => match engine
-            .discard_detached_store(&entry.path, |_| ctx.ask_person(&ctx.f("detached-discard-confirm", &[("path", path.as_str().into())])))
-        {
+        RepairChoice::Discard => match discard(ctx, engine, &entry.path) {
             Ok(()) => {
                 ctx.say(ctx.f("detached-discarded", &[("path", path.as_str().into())]));
                 Some(true)
@@ -773,7 +861,7 @@ pub fn repair(ctx: &Ctx, engine: &Engine, folders: &[PathBuf]) -> Result<Exit> {
     if steps.is_empty() && elsewhere.is_empty() {
         ctx.say(ctx.t("repair-nothing"));
     } else if (!failures.is_empty() || !elsewhere.is_empty()) && ctx.interactive && !ctx.json && !ctx.yes {
-        let mut rows = engine.detached_stores(&elsewhere);
+        let mut rows = find_detached(ctx, engine, &elsewhere)?;
         if elsewhere.is_empty() {
             rows.retain(|entry| slimmy_engine::in_scope(&entry.path, &scope));
         }

@@ -226,6 +226,7 @@ relatime
 releasedir
 REMOVEDIR
 removexattr
+renameat
 replacen
 resvg
 reuid

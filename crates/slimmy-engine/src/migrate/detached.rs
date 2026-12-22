@@ -1,22 +1,28 @@
 //! Diagnose and explicitly recover stores that can no longer be served at their recorded paths.
 
-use super::{Context, sync_parent};
+use super::{Context, MigrationReport, sync_parent};
 use crate::managed::{self, JOURNAL_FILE, Journal, Managed, ORIGIN_FILE, Operation, Origin, PlaceholderIdentity, Stage};
 use crate::{Engine, Layout};
 use serde::{Deserialize, Serialize};
 use slimmy_core::error::IoContext;
 use slimmy_core::model::Volume;
 use slimmy_core::paths::{canonical, expand_tilde};
+use slimmy_core::progress::{CancelToken, NoProgress, Progress, ProgressSink, Throttle};
 use slimmy_core::{Error, Result};
 use slimmy_fuse::mount::{self, MountState};
 use slimmy_platform::fsmeta::FileMeta;
 use slimmy_platform::{safefs, volumes};
 use std::collections::{HashMap, HashSet};
+use std::ffi::OsStr;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 pub(super) const RELOCATION: &str = "RELOCATION.json";
+
+/// Directories full of files that tools made, where no project is.
+const PRUNED: [&str; 4] = [".git", "node_modules", "target", ".venv"];
 
 #[derive(Debug, Clone, Serialize)]
 pub struct RelocationCandidate {
@@ -38,6 +44,13 @@ pub struct DetachedStore {
     pub can_discard: bool,
     pub can_relocate: bool,
     pub can_export: bool,
+    /// An adoption that never finished: the store may hold a part of the files, and this is
+    /// where the rest of the original directory waits, if it is still there.
+    pub unfinished: bool,
+    pub original: Option<PathBuf>,
+    /// Something other than Slimmy's empty mount point is at the path, and can be renamed so
+    /// that the store is served there again.
+    pub can_set_aside: bool,
 }
 
 /// Unique suggestions suitable for a batch preview. Destinations shared by several
@@ -103,6 +116,58 @@ fn missing_on_store_volume(m: &Managed) -> bool {
     false
 }
 
+/// A tool or a person made the directory again: what the store holds is an old copy.
+fn recreated(path: &Path) -> bool {
+    matches!(absent(path), Ok(false)) && mount::state(path) == MountState::NotMounted && !mount::is_placeholder(path)
+}
+
+/// What a path led to when the user was asked about it.
+#[derive(PartialEq, Eq)]
+struct PathState(Option<slimmy_platform::fsmeta::FileId>);
+
+impl PathState {
+    fn of(path: &Path) -> PathState {
+        PathState(FileMeta::of(path).ok().map(|meta| meta.id))
+    }
+}
+
+/// The journal of an adoption that stopped after it had set the original directory aside. Until
+/// then it can simply be undone, and afterwards finished, unless the path is gone or taken.
+fn unfinished_adoption(m: &Managed) -> Option<Journal> {
+    let journal = Journal::load(&m.location)?;
+    let stuck = match journal.stage {
+        Stage::Draining => true,
+        Stage::Switching => recreated(&m.origin.path),
+        _ => false,
+    };
+    (journal.operation == Operation::Adopt && stuck && journal.sidecar == super::sidecar(&m.location, "original")).then_some(journal)
+}
+
+/// Whether something was put in a sealed mount point. Its owner has to open it to look.
+#[cfg(unix)]
+fn holds_something(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    let look = || fs::read_dir(path).ok().map(|mut entries| entries.next().is_some());
+    if !mount::is_placeholder(path) {
+        return false;
+    }
+    if let Some(found) = look() {
+        return found;
+    }
+    // Through a descriptor there would be no window, but opening one needs the same permission.
+    if fs::set_permissions(path, fs::Permissions::from_mode(0o500)).is_err() {
+        return false;
+    }
+    let found = look();
+    let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o000));
+    found.unwrap_or(false)
+}
+
+#[cfg(not(unix))]
+fn holds_something(_: &Path) -> bool {
+    false
+}
+
 fn busy(m: &Managed) -> bool {
     [JOURNAL_FILE, RELOCATION, "original"].iter().any(|name| !matches!(absent(&m.location.join(name)), Ok(true)))
 }
@@ -110,15 +175,20 @@ fn busy(m: &Managed) -> bool {
 impl Engine {
     /// Inspect detached stores and look for candidates under approved or explicitly supplied roots.
     pub fn detached_stores(&self, roots: &[PathBuf]) -> Vec<DetachedStore> {
+        self.find_detached(roots, &NoProgress, &CancelToken::new()).unwrap_or_default()
+    }
+
+    /// Like [`Engine::detached_stores`], saying how the search goes. It fails only when cancelled.
+    pub fn find_detached(&self, roots: &[PathBuf], sink: &dyn ProgressSink, cancel: &CancelToken) -> Result<Vec<DetachedStore>> {
         let volumes = self.volumes();
         let ctx = self.context(&volumes);
         let all = ctx.managed();
         let shares = crate::store_shares(&all, &Default::default());
         let detached: Vec<_> = all.into_iter().filter(|m| m.is_store() && mount::state(&m.origin.path) != MountState::Mounted).collect();
         let search = if roots.is_empty() { &self.config.automation.approved_paths } else { roots };
-        let targets = ctx.candidates(&detached, search);
+        let targets = ctx.candidates(&detached, search, sink, cancel)?;
         let trash = trash_entries(&self.env.home, &volumes, self.uid);
-        detached
+        let found = detached
             .into_iter()
             .zip(targets)
             .map(|(m, candidates)| {
@@ -134,14 +204,33 @@ impl Engine {
                 };
                 let store = m.store_dir();
                 let member = m.origin.group.as_ref().map(|_| m.origin.id.clone());
-                let can_discard =
-                    state == "missing" && candidates.iter().all(|candidate| !candidate.matched_identity) && !self.config.is_protected(&m.origin.path);
+                let can_discard = ctx.check_state_for_discard(&m).is_ok()
+                    && trash.is_empty()
+                    && candidates.iter().all(|candidate: &RelocationCandidate| !candidate.matched_identity);
                 let can_relocate = trash.is_empty() && ctx.check_relocation_source(&m).is_ok();
                 let can_export = !busy(&m) && !self.config.is_protected(&m.origin.path) && mount::state(&m.origin.path) == MountState::NotMounted;
                 let disk_bytes = shares.get(&m.origin.path).copied().unwrap_or(0);
-                DetachedStore { path: m.origin.path, store, member, disk_bytes, state, candidates, trash, can_discard, can_relocate, can_export }
+                let journal = unfinished_adoption(&m);
+                let original = journal.as_ref().map(|j| j.sidecar.clone()).filter(|original| matches!(absent(original), Ok(false)));
+                let can_set_aside = ctx.check_set_aside(&m).is_ok();
+                DetachedStore {
+                    path: m.origin.path,
+                    store,
+                    member,
+                    disk_bytes,
+                    state,
+                    candidates,
+                    trash,
+                    can_discard,
+                    can_relocate,
+                    can_export,
+                    unfinished: journal.is_some(),
+                    original,
+                    can_set_aside,
+                }
             })
-            .collect()
+            .collect();
+        Ok(found)
     }
 
     /// Attach one store to a user-selected path. Registration is durable before mounting.
@@ -152,6 +241,42 @@ impl Engine {
     /// Apply a reviewed suggestion only while its mount point still matches the discovery.
     pub fn relocate_suggestion(&self, old: &Path, new: &Path) -> Result<()> {
         self.relocate_at(old, new, true)
+    }
+
+    /// Bring the files of a detached store back as an ordinary directory at `new`, which must
+    /// not exist, and delete the store. Whatever is at the old path stays as it is. If it stops
+    /// halfway the store is served at `new`, complete.
+    pub fn restore_elsewhere(&self, old: &Path, new: &Path, sink: &dyn ProgressSink, cancel: &CancelToken) -> Result<MigrationReport> {
+        let all = self.volumes();
+        let m = self.find_managed(&all, old)?;
+        let context = self.context(&all);
+        context.check_relocation_source(&m)?;
+        if !absent(new)? {
+            return Err(Error::Refused(format!("{} already exists; choose a path that does not", new.display())));
+        }
+        // Both copies exist at the end of the export: check before anything moves.
+        let needed = m.origin.logical_bytes;
+        let available = safefs::free_space(new.parent().unwrap_or(new))?;
+        if available < needed {
+            return Err(Error::NoSpace { needed, available });
+        }
+        context.relocate(m, new, false)?;
+        self.restore(new, false, sink, cancel)
+    }
+
+    /// Rename what took the place of a managed directory, serve the directory there again and
+    /// return where the rest went: next to it, untouched.
+    pub fn set_aside(&self, path: &Path) -> Result<PathBuf> {
+        let _lock = self.job_lock("slimmy repair: set aside")?;
+        let started = Instant::now();
+        let all = self.volumes();
+        let m = self.find_managed(&all, path)?;
+        let result = self.context(&all).set_aside(m);
+        match &result {
+            Ok(aside) => self.record("repair", path, "done", (0, 0), started, &format!("set-aside: {}", aside.display())),
+            Err(e) => self.record("repair", path, "failed", (0, 0), started, &crate::state::failure_detail(e)),
+        }
+        result
     }
 
     fn relocate_at(&self, old: &Path, new: &Path, suggested: bool) -> Result<()> {
@@ -208,6 +333,15 @@ impl Engine {
         Ok(())
     }
 
+    /// Bytes on disk of what discarding `m` deletes. In a shared store this is its part of it.
+    pub fn old_copy_bytes(&self, m: &Managed) -> u64 {
+        let mut sharing = self.managed_brief();
+        sharing.retain(|other| other.store_dir() == m.store_dir());
+        let shares = crate::store_shares(&sharing, &crate::current_sizes(&sharing));
+        let original = crate::fingerprint(&super::sidecar(&m.location, "original"), &CancelToken::new()).map_or(0, |f| f.physical);
+        shares.get(&m.origin.path).copied().unwrap_or(0) + original
+    }
+
     /// Permanently discard one explicitly selected detached store or shared member.
     pub fn discard_detached_store(&self, path: &Path, confirm: impl FnOnce(&Managed) -> bool) -> Result<()> {
         let _lock = self.job_lock("slimmy projects discard")?;
@@ -215,10 +349,15 @@ impl Engine {
         let m = self.find_managed(&all, path)?;
         let context = self.context(&all);
         context.check_discard(&m)?;
+        let seen = PathState::of(path);
         if !confirm(&m) {
             return Err(Error::Cancelled);
         }
         context.check_discard(&m)?;
+        // The answer was about what was there when the question was asked.
+        if PathState::of(path) != seen {
+            return Err(Error::Refused(format!("{} changed in the meantime: look at it, then try again", path.display())));
+        }
         context.discard_detached(&m)
     }
 }
@@ -228,12 +367,19 @@ fn native_member(m: &Managed) -> Option<&str> {
 }
 
 impl Context<'_> {
-    fn candidates(&self, detached: &[Managed], roots: &[PathBuf]) -> Vec<Vec<RelocationCandidate>> {
+    fn candidates(
+        &self,
+        detached: &[Managed],
+        roots: &[PathBuf],
+        sink: &dyn ProgressSink,
+        cancel: &CancelToken,
+    ) -> Result<Vec<Vec<RelocationCandidate>>> {
         let mut results: Vec<Vec<_>> = detached.iter().map(|_| Vec::new()).collect();
         let mut names: HashMap<_, Vec<_>> = HashMap::new();
         let mut identities: HashMap<_, Vec<_>> = HashMap::new();
         for (index, m) in detached.iter().enumerate() {
-            if !matches!(absent(&m.origin.path), Ok(true)) {
+            // A mount point can have been moved, and the directory made again since.
+            if !matches!(absent(&m.origin.path), Ok(true)) && !recreated(&m.origin.path) {
                 continue;
             }
             if let Some(identity) = m.origin.placeholder {
@@ -243,8 +389,16 @@ impl Context<'_> {
             }
         }
         if names.is_empty() && identities.is_empty() {
-            return results;
+            return Ok(results);
         }
+        // A mount point can be one of these, but looking for one below would mean reading every
+        // package and object there is, unless a managed directory was in such a place.
+        let wanted = |name: &OsStr| {
+            detached.iter().any(|m| m.origin.path.parent().is_some_and(|parent| parent.components().any(|part| part.as_os_str() == name)))
+        };
+        let pruned: Vec<&OsStr> = PRUNED.iter().map(OsStr::new).filter(|name| !wanted(name)).collect();
+        let throttle = Throttle::new(sink);
+        let mut progress = Progress { phase: "repair.search".into(), ..Default::default() };
         let mounts: HashSet<_> = volumes::all_mount_points().into_iter().map(|(path, _)| path).collect();
         let trash = self.home.as_ref().map_or_else(Vec::new, |home| trash_roots(home, self.volumes, self.uid));
         let mut seen = HashSet::new();
@@ -252,6 +406,9 @@ impl Context<'_> {
         // Never scan beyond the supplied roots or cross a nested mount.
         let roots: HashSet<_> = stack.iter().cloned().collect();
         while let Some(path) = stack.pop() {
+            cancel.checkpoint()?;
+            progress.current = Some(path.display().to_string());
+            throttle.tick(&mut progress);
             let Some(volume) = volumes::volume_for(self.volumes, &path) else { continue };
             if volume.network
                 || volume.removable
@@ -285,10 +442,16 @@ impl Context<'_> {
                 }
                 continue;
             }
+            if !roots.contains(&path) && path.file_name().is_some_and(|name| pruned.contains(&name)) {
+                continue;
+            }
             if let Ok(entries) = fs::read_dir(&path) {
-                stack.extend(entries.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()));
+                let entries: Vec<_> = entries.flatten().collect();
+                progress.files_scanned += entries.len() as u64;
+                stack.extend(entries.iter().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()));
             }
         }
+        throttle.force(&mut progress);
         for (candidates, m) in results.iter_mut().zip(detached) {
             let score = |candidate: &RelocationCandidate| (candidate.matched_identity, suffix_depth(&m.origin.path, &candidate.path));
             candidates.sort_by(|a, b| score(b).cmp(&score(a)).then_with(|| a.path.cmp(&b.path)));
@@ -296,7 +459,7 @@ impl Context<'_> {
                 candidates.retain(|candidate| score(candidate) == best);
             }
         }
-        results
+        Ok(results)
     }
 
     fn check_relocation_source(&self, m: &Managed) -> Result<()> {
@@ -404,25 +567,118 @@ impl Context<'_> {
         Ok(change.origin)
     }
 
-    fn check_discard(&self, m: &Managed) -> Result<()> {
+    /// Whether the store of `m` may be deleted, going by the store and its path alone. Every
+    /// refusal says what stands in the way and which command deals with it.
+    fn check_state_for_discard(&self, m: &Managed) -> Result<()> {
         let path = &m.origin.path;
-        if !m.is_store() || self.config.is_protected(path) || busy(m) || !missing_on_store_volume(m) || mount::state(path) != MountState::NotMounted {
-            return Err(Error::Refused(format!("{} is no longer an eligible missing directory", path.display())));
+        let shown = path.display();
+        let refuse = |why: String| Err(Error::Refused(why));
+        if !m.is_store() {
+            return refuse(format!("{shown} is compressed by its filesystem: there is no store to delete"));
         }
-        if self.home.as_ref().is_some_and(|home| !trash_for(path, &trash_entries(home, self.volumes, self.uid)).is_empty())
-            || self
-                .candidates(std::slice::from_ref(m), &self.config.automation.approved_paths)
-                .iter()
-                .flatten()
-                .any(|candidate| candidate.matched_identity)
-        {
-            return Err(Error::Refused(format!("a possible location for {} was found; inspect the detached store first", path.display())));
+        if self.config.is_protected(path) {
+            return refuse(format!("{shown} is excluded by you (scan.protected): take it off that list first"));
+        }
+        match mount::state(path) {
+            MountState::Mounted => return refuse(format!("{shown} is in service: `slimmy projects restore` makes it an ordinary folder again")),
+            MountState::Stale => return refuse(format!("the mount at {shown} stopped responding: run `slimmy repair` first")),
+            MountState::NotMounted => {}
+        }
+        if mount::is_placeholder(path) {
+            return refuse(format!("{shown} is only unmounted, and its store holds its files: `slimmy repair` serves it again"));
+        }
+        if !absent(&m.location.join(RELOCATION))? {
+            return refuse(format!("a relocation of {shown} was interrupted: `slimmy repair` finishes it"));
+        }
+        if busy(m) && unfinished_adoption(m).is_none() {
+            return refuse(format!("an operation on {shown} was interrupted, and `slimmy repair` can finish or undo it"));
+        }
+        if recreated(path) || missing_on_store_volume(m) {
+            return Ok(());
+        }
+        refuse(format!("{shown} cannot be reached: its disk may be disconnected, or a folder above it closed or replaced"))
+    }
+
+    fn check_discard(&self, m: &Managed) -> Result<()> {
+        self.check_state_for_discard(m)?;
+        let path = &m.origin.path;
+        let trash = self.home.as_ref().map_or_else(Vec::new, |home| trash_for(path, &trash_entries(home, self.volumes, self.uid)));
+        if let Some(item) = trash.first() {
+            return Err(Error::Refused(format!(
+                "{} is in the trash at {}: put it back, or empty the trash and try again",
+                path.display(),
+                item.display()
+            )));
+        }
+        let found = self.candidates(std::slice::from_ref(m), &self.config.automation.approved_paths, &NoProgress, &CancelToken::new())?;
+        if let Some(candidate) = found.iter().flatten().find(|candidate| candidate.matched_identity) {
+            return Err(Error::Refused(format!(
+                "{old} was moved to {new}: `slimmy projects relocate {old} {new}` serves it there",
+                old = path.display(),
+                new = candidate.path.display()
+            )));
         }
         Ok(())
     }
 
+    fn check_set_aside(&self, m: &Managed) -> Result<()> {
+        let path = &m.origin.path;
+        let usable = m.is_store()
+            && !self.config.is_protected(path)
+            && mount::state(path) == MountState::NotMounted
+            && absent(&m.location.join(RELOCATION))?
+            && Journal::load(&m.location)
+                .is_none_or(|j| j.operation == Operation::Adopt && j.stage == Stage::Draining && matches!(absent(&j.sidecar), Ok(false)));
+        let taken = recreated(path) || holds_something(path);
+        if !usable || !taken || volumes::all_mount_points().iter().any(|(point, _)| point.starts_with(path)) {
+            return Err(Error::Refused(format!("nothing at {} can be set aside", path.display())));
+        }
+        Ok(())
+    }
+
+    /// One rename swaps the content for a new, empty mount point: the path always exists, and
+    /// what was there is always complete, under one name or the other.
+    fn set_aside(&self, mut m: Managed) -> Result<PathBuf> {
+        self.check_set_aside(&m)?;
+        let path = m.origin.path.clone();
+        let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let aside = (1..1000)
+            .map(|n| path.with_file_name(if n == 1 { format!("{name}.set-aside") } else { format!("{name}.set-aside-{n}") }))
+            .find(|aside| matches!(absent(aside), Ok(true)))
+            .ok_or_else(|| Error::Refused(format!("too many folders were set aside next to {}", path.display())))?;
+        let sealed = mount::is_placeholder(&path);
+        mount::create_placeholder(&aside)?;
+        if let Err(error) = safefs::exchange(&path, &aside) {
+            mount::remove_placeholder(&aside)?;
+            return Err(error);
+        }
+        sync_parent(&path)?;
+        if sealed {
+            open_to_owner(&aside)?;
+        }
+        m.origin.placeholder = PlaceholderIdentity::read(&path);
+        managed::write_json(&m.location.join(ORIGIN_FILE), &m.origin)?;
+        match Journal::load(&m.location) {
+            Some(journal) => self.recover_any(&journal, &m.location).map(|_| ()),
+            None => self.ensure_mounted(&m).map(|_| ()),
+        }
+        .map_err(|error| {
+            Error::Refused(format!("{} was renamed to {}, but the folder could not be served: {error}", path.display(), aside.display()))
+        })?;
+        Ok(aside)
+    }
+
     fn discard_detached(&self, m: &Managed) -> Result<()> {
         let path = &m.origin.path;
+        // What the interrupted adoption left of the original goes first: the journal stays until
+        // the end, so stopping here leaves an adoption that can still be discarded.
+        if let Some(journal) = unfinished_adoption(m)
+            && !absent(&journal.sidecar)?
+        {
+            let md = FileMeta::of(&journal.sidecar).at(&journal.sidecar)?;
+            safefs::remove_tree(&journal.sidecar, md.id)?;
+            sync_parent(&journal.sidecar)?;
+        }
         #[cfg(target_os = "linux")]
         if m.origin.group.is_some() {
             return self.discard_member(&m.location);
@@ -439,6 +695,18 @@ impl Context<'_> {
         safefs::remove_tree(&m.location, md.id)?;
         sync_parent(&m.location)
     }
+}
+
+/// Give the owner access again to a directory that was sealed as a mount point.
+#[cfg(unix)]
+fn open_to_owner(path: &Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o700)).at(path)
+}
+
+#[cfg(not(unix))]
+fn open_to_owner(_: &Path) -> Result<()> {
+    Ok(())
 }
 
 fn suffix_depth(old: &Path, new: &Path) -> usize {

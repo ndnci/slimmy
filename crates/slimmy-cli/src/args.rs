@@ -178,7 +178,7 @@ pub enum ProjectsCommand {
     Detached { roots: Vec<PathBuf> },
     /// Attach a detached store to a new mount point
     Relocate { old: PathBuf, new: PathBuf },
-    /// Permanently discard the store of one missing managed directory
+    /// Permanently delete the old copy of a folder that is gone or was recreated
     Discard { path: PathBuf },
 }
 
@@ -190,6 +190,9 @@ pub struct RestoreArgs {
     /// Restore every managed directory
     #[arg(long, conflicts_with = "path")]
     pub all: bool,
+    /// Put the files of an old copy in this new folder: the managed one is gone or was recreated
+    #[arg(long, value_name = "NEW", requires = "path")]
+    pub to: Option<PathBuf>,
     /// Vouch that nothing uses the directory, where the system cannot tell
     #[arg(long)]
     pub assume_idle: bool,

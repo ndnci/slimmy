@@ -78,10 +78,37 @@ destination, use `slimmy-rescue extract` into a fresh directory. For a shared st
 
 If you removed a folder permanently and no longer want its stored files, run
 `slimmy projects discard /old/project/node_modules`. The command asks in a terminal for
-that one directory. A missing path with a verified mount point in the search roots or an
-entry in the trash is ineligible, as is an interrupted migration. With a shared store, the command
-discards only the selected member. Other members keep their files and shared blocks may
-keep occupying space.
+that one directory. With a shared store, it discards only the selected member. Other members
+keep their files and shared blocks may keep occupying space. When it refuses, it says why and
+which command to use: a folder that is only unmounted needs `slimmy repair`, one that was moved
+needs `slimmy projects relocate`, one in the trash has to be put back or deleted there first.
+
+### The folder was made again
+
+Some tools delete and recreate a folder that Slimmy manages (`npm`, `pnpm`). The new folder is an
+ordinary one, and what Slimmy keeps is an old copy that takes space for nothing.
+`slimmy projects detached` says so, with its size. You can:
+
+```sh
+slimmy projects discard ~/.npm/_cacache                       # delete the old copy
+slimmy projects restore ~/.npm/_cacache --to ~/old-npm-cache  # or bring its files back elsewhere
+```
+
+Neither touches the new folder. `slimmy repair ~/.npm/_cacache` offers a third choice: rename the
+new folder and serve the old copy in its place again.
+
+### Taking a folder in was interrupted
+
+`slimmy repair` finishes the move. It cannot when the folder was made again or its project is gone.
+The two commands above work then too: `restore --to` puts back together what reached the store and
+what is left of the original, and `discard` deletes both.
+
+### Something is in the way
+
+A program can write in the closed mount point of a folder that is not mounted, and Slimmy never
+mounts over files. In a terminal, `slimmy repair <folder>` offers to rename what is there: it stays
+next to the folder with `.set-aside` added to its name, and the folder is served again. Nothing is
+deleted.
 
 Deleting individual files through a live mount updates the store. A later mount or
 relocation shows the updated contents.

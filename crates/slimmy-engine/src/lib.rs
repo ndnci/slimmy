@@ -485,7 +485,14 @@ impl Engine {
         for (path, result) in &out {
             match result {
                 Ok(recovered) => self.record("repair", path, "done", (0, 0), started, recovered.outcome),
-                Err(e) => self.record("repair", path, "failed", (0, 0), started, &state::failure_detail(e)),
+                Err(e) => {
+                    // Tried again at each start: the same failure is worth one line of history.
+                    let detail = state::failure_detail(e);
+                    let last = self.state().last_entry("repair", &path.display().to_string()).ok().flatten();
+                    if last.is_none_or(|last| last.outcome != "failed" || last.detail != detail) {
+                        self.record("repair", path, "failed", (0, 0), started, &detail);
+                    }
+                }
             }
         }
         out

@@ -1346,7 +1346,7 @@ fn relocating_an_interrupted_shared_adoption_finishes_the_move_at_the_new_path()
     fs::rename(&feature, &backup).unwrap();
 
     let new = feature.with_file_name("relocated");
-    assert!(matches!(bench.engine.discard_detached_store(&feature, |_| true), Err(Error::Refused(_))));
+    assert!(matches!(bench.engine.discard_detached_store(&feature, |_| false), Err(Error::Cancelled)));
     bench.engine.relocate_store(&feature, &new).unwrap();
     assert_eq!(mount::state(&new), MountState::Mounted);
     assert_eq!(bench.digest(&new), feature_content);
@@ -1558,4 +1558,192 @@ fn folders_left_alone_are_skipped_by_automatic_work_only() {
     };
     assert_eq!(reasons(true), ["left-alone"]);
     assert!(reasons(false).iter().all(|reason| reason != "left-alone"));
+}
+
+/// A folder adopted, unmounted, and made again by a tool since.
+fn recreate(bench: &Bench, path: &Path) {
+    bench.engine.unmount(path).unwrap();
+    mount::remove_placeholder(path).unwrap();
+    fs::create_dir(path).unwrap();
+    fs::write(path.join("new.js"), b"made again").unwrap();
+}
+
+/// As an adoption leaves it when it stops after setting the original directory aside.
+fn interrupt_adoption(bench: &Bench, group: &Path, record: &managed::GroupRecord, path: &Path) -> PathBuf {
+    let id = "00ff00ff00ff00ff";
+    let member = managed::create_member_dir(group, id, path).unwrap();
+    let mut origin = managed::Origin::new(id, path, slimmy_storage::backend::BackendId::SlimstoreFuse, None, None, &record.codec, record.level);
+    origin.group = Some(record.id.clone());
+    origin.logical_bytes = fingerprint(path, &CancelToken::new()).unwrap().logical;
+    managed::write_json(&member.join(managed::ORIGIN_FILE), &origin).unwrap();
+    let backup = member.join("original");
+    Journal::new(Operation::Adopt, Stage::Draining, id, path, &backup).advance(&member, Stage::Draining).unwrap();
+    fs::rename(path, &backup).unwrap();
+    assert_eq!(bench.engine.managed_brief().len(), 2);
+    member
+}
+
+fn refusal(result: Result<(), Error>) -> String {
+    match result {
+        Err(Error::Refused(why)) => why,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn the_old_copy_of_a_recreated_folder_can_be_deleted_without_touching_the_folder() {
+    if !fuse_available() {
+        return;
+    }
+    let bench = Bench::new();
+    let (main, feature) = worktrees(&bench, "shop");
+    let lone = bench.project("lone", 1).join("node_modules");
+    for path in [&main, &feature, &lone] {
+        bench.adopt(path).unwrap();
+    }
+    let main_content = bench.digest(&main);
+    let engine = &bench.engine;
+
+    // Each refusal says what to do instead.
+    assert!(refusal(engine.discard_detached_store(&lone, |_| true)).contains("slimmy projects restore"));
+    engine.unmount(&lone).unwrap();
+    assert!(refusal(engine.discard_detached_store(&lone, |_| true)).contains("slimmy repair"));
+    engine.mount_all();
+
+    for path in [&feature, &lone] {
+        recreate(&bench, path);
+        let entry = engine.detached_stores(&[]).into_iter().find(|entry| entry.path == **path).unwrap();
+        assert!(entry.state == "occupied" && entry.can_discard && entry.can_relocate && entry.can_set_aside && !entry.unfinished, "{entry:?}");
+        assert!(entry.disk_bytes > 0);
+        assert!(matches!(engine.discard_detached_store(path, |_| false), Err(Error::Cancelled)));
+        engine.discard_detached_store(path, |m| m.origin.path == **path).unwrap();
+        assert_eq!(fs::read(path.join("new.js")).unwrap(), b"made again");
+        assert_eq!(fs::read_dir(path).unwrap().count(), 1);
+    }
+    assert!(engine.detached_stores(&[]).is_empty());
+    assert_eq!(engine.managed_brief().len(), 1);
+    assert_eq!(mount::state(&main), MountState::Mounted);
+    assert_eq!(bench.digest(&main), main_content);
+}
+
+#[test]
+fn an_old_copy_can_be_restored_to_another_folder() {
+    if !fuse_available() {
+        return;
+    }
+    let bench = Bench::new();
+    let (main, feature) = worktrees(&bench, "shop");
+    let interrupted_content = bench.digest(&feature);
+    bench.adopt(&main).unwrap();
+    let main_content = bench.digest(&main);
+    let (group, record) = groups(&bench).pop().unwrap();
+    let member = interrupt_adoption(&bench, &group, &record, &feature);
+    fs::create_dir(&feature).unwrap();
+    fs::write(feature.join("new.js"), b"made again").unwrap();
+    recreate(&bench, &main);
+
+    let elsewhere = |name: &str| bench.home().join(name);
+    let restore = |old: &Path, new: &Path| bench.engine.restore_elsewhere(old, new, &NoProgress, &CancelToken::new());
+    assert!(matches!(restore(&main, &feature), Err(Error::Refused(_))), "an existing folder is never a destination");
+    restore(&main, &elsewhere("old-main")).unwrap();
+    restore(&feature, &elsewhere("old-feature")).unwrap();
+    assert_eq!(bench.digest(&elsewhere("old-main")), main_content);
+    assert_eq!(bench.digest(&elsewhere("old-feature")), interrupted_content);
+    for path in [&main, &feature] {
+        assert_eq!(fs::read(path.join("new.js")).unwrap(), b"made again");
+    }
+    assert!(!member.exists());
+    assert!(bench.engine.managed_brief().is_empty());
+}
+
+#[test]
+fn an_adoption_that_cannot_finish_is_reported_once_and_can_be_abandoned() {
+    if !fuse_available() {
+        return;
+    }
+    let bench = Bench::new();
+    let (main, feature) = worktrees(&bench, "shop");
+    bench.adopt(&main).unwrap();
+    let main_content = bench.digest(&main);
+    let (group, record) = groups(&bench).pop().unwrap();
+    let member = interrupt_adoption(&bench, &group, &record, &feature);
+    fs::create_dir(&feature).unwrap();
+    fs::write(feature.join("new.js"), b"made again").unwrap();
+
+    for _ in 0..3 {
+        assert!(bench.engine.recover().iter().all(|(_, result)| result.is_err()));
+    }
+    assert_eq!(kinds(&bench.engine).iter().filter(|(kind, _)| kind == "repair").count(), 1);
+    let entry = bench.engine.detached_stores(&[]).remove(0);
+    assert!(entry.state == "interrupted" && entry.unfinished && entry.can_discard, "{entry:?}");
+    assert_eq!(entry.original, Some(member.join("original")));
+    bench.engine.discard_detached_store(&feature, |_| true).unwrap();
+    assert!(!member.exists());
+    assert_eq!(fs::read(feature.join("new.js")).unwrap(), b"made again");
+    assert_eq!(bench.digest(&main), main_content);
+}
+
+#[test]
+fn what_is_in_the_way_is_renamed_and_the_folder_served_again() {
+    if !fuse_available() {
+        return;
+    }
+    let bench = Bench::new();
+    let (main, feature) = worktrees(&bench, "shop");
+    let lone = bench.project("lone", 1).join("node_modules");
+    for path in [&main, &feature, &lone] {
+        bench.adopt(path).unwrap();
+        let content = bench.digest(path);
+        assert!(bench.engine.set_aside(path).is_err(), "in service");
+        bench.engine.unmount(path).unwrap();
+        assert!(matches!(bench.engine.set_aside(path), Err(Error::Refused(_))), "an empty mount point is not in the way");
+        // Something was written in the sealed mount point.
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+        fs::write(path.join("stray"), b"stray").unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o000)).unwrap();
+        assert!(bench.engine.mount_within(std::slice::from_ref(path)).iter().all(|(_, result)| result.is_err()));
+        assert!(bench.engine.detached_stores(&[]).iter().any(|entry| entry.path == *path && entry.can_set_aside && !entry.can_discard));
+        assert!(mount::is_placeholder(path), "still sealed after looking");
+        let aside = bench.engine.set_aside(path).unwrap();
+        assert_eq!(aside, path.with_file_name("node_modules.set-aside"));
+        assert_eq!(fs::read(aside.join("stray")).unwrap(), b"stray");
+        assert_eq!((mount::state(path), bench.digest(path)), (MountState::Mounted, content));
+
+        // The folder was made again.
+        recreate(&bench, path);
+        let aside = bench.engine.set_aside(path).unwrap();
+        assert_eq!(aside, path.with_file_name("node_modules.set-aside-2"));
+        assert_eq!(fs::read(aside.join("new.js")).unwrap(), b"made again");
+        assert_eq!(bench.digest(path), content);
+    }
+}
+
+#[test]
+fn a_moved_mount_point_is_found_without_reading_dependencies() {
+    if !fuse_available() {
+        return;
+    }
+    struct Count(std::sync::atomic::AtomicU64);
+    impl slimmy_core::progress::ProgressSink for Count {
+        fn update(&self, progress: &slimmy_core::Progress) {
+            self.0.store(progress.files_scanned, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+    let bench = Bench::single();
+    let old = bench.project("old", 1).join("node_modules");
+    bench.adopt(&old).unwrap();
+    bench.engine.unmount(&old).unwrap();
+    let moved = bench.home().join("deep/moved");
+    fs::create_dir_all(moved.parent().unwrap()).unwrap();
+    fs::rename(old.parent().unwrap(), &moved).unwrap();
+    for package in 0..500 {
+        fs::create_dir_all(bench.home().join(format!("other/node_modules/p{package}"))).unwrap();
+    }
+    let seen = Count(Default::default());
+    let found = bench.engine.find_detached(&[bench.home()], &seen, &CancelToken::new()).unwrap();
+    assert_eq!(found[0].candidates.iter().map(|c| c.path.clone()).collect::<Vec<_>>(), [moved.join("node_modules")]);
+    assert!((1..100).contains(&seen.0.into_inner()), "the packages were read");
+    let cancelled = CancelToken::new();
+    cancelled.cancel();
+    assert!(matches!(bench.engine.find_detached(&[bench.home()], &NoProgress, &cancelled), Err(Error::Cancelled)));
 }
