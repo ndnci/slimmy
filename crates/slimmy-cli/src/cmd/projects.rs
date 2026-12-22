@@ -408,15 +408,24 @@ pub fn compact(ctx: &Ctx, engine: &Engine, args: &CompactArgs) -> Result<Exit> {
     let _lock = engine.job_lock("slimmy compact")?;
     ctx.note(ctx.t("compact-offline-note"));
     let mut document = Vec::new();
+    let mut given_back = 0;
     let mut failed: Option<Error> = None;
     for path in paths {
         ctx.cancel.checkpoint()?;
-        match engine.compact(&path) {
+        let result = {
+            let meter = ctx.progress();
+            engine.compact(&path, args.min_waste, &meter, &ctx.cancel)
+        };
+        match result {
             Ok(bytes) => {
+                given_back += bytes;
                 ctx.say(ctx.f("compact-done", &[("path", (&show(engine, &path)).into()), ("size", (&ctx.bytes(bytes)).into())]));
                 document.push(One { path, bytes_reclaimed: bytes, error: None });
             }
             Err(error) => {
+                if error.is_cancelled() {
+                    return Err(error); // What was given back stays so; the next run goes on.
+                }
                 ctx.warn(format!("{} — {}: {error}", show(engine, &path), ctx.i18n.id("error", error.code())));
                 document.push(One { path, bytes_reclaimed: 0, error: Some((&error).into()) });
                 failed.get_or_insert(error);
@@ -424,6 +433,9 @@ pub fn compact(ctx: &Ctx, engine: &Engine, args: &CompactArgs) -> Result<Exit> {
         }
     }
     ctx.emit(&document)?;
+    if document.len() > 1 {
+        ctx.say(ctx.f("compact-total", &[("size", (&ctx.bytes(given_back)).into())]));
+    }
     match failed {
         Some(error) if document.len() == 1 => Err(error),
         Some(_) => Ok(Exit::Partial),

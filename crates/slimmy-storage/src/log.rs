@@ -68,7 +68,7 @@ impl LogWriter {
         let path = log_path(&self.store, next);
         let tmp = path.with_extension("log.tmp");
         let seq = self.seq;
-        {
+        let written = (|| {
             let mut out = std::io::BufWriter::new(File::create(&tmp).at(&tmp)?);
             let mut line = Vec::new();
             let mut emit = |op: &Op| -> Result<()> {
@@ -80,8 +80,12 @@ impl LogWriter {
             write(&mut emit)?;
             let file = out.into_inner().map_err(|e| Error::io("checkpoint write", e.into_error()))?;
             file.sync_all().at(&tmp)?;
+            std::fs::rename(&tmp, &path).at(&path)
+        })();
+        if written.is_err() {
+            let _ = std::fs::remove_file(&tmp);
+            return written;
         }
-        std::fs::rename(&tmp, &path).at(&path)?;
         let dir = log_dir(&self.store);
         if let Ok(d) = File::open(&dir) {
             let _ = d.sync_all();

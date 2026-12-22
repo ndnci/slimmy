@@ -13,6 +13,8 @@
 use serde::{Deserialize, Serialize};
 use slimmy_core::error::ErrorInfo;
 use slimmy_core::{Error, Result};
+#[cfg(target_os = "linux")]
+use slimmy_storage::store::GcProgress;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -66,8 +68,12 @@ pub enum Request {
         member: String,
     },
     Stats,
-    /// Reclaim the blocks no member uses any more.
-    Gc,
+    /// Reclaim the blocks no member uses any more, from the segments of which at least
+    /// `min_waste_percent` is garbage. Progress is reported to those who give it.
+    Gc {
+        #[serde(default)]
+        min_waste_percent: Option<u8>,
+    },
     Verify,
 }
 
@@ -87,7 +93,15 @@ impl Request {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Reply {
-    Progress { bytes: u64, current: PathBuf },
+    Progress {
+        bytes: u64,
+        current: PathBuf,
+    },
+    /// Progress of a compaction.
+    Compacting {
+        done_bytes: u64,
+        total_bytes: u64,
+    },
     Ok(serde_json::Value),
     Error(ErrorInfo),
 }
@@ -153,6 +167,21 @@ impl Client {
     /// Send `request` and wait for its result, passing progress on. An error from `progress`
     /// closes the connection, which stops the request in the serving process.
     pub fn call<T: serde::de::DeserializeOwned>(&mut self, request: &Request, progress: Progress<'_>) -> Result<T> {
+        self.exchange(request, &mut |reply| match reply {
+            Reply::Progress { bytes, current } => progress(*bytes, current),
+            _ => Ok(()),
+        })
+    }
+
+    /// Compact the store while it is in use: see [`compact`].
+    pub fn compact(&mut self, min_waste_percent: u8, progress: CompactProgress<'_>) -> Result<slimmy_storage::store::GcReport> {
+        self.exchange(&Request::Gc { min_waste_percent: Some(min_waste_percent) }, &mut |reply| match reply {
+            Reply::Compacting { done_bytes, total_bytes } => progress(&GcProgress { done_bytes: *done_bytes, total_bytes: *total_bytes }),
+            _ => Ok(()),
+        })
+    }
+
+    fn exchange<T: serde::de::DeserializeOwned>(&mut self, request: &Request, progress: &mut dyn FnMut(&Reply) -> Result<()>) -> Result<T> {
         use std::io::{BufRead, Write};
         let mut line = serde_json::to_vec(request).map_err(protocol)?;
         line.push(b'\n');
@@ -164,8 +193,8 @@ impl Client {
                 return Err(protocol("slimmy-fs closed the connection without answering"));
             }
             match serde_json::from_str::<Reply>(&text).map_err(protocol)? {
-                Reply::Progress { bytes, current } => {
-                    if let Err(e) = progress(bytes, &current) {
+                reply @ (Reply::Progress { .. } | Reply::Compacting { .. }) => {
+                    if let Err(e) = progress(&reply) {
                         let _ = self.writer.shutdown(std::net::Shutdown::Both);
                         return Err(e);
                     }
@@ -187,6 +216,33 @@ pub(crate) fn peer_uid(stream: &std::os::unix::net::UnixStream) -> Option<u32> {
     // SAFETY: the descriptor is open, `cred` is writable for `len` bytes and `len` says so.
     let status = unsafe { libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&raw mut cred).cast(), &mut len) };
     (status == 0).then_some(cred.uid)
+}
+
+/// Called between two steps of a compaction; an error stops it.
+#[cfg(target_os = "linux")]
+pub type CompactProgress<'a> = &'a mut dyn FnMut(&GcProgress) -> Result<()>;
+
+/// Compact a store that others use meanwhile. It is released between the steps, long enough for
+/// the file operations that wait to go first: a mutex alone would let the next step pass them.
+#[cfg(target_os = "linux")]
+pub fn compact(
+    store: &slimmy_storage::shared::SharedStore,
+    min_waste_percent: u8,
+    progress: CompactProgress<'_>,
+) -> Result<slimmy_storage::store::GcReport> {
+    use std::time::{Duration, Instant};
+    let mut pass = store.with(|s| s.gc_start(min_waste_percent))??;
+    progress(&pass.progress())?;
+    loop {
+        let started = Instant::now();
+        let more = store.with(|s| s.gc_step(&mut pass))??;
+        progress(&pass.progress())?;
+        if !more {
+            break;
+        }
+        std::thread::sleep((started.elapsed() / 4).max(Duration::from_millis(2)));
+    }
+    store.with(|s| s.gc_finish(pass))?
 }
 
 /// Carry out a request that only needs the store: every request but `ping` and `mount`. Used by
@@ -247,7 +303,9 @@ pub fn execute(store: &slimmy_storage::shared::SharedStore, request: &Request, p
         }
         Request::MemberStats { member } => json(&shared::member_stats(&tree, member)?),
         Request::Stats => json(&store.with(|s| s.stats())??),
-        Request::Gc => json(&store.with(|s| s.gc())??),
+        Request::Gc { min_waste_percent } => {
+            json(&compact(store, min_waste_percent.unwrap_or(slimmy_storage::store::DEFAULT_MIN_WASTE_PERCENT), &mut |_| progress(0, Path::new("")))?)
+        }
         Request::Verify => json(&store.with(|s| s.verify(&mut |_, _| Ok(())))??),
     }
 }
@@ -288,6 +346,8 @@ mod tests {
         let reply = Reply::Error(ErrorInfo { code: "busy".into(), message: "resource is in use: x".into() });
         let back: Reply = serde_json::from_str(&serde_json::to_string(&reply).unwrap()).unwrap();
         assert_eq!(back, reply);
+        // Programs of another version leave the threshold out, or do not know it.
+        assert_eq!(serde_json::from_str::<Request>(r#"{"op":"gc"}"#).unwrap(), Request::Gc { min_waste_percent: None });
         assert_ne!(socket_name(Path::new("/x/store")), socket_name(Path::new("/y/store")));
     }
 }

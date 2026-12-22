@@ -66,15 +66,21 @@ impl SegmentWriter {
         (self.id, self.flushed)
     }
 
+    /// Go on in a new segment, so that the current one can be compacted.
+    pub fn rotate(&mut self) -> Result<()> {
+        self.sync()?;
+        let (file, flushed) = Self::open_segment(&self.store, self.id + 1)?;
+        self.id += 1;
+        self.file = file;
+        self.flushed = flushed;
+        slimmy_fsync_dir(&seg_dir(&self.store));
+        Ok(())
+    }
+
     /// Append one block and return where it starts.
     pub fn append(&mut self, header: &ChunkHeader, payload: &[u8]) -> Result<(u64, u64)> {
         if self.position().1 >= self.max_size {
-            self.sync()?;
-            let (file, flushed) = Self::open_segment(&self.store, self.id + 1)?;
-            self.id += 1;
-            self.file = file;
-            self.flushed = flushed;
-            slimmy_fsync_dir(&seg_dir(&self.store));
+            self.rotate()?;
         }
         let at = self.position();
         self.buffer.extend_from_slice(&header.encode());

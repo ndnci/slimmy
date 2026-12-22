@@ -273,6 +273,7 @@ phase-restore-prepare = Подготовка
 phase-restore-export = Восстановление
 phase-restore-verify = Проверка
 phase-restore-switch = Переключение
+phase-compact = Уплотнение
 
 warning-permission-denied = доступ запрещён
 warning-unreadable = не удалось прочитать
@@ -312,6 +313,7 @@ dedup-explanation = Одинаковые файлы делят место на �
 
 compact-offline-note = Пока хранилище каталога уплотняется, каталог ненадолго недоступен. Используемые каталоги пропускаются.
 compact-done = { $path }: освобождено { $size }.
+compact-total = Всего освобождено: { $size }.
 update-checking = Поиск новой версии…
 update-up-to-date = Slimmy { $version } — последняя версия.
 update-none-published = В этом канале ещё не опубликовано ни одной версии.

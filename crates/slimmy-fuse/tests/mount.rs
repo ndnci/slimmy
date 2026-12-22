@@ -5,7 +5,9 @@
 //! They are skipped (and say so) where FUSE mounts are not possible, for example in a container
 //! without `/dev/fuse`.
 
+use slimmy_fuse::control::{Client, Request};
 use slimmy_fuse::mount::{self, MountRequest, MountState};
+use slimmy_storage::shared::{self, MemberStats};
 use slimmy_storage::{Store, StoreOptions};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -475,7 +477,7 @@ fn a_full_disk_is_an_error_not_a_corruption() {
     let mut failed = false;
     for i in 0..40u64 {
         let result = File::create(dir.join(format!("fill-{i}"))).and_then(|mut f| {
-            f.write_all(&pseudo_random(i, 1 << 20))?;
+            f.write_all(&pseudo_random(2 * i, 1 << 20))?;
             f.sync_all()
         });
         if result.is_err() {
@@ -658,8 +660,6 @@ fn a_member_can_leave_its_store_as_soon_as_it_is_unmounted() {
 
 #[test]
 fn one_process_serves_several_members_and_moves_folders_in_while_they_are_used() {
-    use slimmy_fuse::control::{Client, Request};
-    use slimmy_storage::shared::{self, MemberStats};
     if !slimmy_platform::volumes::fuse_available() {
         eprintln!("SKIPPED: FUSE is not available here");
         return;
@@ -806,4 +806,123 @@ fn an_idle_mount_writes_nothing_and_a_change_is_still_made_durable() {
     let mut store = Store::open(&m.store, StoreOptions::default()).unwrap();
     let ino = store.lookup(slimmy_storage::format::ROOT_INO, b"later").unwrap().ino;
     assert!(store.read(ino, 0, 300_000).unwrap() == source_like(2, 300_000));
+}
+
+fn segment_bytes(store: &Path) -> u64 {
+    fs::read_dir(store.join("seg")).unwrap().map(|e| e.unwrap().metadata().unwrap().len()).sum()
+}
+
+/// Fill `mnt` with 96 different files of 1 MiB and delete three out of four. Returns those that
+/// stay. (Seeds are even: an odd one gives the same data as the one before it.)
+fn mostly_deleted(mnt: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut kept = Vec::new();
+    for i in 0..96u64 {
+        let (path, data) = (mnt.join(format!("f{i}")), pseudo_random(2 * i, 1 << 20));
+        fs::write(&path, &data).unwrap();
+        if i % 4 == 0 {
+            kept.push((path, data));
+        }
+    }
+    File::open(mnt.join("f0")).unwrap().sync_all().unwrap();
+    for i in (0..96).filter(|i| i % 4 != 0) {
+        fs::remove_file(mnt.join(format!("f{i}"))).unwrap();
+    }
+    kept
+}
+
+fn assert_content(files: &[(PathBuf, Vec<u8>)]) {
+    for (path, data) in files {
+        assert!(&fs::read(path).unwrap() == data, "{} changed", path.display());
+    }
+}
+
+/// Compact the store served at `mnt` while it is written to and read, first to the end, then
+/// with the process killed in the middle.
+fn compacts_while_in_use(mnt: &Path, store: &Path, pid: u32, mount_again: impl Fn()) {
+    let mut kept = mostly_deleted(mnt);
+    let full = segment_bytes(store);
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    let compact = |progress: &mut dyn FnMut(u64)| {
+        let mut client = Client::connect(store).unwrap().expect("the process answers");
+        client.compact(50, &mut |p| {
+            progress(p.done_bytes);
+            Ok(())
+        })
+    };
+    let mut written = std::thread::scope(|scope| {
+        let writer = scope.spawn(|| {
+            let mut written = Vec::new();
+            for i in 0.. {
+                if stop.load(std::sync::atomic::Ordering::Relaxed) {
+                    break;
+                }
+                let (path, data) = (mnt.join(format!("during-{}", i % 20)), pseudo_random(2 * (1000 + i), 100_000));
+                fs::write(&path, &data).unwrap();
+                assert!(fs::read(&path).unwrap() == data);
+                written.retain(|(p, _)| *p != path);
+                written.push((path, data));
+            }
+            written
+        });
+        let mut steps = Vec::new();
+        let report = compact(&mut |done| steps.push(done));
+        // Before anything can fail: the writer would never end.
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        let written = writer.join().unwrap();
+        let report = report.unwrap();
+        assert!(report.segments_removed > 0 && report.bytes_reclaimed > 60 << 20, "{report:?}");
+        assert!(steps.len() > 2 && steps.is_sorted(), "{steps:?}");
+        written
+    });
+    assert!(segment_bytes(store) < full / 2);
+    kept.append(&mut written);
+    assert_content(&kept);
+
+    for (path, _) in &kept {
+        fs::remove_file(path).unwrap();
+    }
+    let kept = mostly_deleted(mnt);
+    let killed = compact(&mut |done| {
+        if done > 0 {
+            unsafe { libc::kill(pid as i32, libc::SIGKILL) };
+        }
+    });
+    assert!(killed.is_err());
+    mount::stop(mnt).unwrap();
+    assert!(mount::wait_store_released(store, Duration::from_secs(10)));
+    mount_again();
+    assert_content(&kept);
+    compact(&mut |_| {}).unwrap();
+    assert_content(&kept);
+    assert!(segment_bytes(store) < full / 2, "the next compaction finishes the work");
+}
+
+#[test]
+fn a_shared_store_is_compacted_while_it_is_used_and_survives_a_kill_in_the_middle() {
+    if !slimmy_platform::volumes::fuse_available() {
+        eprintln!("SKIPPED: FUSE is not available here");
+        return;
+    }
+    let root = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let store = root.path().join("store");
+    let mnt = root.path().join("a");
+    let gid = fs::metadata(root.path()).unwrap().gid();
+    let mut fresh = Store::create(&store, StoreOptions::default()).unwrap();
+    shared::create_member(&mut fresh, "aa01", slimmy_platform::current_uid(), gid).unwrap();
+    fresh.close().unwrap();
+    placeholder(&mnt);
+    let request = mount::GroupRequest {
+        store: store.clone(),
+        mounts: vec![("aa01".into(), mnt.clone())],
+        helper: Some(PathBuf::from(HELPER)),
+        ..Default::default()
+    };
+    let pid = mount::start_group(&request).unwrap();
+    compacts_while_in_use(&mnt, &store, pid, || {
+        mount::start_group(&request).unwrap();
+    });
+    mount::stop(&mnt).unwrap();
+    assert!(mount::wait_store_released(&store, Duration::from_secs(30)));
+    let mut store = Store::open(&store, StoreOptions::default()).unwrap();
+    assert!(store.verify(&mut |_, _| Ok(())).unwrap().is_ok());
 }

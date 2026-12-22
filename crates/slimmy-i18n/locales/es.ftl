@@ -290,6 +290,7 @@ phase-restore-prepare = Preparando
 phase-restore-export = Restaurando
 phase-restore-verify = Verificando
 phase-restore-switch = Cambiando
+phase-compact = Compactando
 
 warning-permission-denied = acceso denegado
 warning-unreadable = no se pudo leer
@@ -335,6 +336,7 @@ dedup-explanation = Los archivos idénticos comparten su almacenamiento y siguen
 
 compact-offline-note = Un directorio deja de estar disponible un momento mientras se compacta su almacén. Los directorios en uso se omiten.
 compact-done = { $path }: { $size } recuperados.
+compact-total = Total recuperado: { $size }.
 update-checking = Buscando una nueva versión…
 update-up-to-date = Slimmy { $version } es la última versión.
 update-none-published = Todavía no se ha publicado ninguna versión en este canal.

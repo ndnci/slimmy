@@ -5370,6 +5370,7 @@ dependencies = [
  "slimmy-core",
  "slimmy-platform",
  "tempfile",
+ "tracing",
  "windows-sys 0.101.0",
 ]
 

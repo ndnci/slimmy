@@ -80,6 +80,7 @@ FIEMAP
 fontconfig
 fontdb
 Fopen
+freelist
 frsize
 FSCTL
 FSIZE

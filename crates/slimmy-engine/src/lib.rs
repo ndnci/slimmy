@@ -34,13 +34,13 @@ use serde::{Deserialize, Serialize};
 use slimmy_core::config::Config;
 use slimmy_core::model::{ScanMode, ScanReport, Volume};
 use slimmy_core::plan::Plan;
-use slimmy_core::progress::{CancelToken, ProgressSink};
+use slimmy_core::progress::{CancelToken, Progress, ProgressSink, Throttle};
 use slimmy_core::{Error, Result};
 use slimmy_ecosystems::{Candidate, Env, Listing, Registry, RuleWarning};
 use slimmy_fuse::mount;
 pub use slimmy_fuse::mount::MountState;
 use slimmy_scanner::ScanOptions;
-use slimmy_storage::store::{Stats, VerifyReport};
+use slimmy_storage::store::{GcProgress, Stats, VerifyReport};
 use slimmy_storage::{Store, StoreOptions};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -72,6 +72,10 @@ pub struct Engine {
     uid: u32,
     state: Mutex<State>,
 }
+
+/// Part of a segment that must be garbage for a compaction to rewrite it on a volume short of
+/// space, where every byte counts more than the writes.
+pub const SHORT_OF_SPACE_WASTE_PERCENT: u8 = 10;
 
 impl Engine {
     /// Open the engine on `layout` with the user's configuration, rules and environment.
@@ -466,13 +470,35 @@ impl Engine {
     }
 
     /// Reclaim the space of blocks no file refers to any more. A store shared by several
-    /// worktrees is compacted while they stay mounted; their file operations wait meanwhile.
-    pub fn compact(&self, path: &Path) -> Result<u64> {
+    /// worktrees is compacted while they stay mounted and in use.
+    ///
+    /// Only the parts of the store of which at least `min_waste_percent` is garbage are
+    /// rewritten. Without it: half, or [`SHORT_OF_SPACE_WASTE_PERCENT`] on a volume short of
+    /// space. Returns the bytes given back.
+    pub fn compact(&self, path: &Path, min_waste_percent: Option<u8>, sink: &dyn ProgressSink, cancel: &CancelToken) -> Result<u64> {
+        let short = || {
+            slimmy_platform::volumes::volume_for(&self.volumes(), path)
+                .is_some_and(|volume| volume.short_of_space(self.config.automation.disk_pressure_percent))
+        };
+        let percent = match min_waste_percent {
+            Some(percent) => percent,
+            None if short() => SHORT_OF_SPACE_WASTE_PERCENT,
+            None => slimmy_storage::store::DEFAULT_MIN_WASTE_PERCENT,
+        };
+        let throttle = Throttle::new(sink);
+        let mut shown = Progress { phase: "compact".into(), current: Some(path.display().to_string()), ..Default::default() };
+        throttle.force(&mut shown);
+        let mut report = |progress: &GcProgress| {
+            shown.bytes_processed = progress.done_bytes;
+            shown.bytes_total = Some(progress.total_bytes);
+            throttle.tick(&mut shown);
+            cancel.checkpoint()
+        };
         #[cfg(target_os = "linux")]
         if let Some(access) = self.member_access(path)? {
-            return access.gc().map(|report| report.bytes_reclaimed);
+            return access.compact(percent, &mut report).map(|report| report.bytes_reclaimed);
         }
-        self.with_store(path, |store| store.gc().map(|report| report.bytes_reclaimed))
+        self.with_store(path, |store| store.gc_with(percent, &mut report).map(|report| report.bytes_reclaimed))
     }
 
     // ───────────────────────────── History ─────────────────────────────

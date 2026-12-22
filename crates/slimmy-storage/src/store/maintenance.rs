@@ -6,7 +6,7 @@ use crate::tree::{Node, node_ops};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use slimmy_core::{Error, Result};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Stats {
@@ -60,6 +60,48 @@ pub struct GcReport {
     pub segments_removed: u64,
     pub blocks_moved: u64,
     pub bytes_reclaimed: u64,
+}
+
+/// Part of a segment that must be garbage for a compaction to rewrite it, unless told otherwise.
+pub const DEFAULT_MIN_WASTE_PERCENT: u8 = 50;
+
+/// Bounds of one [`Store::gc_step`], so that a mounted store is never held for long.
+const STEP_COPY_BYTES: u64 = 16 << 20;
+const STEP_ROWS: usize = 20_000;
+const STEP_SEGMENTS: usize = 64;
+/// Empty pages below which the index is not worth rewriting.
+const MIN_INDEX_WASTE: u64 = 4 << 20;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GcProgress {
+    /// Garbage given back so far, and in all the segments to compact.
+    pub done_bytes: u64,
+    pub total_bytes: u64,
+}
+
+struct Segment {
+    id: u64,
+    size: u64,
+    live: u64,
+}
+
+/// A compaction in progress: see [`Store::gc_start`].
+pub struct Compaction {
+    /// Still to do, the next one last.
+    segments: Vec<Segment>,
+    moved_bytes: u64,
+    removed_bytes: u64,
+    total_bytes: u64,
+    /// Blocks in use that could not be read back intact: `(segment, offset)`.
+    damaged: HashSet<(u64, i64)>,
+    report: GcReport,
+}
+
+impl Compaction {
+    pub fn progress(&self) -> GcProgress {
+        let left: u64 = self.segments.iter().map(|segment| segment.size - segment.live).sum();
+        GcProgress { done_bytes: self.total_bytes - left, total_bytes: self.total_bytes }
+    }
 }
 
 fn dir_size(dir: &std::path::Path) -> u64 {
@@ -225,7 +267,8 @@ impl Store {
             ("file blocks pointing to unknown data", "SELECT COUNT(*) FROM extents e LEFT JOIN chunks c ON c.hash = e.hash WHERE c.hash IS NULL"),
             (
                 "blocks with a wrong reference count",
-                "SELECT COUNT(*) FROM chunks c WHERE refs != (SELECT COUNT(*) FROM extents e WHERE e.hash = c.hash)",
+                "SELECT COUNT(*) FROM chunks c LEFT JOIN (SELECT hash, COUNT(*) AS used FROM extents GROUP BY hash) e ON e.hash = c.hash
+                 WHERE c.refs != COALESCE(e.used, 0)",
             ),
             ("names pointing to unknown inodes", "SELECT COUNT(*) FROM dirents d LEFT JOIN inodes i ON i.ino = d.ino WHERE i.ino IS NULL"),
             (
@@ -249,63 +292,199 @@ impl Store {
         Ok(report)
     }
 
-    /// Reclaim the space of blocks nothing refers to. Segments that are mostly garbage are
-    /// compacted: their live blocks are copied forward, the copies and the updated index are
-    /// made durable, and only then is the old segment deleted. A block that is still referenced
-    /// is therefore never removed.
+    /// Reclaim the space of blocks nothing refers to, all at once. See [`Store::gc_start`].
     pub fn gc(&mut self) -> Result<GcReport> {
+        self.gc_with(DEFAULT_MIN_WASTE_PERCENT, &mut |_| Ok(()))
+    }
+
+    /// Like [`Store::gc`] for the segments of which at least `min_waste_percent` is garbage.
+    /// `progress` is called between batches and may stop the pass with an error: what was
+    /// done until then stays done, and another pass goes on from there.
+    pub fn gc_with(&mut self, min_waste_percent: u8, progress: &mut dyn FnMut(&GcProgress) -> Result<()>) -> Result<GcReport> {
+        let mut pass = self.gc_start(min_waste_percent)?;
+        progress(&pass.progress())?;
+        while self.gc_step(&mut pass)? {
+            progress(&pass.progress())?;
+        }
+        self.gc_finish(pass)
+    }
+
+    /// Plan a compaction: the segments of which at least `min_waste_percent` is garbage. Then
+    /// call [`Store::gc_step`] until it returns false, and [`Store::gc_finish`]. Nothing is lost
+    /// if the pass is given up in between, or if the store is used between the steps.
+    ///
+    /// Live blocks are copied forward, the copies and the updated index are made durable, and
+    /// only then is the old segment deleted. A block that is still referenced is therefore never
+    /// removed.
+    pub fn gc_start(&mut self, min_waste_percent: u8) -> Result<Compaction> {
         self.sync()?;
-        let mut report = GcReport::default();
-        let (active, _) = self.seg.position();
-        let mut removable = Vec::new();
-        for id in numbered(&seg_dir(&self.dir), "seg")?.into_iter().filter(|id| *id != active) {
+        let mut live: HashMap<u64, u64> = HashMap::new();
+        {
+            let mut stmt = self.db.prepare("SELECT seg, SUM(clen + 52) FROM chunks WHERE refs > 0 GROUP BY seg").map_err(db_err)?;
+            let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))).map_err(db_err)?;
+            for row in rows {
+                let (seg, bytes) = row.map_err(db_err)?;
+                live.insert(seg as u64, bytes as u64);
+            }
+        }
+        let mut segments = Vec::new();
+        for id in numbered(&seg_dir(&self.dir), "seg")? {
             let size = std::fs::metadata(seg_path(&self.dir, id)).map(|m| m.len()).unwrap_or(0);
-            let live: u64 = self
-                .db
-                .query_row("SELECT SUM(clen + 52) FROM chunks WHERE seg = ?1 AND refs > 0", [id as i64], |r| r.get::<_, Option<i64>>(0))
-                .map_err(db_err)?
-                .unwrap_or(0) as u64;
-            if size == 0 || live * 2 >= size {
-                continue;
+            let live = live.get(&id).copied().unwrap_or(0).min(size);
+            if size > 0 && (size - live) * 100 >= size * u64::from(min_waste_percent.clamp(1, 100)) {
+                segments.push(Segment { id, size, live });
             }
-            let moving: Vec<(Vec<u8>, i64)> = {
-                let mut stmt = self.db.prepare("SELECT hash, off FROM chunks WHERE seg = ?1 AND refs > 0 ORDER BY off").map_err(db_err)?;
-                let rows = stmt.query_map([id as i64], |r| Ok((r.get(0)?, r.get(1)?))).map_err(db_err)?;
-                rows.collect::<rusqlite::Result<_>>().map_err(db_err)?
-            };
-            for (hash, off) in moving {
-                let (header, payload) = self.reader.read_raw(id, off as u64)?;
-                // Never propagate a damaged block as if it were good.
-                header.open(&payload)?;
-                self.mark_unsynced();
-                let (seg, new_off) = self.seg.append(&header, &payload)?;
-                self.db
-                    .execute("UPDATE chunks SET seg = ?1, off = ?2 WHERE hash = ?3", rusqlite::params![seg as i64, new_off as i64, hash])
-                    .map_err(db_err)?;
-                report.blocks_moved += 1;
+        }
+        // Blocks are appended to the newest segment: go on in another one to give it back too.
+        if segments.iter().any(|segment| segment.id == self.seg.position().0) {
+            self.seg.rotate()?;
+        }
+        // The emptiest first. Those with nothing left cost no copy, which matters on a full disk:
+        // they make the room that the copies of the others need.
+        segments.sort_by_key(|segment| std::cmp::Reverse((segment.live * 1000 / segment.size, segment.id)));
+        let total_bytes = segments.iter().map(|segment| segment.size - segment.live).sum();
+        Ok(Compaction { segments, moved_bytes: 0, removed_bytes: 0, total_bytes, damaged: HashSet::new(), report: GcReport::default() })
+    }
+
+    /// Do one bounded part of a compaction, durable when this returns. False when nothing is
+    /// left to do.
+    pub fn gc_step(&mut self, pass: &mut Compaction) -> Result<bool> {
+        let (mut copied, mut forgotten, mut emptied) = (0u64, 0usize, Vec::new());
+        while copied < STEP_COPY_BYTES && forgotten < STEP_ROWS && emptied.len() < STEP_SEGMENTS {
+            let Some(segment) = pass.segments.last() else { break };
+            let id = segment.id;
+            let moved = self.move_blocks(id, STEP_COPY_BYTES - copied, pass)?;
+            copied += moved;
+            if moved > 0 {
+                continue; // Until a look at the segment finds no block in use.
             }
-            self.db.execute("DELETE FROM chunks WHERE seg = ?1 AND refs <= 0", [id as i64]).map_err(db_err)?;
-            removable.push((id, size - live));
+            let gone = self.forget_garbage(id, STEP_ROWS - forgotten)?;
+            forgotten += gone;
+            if gone == 0 {
+                emptied.push(id);
+                pass.segments.pop();
+            }
         }
-        if removable.is_empty() {
-            return Ok(report);
-        }
-        // Make the copies and the index durable before any old segment disappears, and rewrite
-        // the log, which still names the blocks about to go.
+        // The copies and the index must be durable before any old segment disappears.
         self.sync()?;
-        self.checkpoint_log()?;
-        for (id, reclaimed) in removable {
-            let still_used: i64 = self.db.query_row("SELECT COUNT(*) FROM chunks WHERE seg = ?1", [id as i64], |r| r.get(0)).map_err(db_err)?;
-            if still_used > 0 {
-                continue;
+        self.commit()?;
+        self.checkpoint_index()?;
+        for id in emptied {
+            let left = self.db.query_row("SELECT EXISTS(SELECT 1 FROM chunks WHERE seg = ?1)", [id as i64], |r| r.get(0)).map_err(db_err)?;
+            if left {
+                continue; // A damaged block that a file still uses.
             }
             self.reader.forget(id);
-            if std::fs::remove_file(seg_path(&self.dir, id)).is_ok() {
-                report.segments_removed += 1;
-                report.bytes_reclaimed += reclaimed;
+            let path = seg_path(&self.dir, id);
+            let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+            if std::fs::remove_file(&path).is_ok() {
+                pass.report.segments_removed += 1;
+                pass.removed_bytes += size;
             }
         }
+        Ok(!pass.segments.is_empty())
+    }
+
+    /// Copy blocks in use out of a segment, up to about `budget` bytes. Returns the bytes copied.
+    fn move_blocks(&mut self, id: u64, budget: u64, pass: &mut Compaction) -> Result<u64> {
+        let blocks: Vec<(Vec<u8>, i64, i64)> = {
+            let sql = "SELECT hash, off, clen + 52 FROM chunks WHERE seg = ?1 AND refs > 0 ORDER BY off";
+            let mut stmt = self.db.prepare_cached(sql).map_err(db_err)?;
+            let mut rows = stmt.query([id as i64]).map_err(db_err)?;
+            let (mut page, mut bytes) = (Vec::new(), 0);
+            while bytes < budget
+                && let Some(row) = rows.next().map_err(db_err)?
+            {
+                let block: (Vec<u8>, i64, i64) = (row.get(0).map_err(db_err)?, row.get(1).map_err(db_err)?, row.get(2).map_err(db_err)?);
+                bytes += block.2 as u64;
+                page.push(block);
+            }
+            page
+        };
+        let mut copied = 0;
+        for (hash, off, stored) in blocks {
+            // Never propagate a damaged block as if it were good: it stays, and so does its segment.
+            let intact = self.reader.read_raw(id, off as u64).and_then(|(header, payload)| header.open(&payload).map(|_| (header, payload)));
+            let (header, payload) = match intact {
+                Ok(block) => block,
+                Err(error) => {
+                    if pass.damaged.insert((id, off)) {
+                        tracing::error!(segment = id, offset = off, %error, "a damaged block was left where it is");
+                    }
+                    continue;
+                }
+            };
+            self.mark_unsynced();
+            let (seg, new_off) = self.seg.append(&header, &payload)?;
+            self.db
+                .prepare_cached("UPDATE chunks SET seg = ?1, off = ?2 WHERE hash = ?3")
+                .and_then(|mut stmt| stmt.execute(rusqlite::params![seg as i64, new_off as i64, hash]))
+                .map_err(db_err)?;
+            copied += stored as u64;
+            pass.report.blocks_moved += 1;
+        }
+        pass.moved_bytes += copied;
+        Ok(copied)
+    }
+
+    /// Drop up to `limit` index entries of blocks nothing refers to in a segment.
+    fn forget_garbage(&mut self, id: u64, limit: usize) -> Result<usize> {
+        self.db
+            .prepare_cached("DELETE FROM chunks WHERE hash IN (SELECT hash FROM chunks WHERE seg = ?1 AND refs <= 0 LIMIT ?2)")
+            .and_then(|mut stmt| stmt.execute([id as i64, limit as i64]))
+            .map_err(db_err)
+    }
+
+    /// End a compaction: shrink the log and the index, which described what is gone.
+    pub fn gc_finish(&mut self, pass: Compaction) -> Result<GcReport> {
+        let Compaction { mut report, moved_bytes, removed_bytes, damaged, .. } = pass;
+        report.bytes_reclaimed = removed_bytes.saturating_sub(moved_bytes);
+        if report.segments_removed > 0 {
+            let before = self.metadata_bytes();
+            // Neither is needed for the store to be right, and a full disk may have no room for
+            // the new copy: the next pass tries again.
+            if let Err(error) = self.checkpoint_log() {
+                tracing::warn!(%error, "the metadata log could not be rewritten after a compaction");
+            }
+            if let Err(error) = self.shrink_index() {
+                tracing::warn!(%error, "the index could not be made smaller after a compaction");
+            }
+            report.bytes_reclaimed += before.saturating_sub(self.metadata_bytes());
+        }
+        if !damaged.is_empty() {
+            return Err(Error::Integrity(format!("{} damaged blocks were left in place; run a verification to see the files", damaged.len())));
+        }
         Ok(report)
+    }
+
+    fn metadata_bytes(&self) -> u64 {
+        let index: u64 = ["index.db", "index.db-wal"].iter().filter_map(|f| std::fs::metadata(self.dir.join(f)).ok()).map(|m| m.len()).sum();
+        index + dir_size(&log_dir(&self.dir))
+    }
+
+    /// Give back the pages of the index that hold nothing, when they are most of it.
+    fn shrink_index(&mut self) -> Result<()> {
+        let pragma = |name: &str| index::count(&self.db, &format!("SELECT * FROM pragma_{name}"));
+        let (free, pages, page_size) = (pragma("freelist_count")?, pragma("page_count")?, pragma("page_size")?);
+        if free * page_size < MIN_INDEX_WASTE || free * 2 < pages {
+            return Ok(());
+        }
+        self.commit()?;
+        self.db.execute_batch("COMMIT").map_err(db_err)?;
+        let shrunk = self.db.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE)").map_err(db_err);
+        self.db.execute_batch("BEGIN").map_err(db_err)?;
+        shrunk
+    }
+
+    /// Make the index durable: committed, and in the database file itself.
+    fn checkpoint_index(&mut self) -> Result<()> {
+        self.db.execute_batch("COMMIT").map_err(db_err)?;
+        let busy = self.db.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| r.get::<_, i64>(0)).map_err(db_err);
+        self.db.execute_batch("BEGIN").map_err(db_err)?;
+        if busy? != 0 {
+            return Err(Error::Db("the index could not be written out".into()));
+        }
+        Ok(())
     }
 
     pub(super) fn log_needs_checkpoint(&self) -> Result<bool> {
@@ -320,7 +499,7 @@ impl Store {
     pub fn checkpoint_log(&mut self) -> Result<()> {
         self.commit()?;
         // The index must be durable before the log that could rebuild older states goes away.
-        self.db.execute_batch("COMMIT; PRAGMA wal_checkpoint(TRUNCATE); BEGIN").map_err(db_err)?;
+        self.checkpoint_index()?;
         let db = &self.db;
         self.log.checkpoint(|emit| dump(db, emit))?;
         Ok(())
