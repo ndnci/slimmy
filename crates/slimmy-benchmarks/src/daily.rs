@@ -345,8 +345,10 @@ mod tests {
     #[test]
     #[cfg(target_os = "linux")]
     fn the_activity_of_a_process_is_read() {
+        // A program that has just started may not have slept yet: without this, no wake-up to count.
+        std::thread::sleep(std::time::Duration::from_millis(1));
         let own = activity(std::process::id()).expect("own activity");
-        assert!(own.wakeups > 0 && own.pss_kib > 0);
+        assert!(own.wakeups > 0 && own.pss_kib > 0, "wake-ups: {}, memory: {} KiB", own.wakeups, own.pss_kib);
         assert_eq!(field("read_bytes: 12\nwrite_bytes: 34\n", "write_bytes"), Some(34));
         assert_eq!(field("Pss_Dirty: 1 kB\nPss:   7 kB\n", "Pss"), Some(7));
     }
