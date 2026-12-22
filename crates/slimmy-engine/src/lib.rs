@@ -112,11 +112,16 @@ impl Engine {
         // `mount::start`'s 30 seconds for each directory: wait for it to finish rather than refuse
         // a person's request because of background upkeep.
         let start = Instant::now();
+        // When something other than the mount check was first seen holding the lock. Counted from
+        // there and not from the start: a lock being released has no name for an instant.
+        let mut other_since = start;
         loop {
             match JobLock::acquire(&self.layout.data_dir.join("jobs.lock"), what) {
                 Err(Error::Busy(holder)) => {
-                    let patience = if holder.contains(MOUNT_CHECK) { 120 } else { 3 };
-                    if start.elapsed() >= std::time::Duration::from_secs(patience) {
+                    if holder.contains(MOUNT_CHECK) {
+                        other_since = Instant::now();
+                    }
+                    if other_since.elapsed().as_secs() >= 3 || start.elapsed().as_secs() >= 120 {
                         return Err(Error::Busy(holder));
                     }
                     std::thread::sleep(std::time::Duration::from_millis(50));
