@@ -89,10 +89,14 @@ jobs:
       matrix:
         os:
           - ubuntu-24.04
-          # GitHub often has no Apple silicon machine free and cancels the job after 15 minutes.
-          # Pull requests use an Intel one so that they are not blocked; main still tests Apple silicon.
-          - ${{ github.event_name == 'pull_request' && 'macos-15-intel' || 'macos-15' }}
+          - macos-15
+          # Also on main, whose caches are the only ones every pull request can read.
+          - macos-15-intel
           - windows-2022
+        # GitHub often has no Apple silicon machine free and cancels the job after 15 minutes: pull
+        # requests do without it so that they are not blocked.
+        exclude:
+          - os: ${{ github.event_name == 'pull_request' && 'macos-15' || 'none' }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -106,6 +110,12 @@ jobs:
       - run: cargo test --workspace --locked --no-fail-fast
         env:
           SLIMMY_LANG: en
+      # Mount points stay sealed after a test, and one unreadable folder stops the whole cache from
+      # being saved.
+      - name: Remove the folders of the tests before the cache is saved
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        run: chmod -R u+rwX target/tmp && rm -rf target/tmp
 
   msrv:
     needs: changes
