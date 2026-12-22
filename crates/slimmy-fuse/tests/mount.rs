@@ -44,6 +44,15 @@ fn guarded_mount_reports_why_it_refused_an_occupied_placeholder() {
     fs::set_permissions(&mnt, fs::Permissions::from_mode(0o700)).unwrap();
     assert_eq!(fs::read(existing).unwrap(), b"keep me");
     assert!(!request.store.exists());
+
+    // Attempts that keep failing do not grow the log forever.
+    let log_file = request.log_file.as_ref().unwrap();
+    fs::set_permissions(&mnt, fs::Permissions::from_mode(0o000)).unwrap();
+    fs::write(log_file, vec![b'x'; 1 << 20]).unwrap();
+    assert!(matches!(mount::start(&request), Err(slimmy_core::Error::Refused(_))));
+    assert!(fs::metadata(log_file).unwrap().len() < 10_000);
+    assert_eq!(fs::metadata(root.path().join("mount.log.old")).unwrap().len(), 1 << 20);
+    fs::set_permissions(&mnt, fs::Permissions::from_mode(0o700)).unwrap();
 }
 
 struct Mounted {

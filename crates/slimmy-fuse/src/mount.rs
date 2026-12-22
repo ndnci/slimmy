@@ -81,9 +81,20 @@ pub struct MountRequest {
     pub extra_args: Vec<String>,
 }
 
+/// Size from which the log of mount helpers is set aside for a new one.
+const MAX_MOUNT_LOG: u64 = 1 << 20;
+
+/// Send the helper's errors to the log at `path`. One that grew too big becomes `<path>.old`,
+/// replacing the previous one, so that repeated failures never fill the disk.
 fn mount_log(command: &mut Command, path: Option<&Path>) -> Option<(File, u64)> {
     command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    let file = OpenOptions::new().read(true).create(true).append(true).open(path?).ok()?;
+    let path = path?;
+    if std::fs::metadata(path).is_ok_and(|md| md.len() >= MAX_MOUNT_LOG) {
+        let mut old = path.as_os_str().to_owned();
+        old.push(".old");
+        let _ = std::fs::rename(path, old);
+    }
+    let file = OpenOptions::new().read(true).create(true).append(true).open(path).ok()?;
     let offset = file.metadata().ok()?.len();
     command.stderr(Stdio::from(file.try_clone().ok()?));
     Some((file, offset))

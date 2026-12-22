@@ -520,6 +520,14 @@ impl Engine {
         result
     }
 
+    /// Serve the managed directories that `wanted` picks by their path; the others are left alone.
+    pub fn mount_where(&self, wanted: impl Fn(&Path) -> bool) -> Vec<(PathBuf, Result<MountState>)> {
+        let volumes = self.volumes();
+        let context = self.context(&volumes);
+        let stores = managed::list(&self.layout, &volumes, self.uid).into_iter().filter(|m| m.is_store());
+        stores.filter(|m| wanted(&m.origin.path)).map(|m| (m.origin.path.clone(), context.ensure_mounted(&m))).collect()
+    }
+
     /// The access to the store a directory shares with its repository's other worktrees,
     /// which stay mounted meanwhile. `None` for a directory with a store of its own.
     #[cfg(target_os = "linux")]

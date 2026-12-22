@@ -442,3 +442,39 @@ fn a_folder_rewritten_all_the_time_is_reported_once_and_left_alone_once_restored
     assert_eq!(saved.automation.skip, [modules]);
     daemon.stop().unwrap();
 }
+
+/// A folder whose place is taken cannot be mounted: trying at every tick would only fill a log.
+#[test]
+fn a_blocked_mount_point_is_not_tried_at_every_tick_but_as_soon_as_it_is_free() {
+    use std::os::unix::fs::PermissionsExt;
+    if !fuse_available() {
+        return;
+    }
+    let world = World::new();
+    let modules = world.project("shop", 4);
+    let engine = world.engine();
+    engine.adopt(&modules, &Default::default(), &NoProgress, &CancelToken::new()).unwrap();
+    mount::stop(&modules).unwrap();
+    let seal = |mode| fs::set_permissions(&modules, fs::Permissions::from_mode(mode)).unwrap();
+    seal(0o700);
+    fs::write(modules.join("in-the-way"), "").unwrap();
+    seal(0o000);
+    let log = engine.managed_brief()[0].mount_log();
+    let before = fs::read_to_string(&log).unwrap_or_default().lines().count();
+    let attempts = || fs::read_to_string(&log).unwrap_or_default().lines().count() - before;
+
+    let daemon = world.start();
+    wait_for("the first attempt", Duration::from_secs(30), || attempts() > 0);
+    let first = attempts();
+    // Many ticks, but less than the 30 seconds before the second attempt.
+    std::thread::sleep(Duration::from_secs(5));
+    assert_eq!(attempts(), first, "{}", fs::read_to_string(&log).unwrap());
+    assert_eq!(mount::state(&modules), MountState::NotMounted);
+
+    seal(0o700);
+    fs::remove_file(modules.join("in-the-way")).unwrap();
+    seal(0o000);
+    wait_for("the mount", Duration::from_secs(20), || mount::state(&modules) == MountState::Mounted);
+    daemon.stop().unwrap();
+    engine.restore(&modules, false, &NoProgress, &CancelToken::new()).unwrap();
+}
