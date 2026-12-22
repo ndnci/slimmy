@@ -12,6 +12,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::Duration;
 
 const HELPER: &str = env!("CARGO_BIN_EXE_slimmy-fs");
@@ -588,6 +589,71 @@ fn a_guarded_mount_point_never_looks_like_an_empty_directory() {
 fn placeholder(path: &Path) {
     use std::os::unix::fs::DirBuilderExt;
     std::fs::DirBuilder::new().mode(0o000).create(path).unwrap();
+}
+
+#[test]
+fn a_member_can_leave_its_store_as_soon_as_it_is_unmounted() {
+    use slimmy_fuse::control::{Client, Request};
+    if !slimmy_platform::volumes::fuse_available() {
+        eprintln!("SKIPPED: FUSE is not available here");
+        return;
+    }
+    let root = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let store_dir = root.path().join("store");
+    let (uid, gid) = (slimmy_platform::current_uid(), fs::metadata(root.path()).unwrap().gid());
+    {
+        let mut store = Store::create(&store_dir, StoreOptions::default()).unwrap();
+        slimmy_storage::shared::create_member(&mut store, "aa01", uid, gid).unwrap();
+        store.close().unwrap();
+    }
+    let kept = root.path().join("kept");
+    let left = root.path().join("left");
+    placeholder(&kept);
+    placeholder(&left);
+    let request = mount::GroupRequest {
+        store: store_dir.clone(),
+        mounts: vec![("aa01".into(), kept.clone())],
+        helper: Some(PathBuf::from(HELPER)),
+        log_file: Some(root.path().join("serve.log")),
+        ..Default::default()
+    };
+    let pid = mount::start_group(&request).unwrap();
+    let signal = |name: &str| assert!(Command::new("kill").args([name, &pid.to_string()]).status().unwrap().success());
+    let mut client = Client::connect(&store_dir).unwrap().expect("the process answers");
+    let mut call = |request: Request| client.call::<serde_json::Value>(&request, &mut |_, _| Ok(()));
+
+    // The kernel lets go of the folder first, then the process notices. It is suspended in
+    // between, as on a busy machine, and wakes up with the next request already waiting.
+    let mut right_after_unmounting = |request: Request| {
+        signal("-STOP");
+        assert!(Command::new("fusermount3").arg("-u").arg(&left).status().unwrap().success());
+        assert_eq!(mount::state(&left), MountState::NotMounted);
+        std::thread::scope(|scope| {
+            let answer = scope.spawn(|| call(request));
+            std::thread::sleep(Duration::from_millis(20));
+            signal("-CONT");
+            answer.join().unwrap()
+        })
+    };
+    let bb02 = || "bb02".to_string();
+    let mut other = Client::connect(&store_dir).unwrap().expect("the process answers");
+    let mut other = |request: Request| other.call::<serde_json::Value>(&request, &mut |_, _| Ok(()));
+    for round in 0..20 {
+        other(Request::Create { member: bb02(), uid, gid }).unwrap();
+        other(Request::Mount { member: bb02(), path: left.clone() }).unwrap();
+        right_after_unmounting(Request::Mount { member: bb02(), path: left.clone() })
+            .unwrap_or_else(|e| panic!("mounting again, round {round}: {e}"));
+        assert_eq!(mount::state(&left), MountState::Mounted);
+        right_after_unmounting(Request::Remove { member: bb02() }).unwrap_or_else(|e| panic!("removing, round {round}: {e}"));
+    }
+
+    // Still refused, and at once, for a folder in use.
+    let asked = std::time::Instant::now();
+    assert_eq!(other(Request::Remove { member: "aa01".into() }).unwrap_err().code(), "busy");
+    assert_eq!(other(Request::Mount { member: "aa01".into(), path: left.clone() }).unwrap_err().code(), "busy");
+    assert!(asked.elapsed() < Duration::from_secs(5), "{:?}", asked.elapsed());
+    drop(client);
+    mount::stop(&kept).unwrap();
 }
 
 #[test]

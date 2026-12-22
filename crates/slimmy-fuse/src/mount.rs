@@ -21,13 +21,18 @@ pub enum MountState {
 
 /// Look the path up in the mount table, then make sure the filesystem actually answers.
 pub fn state(mount_point: &Path) -> MountState {
-    let mounted = slimmy_platform::volumes::all_mount_points()
-        .iter()
-        .any(|(path, fs_type)| path == mount_point && fs_type == slimmy_platform::volumes::SLIMMY_FUSE_TYPE);
-    if !mounted {
+    if !is_registered(mount_point) {
         return MountState::NotMounted;
     }
     if answers(mount_point) { MountState::Mounted } else { MountState::Stale }
+}
+
+/// Whether the mount table has a Slimmy filesystem at this path, answering or not. Never asks the
+/// filesystem itself, so the process that serves it can call this.
+pub(crate) fn is_registered(mount_point: &Path) -> bool {
+    slimmy_platform::volumes::all_mount_points()
+        .iter()
+        .any(|(path, fs_type)| path == mount_point && fs_type == slimmy_platform::volumes::SLIMMY_FUSE_TYPE)
 }
 
 /// Ask the filesystem something the kernel never answers from its caches: `statfs` always

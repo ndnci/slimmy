@@ -52,7 +52,7 @@ impl Server {
     /// Mount `member` at the sealed placeholder `path` and serve it in a thread of its own.
     fn mount(self: &Arc<Self>, member: &str, path: &Path) -> Result<()> {
         let root = shared::member_root(&self.store, member)?.ok_or_else(|| Error::NotFound(format!("member {member} of the store")))?;
-        if self.is_mounted(member) {
+        if self.stays_mounted(member) {
             return Err(Error::Busy(format!("member {member} is already mounted")));
         }
         let guard = MountGuard::open(path)?;
@@ -88,9 +88,25 @@ impl Server {
         }
     }
 
+    /// Whether `member` is mounted to stay. The kernel lets go of a folder before the session that
+    /// served it has ended: a request that arrives in between waits for that end instead of being
+    /// told that the folder is in use.
+    fn stays_mounted(&self, member: &str) -> bool {
+        let patience = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while self.is_mounted(member) {
+            let paths: Vec<PathBuf> = self.mounts().keys().cloned().collect();
+            let none_is_leaving = paths.iter().all(|path| crate::mount::is_registered(path));
+            if none_is_leaving || std::time::Instant::now() > patience {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        false
+    }
+
     fn answer(&self, request: &Request, progress: control::Progress<'_>) -> Result<serde_json::Value> {
         if let Some(member) = request.offline_member()
-            && self.is_mounted(member)
+            && self.stays_mounted(member)
         {
             return Err(Error::Busy(format!("member {member} is mounted")));
         }
