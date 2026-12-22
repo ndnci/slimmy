@@ -18,7 +18,7 @@ use slimmy_engine::{Engine, JobLock, PlanOptions};
 use slimmy_fuse::mount::{self, MountState};
 use slimmy_i18n::{Arg, I18n};
 use slimmy_ipc::{DaemonStatus, Event, Handler, JobInfo, Request, Responder, Response, Server};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, RwLock};
@@ -63,7 +63,57 @@ struct Runtime {
     report: Option<Arc<ScanReport>>,
     disk_pressure: Vec<PathBuf>,
     pressure_notified: HashMap<PathBuf, i64>,
-    mount_failures: HashSet<PathBuf>,
+    mount_failures: HashMap<PathBuf, MountFailure>,
+}
+
+/// How long after a failed mount the next attempt comes: soon at first, as the reason may be a
+/// passing one, then ever more rarely.
+const MOUNT_RETRY_SECS: [i64; 3] = [30, 5 * 60, 60 * 60];
+
+/// A managed directory that could not be mounted.
+#[derive(Debug, Clone)]
+struct MountFailure {
+    /// Failures in a row since the location last changed.
+    attempts: usize,
+    next_at: i64,
+    /// What the location looked like after the last attempt.
+    seen: Option<Location>,
+}
+
+impl MountFailure {
+    /// The state after one more failure, `before` being the one after the previous failure.
+    fn after(before: Option<&MountFailure>, seen_before: &Option<Location>, seen: Option<Location>, now: i64) -> MountFailure {
+        let attempts = before.filter(|failure| failure.seen == *seen_before).map_or(0, |failure| failure.attempts) + 1;
+        MountFailure { attempts, next_at: now + MOUNT_RETRY_SECS[(attempts - 1).min(MOUNT_RETRY_SECS.len() - 1)], seen }
+    }
+
+    /// Whether to try again: the time has come, or something was done about the location.
+    fn is_due(&self, seen: &Option<Location>, now: i64) -> bool {
+        now >= self.next_at || self.seen != *seen
+    }
+}
+
+/// What tells that a mount point was touched: replaced, emptied, filled, unsealed or mounted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Location {
+    id: slimmy_platform::fsmeta::FileId,
+    /// Modification and status change times: (seconds, nanoseconds).
+    times: [(i64, i64); 2],
+}
+
+impl Location {
+    fn of(path: &Path) -> Option<Location> {
+        let id = slimmy_platform::fsmeta::FileMeta::of(path).ok()?.id;
+        #[cfg(unix)]
+        let times = {
+            use std::os::unix::fs::MetadataExt;
+            let md = std::fs::symlink_metadata(path).ok()?;
+            [(md.mtime(), md.mtime_nsec()), (md.ctime(), md.ctime_nsec())]
+        };
+        #[cfg(not(unix))]
+        let times = [(slimmy_platform::fsmeta::FileMeta::of(path).ok()?.mtime, 0), (0, 0)];
+        Some(Location { id, times })
+    }
 }
 
 struct Shared {
@@ -296,7 +346,8 @@ impl Shared {
     }
 
     /// Keep every managed directory served. A mount that died is started again; one that
-    /// cannot be is reported once, and its path keeps refusing access meanwhile.
+    /// cannot be is reported once and tried again ever more rarely, or as soon as its location
+    /// changes. Its path keeps refusing access meanwhile.
     fn supervise_mounts(&self) {
         if self.waiting.load(Ordering::SeqCst) > 0 {
             return;
@@ -306,13 +357,19 @@ impl Shared {
         // its directory offline on purpose, and must not see it mounted again under its feet.
         let Some(_lock) = engine.try_job_lock(slimmy_engine::MOUNT_CHECK) else { return };
         let mut failed = Vec::new();
-        for (path, result) in engine.mount_all() {
+        let now = slimmy_platform::now();
+        let known = self.runtime().mount_failures.clone();
+        let before: HashMap<&Path, Option<Location>> = known.keys().map(|path| (path.as_path(), Location::of(path))).collect();
+        let due = |path: &Path| known.get(path).is_none_or(|failure| failure.is_due(&before[path], now));
+        for (path, result) in engine.mount_where(due) {
             match result {
                 Ok(_) => {
                     self.runtime().mount_failures.remove(&path);
                 }
                 Err(error) => {
-                    if self.runtime().mount_failures.insert(path.clone()) {
+                    let seen_before = before.get(path.as_path()).cloned().flatten();
+                    let failure = MountFailure::after(known.get(&path), &seen_before, Location::of(&path), now);
+                    if self.runtime().mount_failures.insert(path.clone(), failure).is_none() {
                         tracing::error!(path = %path.display(), %error, "a managed directory could not be mounted");
                         failed.push(path);
                     }
@@ -899,6 +956,27 @@ mod tests {
     use slimmy_core::progress::NoProgress;
     use slimmy_ecosystems::{Env, Os, Registry};
     use slimmy_engine::{AdoptOptions, Layout};
+
+    #[test]
+    fn a_mount_that_keeps_failing_is_tried_ever_more_rarely_until_its_location_changes() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let seen = Location::of(root.path());
+        let mut failure = MountFailure::after(None, &None, seen.clone(), 1000);
+        let mut waits = vec![failure.next_at - 1000];
+        for _ in 0..3 {
+            let now = failure.next_at;
+            assert!(!failure.is_due(&seen, now - 1) && failure.is_due(&seen, now));
+            failure = MountFailure::after(Some(&failure), &seen, seen.clone(), now);
+            waits.push(failure.next_at - now);
+        }
+        assert_eq!(waits, [30, 300, 3600, 3600]);
+
+        std::fs::write(root.path().join("new"), "").expect("write");
+        let changed = Location::of(root.path());
+        assert!(failure.is_due(&changed, failure.next_at - 1));
+        let again = MountFailure::after(Some(&failure), &changed, changed.clone(), 5000);
+        assert_eq!((again.attempts, again.next_at), (1, 5030));
+    }
 
     /// An adoption refused for a lasting reason is not tried again every cycle; once the
     /// directory changes, it is. On Linux, where the refusal it relies on is the one a missing

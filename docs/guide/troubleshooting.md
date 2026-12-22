@@ -52,6 +52,13 @@ never changes anything.
   open a managed folder. Restore it (`slimmy projects restore <path>`) if something else needs
   it, and protect it so it is not adopted again.
 
+### A managed folder "could not be mounted"
+
+Usually something was created in its place while it was not served. The daemon tries again
+after 30 seconds, then 5 minutes, then every hour, and at once when the place changes. The
+data stays safe in its store: see
+[A managed folder was moved, replaced or deleted](./recovery.md#a-managed-folder-was-moved-replaced-or-deleted).
+
 ### "Another Slimmy operation is running" (exit code 5)
 
 Only one process changes managed data at a time. The message names the operation holding the
@@ -77,7 +84,7 @@ Without a tray, closing the window quits the application; the daemon keeps runni
 
 * Daemon under systemd: `journalctl --user -u slimmy`
 * Daemon started by hand: `~/.local/share/slimmy/logs/daemon.log`
-* A mount helper: `mount.log` next to the store
+* A mount helper: `mount.log` next to the store, and `mount.log.old` once it passed 1 MiB
 * More detail: `SLIMMY_LOG=debug`
 
 ## Reporting a bug
