@@ -61,6 +61,7 @@ space it saves.
 |---|---|---|
 | `enabled` | `false` | Let the daemon optimize on its own. |
 | `approved_paths` | `[]` | Only folders below these are optimized automatically. |
+| `skip` | `[]` | Folders below approved ones that automatic work leaves alone. They can still be optimized on request. `slimmy projects add <path>` takes one off the list. |
 | `compress` | `true` | Automatic work may compress. |
 | `dedup` | `true` | Automatic work may share identical files (needs experimental backends). |
 | `adopt_cold` | `false` | Where compressing means moving a folder into a store: `true` moves only cold folders; `false` moves warm ones too. Hot folders and folders in use are never moved unattended. |

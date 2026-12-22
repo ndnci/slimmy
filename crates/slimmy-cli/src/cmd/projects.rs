@@ -131,12 +131,19 @@ fn restore(ctx: &Ctx, engine: &Engine, args: &RestoreArgs) -> Result<Exit> {
         // The directory may be unreachable (a dead mount): fall back to the path as given.
         let path = directory(path)
             .unwrap_or_else(|_| if path.is_absolute() { path.clone() } else { std::env::current_dir().unwrap_or_default().join(path) });
+        let rewritten = engine.rewritten(slimmy_platform::now()).iter().any(|r| r.path == path);
         let report = {
             let meter = ctx.progress();
             engine.restore(&path, args.assume_idle, &meter, &ctx.cancel)?
         };
         ctx.emit(&report)?;
         restore_line(ctx, engine, &report);
+        if rewritten {
+            // It was suggested for a reason: the next automatic run must not undo it.
+            engine.leave_alone(&path)?;
+            reload_daemon(ctx, engine);
+            ctx.say(ctx.t("restore-left-alone"));
+        }
         return Ok(Exit::Ok);
     }
     let results = {
@@ -244,8 +251,12 @@ pub fn projects(ctx: &Ctx, mut engine: Engine, command: ProjectsCommand) -> Resu
             if engine.config.is_protected(&path) {
                 return Err(Error::Refused(ctx.f("projects-add-excluded", &[("path", (&path.display().to_string()).into())])));
             }
-            if !engine.config.is_approved(&path) {
-                engine.config.automation.approved_paths.push(path.clone());
+            let skipped = engine.config.automation.skip.contains(&path);
+            if !engine.config.is_approved(&path) || skipped {
+                engine.config.automation.skip.retain(|p| *p != path);
+                if !engine.config.is_approved(&path) {
+                    engine.config.automation.approved_paths.push(path.clone());
+                }
                 save(&engine)?;
                 reload_daemon(ctx, &engine);
             }
@@ -307,6 +318,14 @@ pub fn current_savings(ctx: &Ctx, engine: &Engine, managed: &[ManagedStatus]) {
             "status-store-bigger",
             &[("path", (&show(engine, &m.origin.path)).into()), ("disk", (&ctx.bytes(m.disk_bytes)).into()), ("content", (&content).into())],
         ));
+    }
+    for r in engine.rewritten(slimmy_platform::now()) {
+        let path = show(engine, &r.path);
+        ctx.warn(ctx.f(
+            "status-rewritten",
+            &[("path", (&path).into()), ("written", (&ctx.bytes(r.bytes_a_day)).into()), ("content", (&ctx.bytes(r.content_bytes)).into())],
+        ));
+        ctx.say(format!("  {}", ctx.f("status-rewritten-hint", &[("path", (&path).into())])));
     }
     if now.waste_bytes > 0 {
         ctx.say(format!("  {}", ctx.f("status-waste", &[("size", (&ctx.bytes(now.waste_bytes)).into())])));

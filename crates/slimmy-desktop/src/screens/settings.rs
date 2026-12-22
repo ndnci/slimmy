@@ -101,7 +101,7 @@ pub fn list_editor(
     cx: &App,
 ) -> AnyElement {
     let t_ = theme(cx).clone();
-    let paths = matches!(key, "automation.approved_paths" | "scan.protected" | "scan.roots");
+    let paths = matches!(key, "automation.approved_paths" | "automation.skip" | "scan.protected" | "scan.roots");
     let mut list = div().flex().flex_col().gap(rems(0.3)).child(div().font_weight(FontWeight::SEMIBOLD).child(title.clone()));
     if items.is_empty() {
         list = list.child(ui::small(t(cx, "desk-list-empty"), cx));
@@ -333,6 +333,10 @@ fn section(view: &View, key: &str, cx: &App) -> Vec<AnyElement> {
                 Some(view.path_input),
                 cx,
             ));
+            if !c.automation.skip.is_empty() {
+                let skipped = c.automation.skip.iter().map(|p| p.display().to_string()).collect();
+                out.push(list_editor(view, "automation.skip", t(cx, "desk-left-alone"), skipped, None, cx));
+            }
         }
         "locations" => {
             out.push(ui::muted(t(cx, "desk-settings-locations-detail"), cx).into_any_element());

@@ -109,6 +109,10 @@ pub fn build(report: &ScanReport, config: &Config, options: &PlanOptions) -> Pla
             skip(&mut plan, path, "not-approved");
             continue;
         }
+        if options.automatic && config.is_skipped(path) {
+            skip(&mut plan, path, "left-alone");
+            continue;
+        }
         // Something inside cannot be moved or deleted by this user: either would stop halfway.
         // Unattended, the directory waits. On request, the fix comes first (giving the files
         // back to the user, with the system's password dialog when another user owns them),

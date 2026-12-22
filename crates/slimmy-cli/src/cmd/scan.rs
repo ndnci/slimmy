@@ -113,6 +113,8 @@ struct Status {
     managed: Vec<ManagedStatus>,
     /// What the stores bring now; `totals` adds up what each operation saved at the time.
     current: CurrentSavings,
+    /// Folders that would be better off without a store.
+    rewritten: Vec<slimmy_engine::Rewritten>,
     totals: Totals,
     last_scan: Option<LastScan>,
     volumes: Vec<Volume>,
@@ -155,6 +157,7 @@ pub fn status(ctx: &Ctx, engine: &Engine) -> Result<Exit> {
         daemon: daemon_status,
         automation: engine.config.automation.enabled,
         current: CurrentSavings::of(&managed),
+        rewritten: engine.rewritten(slimmy_platform::now()),
         managed,
         totals: engine.totals()?,
         last_scan: last.as_ref().map(|r| LastScan {

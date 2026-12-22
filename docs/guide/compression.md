@@ -136,6 +136,17 @@ The total added up over time is still there, as a history: each operation counts
 at the time, whatever became of the folder since. A folder that is not mounted, or that an older
 version mounted, cannot be measured: it is left out and Slimmy says how many there are.
 
+## Folders that do not suit a store
+
+A folder that is rewritten all day gains little from a store: its content is replaced before
+compression pays off, and each rewrite leaves waste behind. The daemon follows how much is written
+to each managed folder. When that is more than the folder holds per day, on average over seven full
+days (and at least 256 MiB a day), Slimmy suggests making it an ordinary folder again: in
+`slimmy status`, in the desktop application, and with one notification a month at most.
+
+It never does it on its own. If you follow the suggestion, the folder joins `automation.skip`, so
+that automatic optimization does not take it in again.
+
 ## Estimates and measurements
 
 Before anything is changed, savings are **estimated** by compressing real samples of each

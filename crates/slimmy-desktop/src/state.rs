@@ -84,6 +84,8 @@ pub enum Daemon {
 pub struct Data {
     pub volumes: Vec<Volume>,
     pub managed: Vec<ManagedStatus>,
+    /// Folders that would be better off without a store.
+    pub rewritten: Vec<slimmy_engine::Rewritten>,
     pub totals: Totals,
     pub history: Vec<HistoryEntry>,
     pub last_scan: Option<Arc<ScanReport>>,
@@ -173,6 +175,7 @@ pub fn load() -> Result<Data> {
     Ok(Data {
         volumes: engine.volumes(),
         managed: engine.managed(),
+        rewritten: engine.rewritten(slimmy_platform::now()),
         totals: engine.totals()?,
         history: engine.history(500, 0)?,
         last_scan: engine.last_scan().map(Arc::new),
@@ -1100,8 +1103,19 @@ impl AppState {
                 Ok(lock) => lock,
                 Err(e) => return Finished::Failed(e),
             };
+            let rewritten = engine.rewritten(slimmy_platform::now()).iter().any(|r| r.path == target);
             match engine.restore(&target, false, sink, cancel) {
-                Ok(report) => Finished::Restore(vec![(target, Ok(report.physical_before))]),
+                Ok(report) => {
+                    if rewritten
+                        && let Err(e) = change_config(engine, |config| {
+                            edit_config_list(config, "automation.skip", &target.display().to_string(), true);
+                            Ok(())
+                        })
+                    {
+                        return Finished::Failed(e);
+                    }
+                    Finished::Restore(vec![(target, Ok(report.physical_before))])
+                }
                 Err(Error::Cancelled) => Finished::Cancelled,
                 Err(e) => Finished::Restore(vec![(target, Err(e.to_string()))]),
             }
@@ -1676,6 +1690,7 @@ fn edit_config_list(config: &mut Config, key: &str, value: &str, add: bool) {
     }
     match key {
         "automation.approved_paths" => edit(&mut config.automation.approved_paths, PathBuf::from(value), add),
+        "automation.skip" => edit(&mut config.automation.skip, PathBuf::from(value), add),
         "scan.protected" => edit(&mut config.scan.protected, PathBuf::from(value), add),
         "scan.roots" => edit(&mut config.scan.roots, PathBuf::from(value), add),
         "scan.exclude" => edit(&mut config.scan.exclude, value.to_string(), add),

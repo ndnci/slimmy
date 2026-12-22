@@ -43,6 +43,7 @@ count-warnings = { $count ->
 
 notice-optimized = Slimmy a libéré { $size } dans vos dossiers approuvés.
 notice-compacted = Slimmy a rendu { $size } encore occupés par des fichiers supprimés ou réécrits.
+notice-rewritten = { $path } est réécrit sans arrêt ({ $size } par jour). Un dossier ordinaire lui conviendrait mieux : Slimmy peut le restaurer.
 notice-action-failed = Slimmy n'a pas pu optimiser { $path }. Il est resté tel quel ; le journal d'activité dit pourquoi.
 notice-mount-failed = { $path } n'a pas pu être monté. Ses données sont intactes ; lancez « slimmy repair ».
 notice-mounts-failed = { $count } dossiers gérés n'ont pas pu être montés. Leurs données sont intactes ; lancez « slimmy repair ».
@@ -146,6 +147,8 @@ status-unmeasured = { $count ->
 status-store-bigger = { $path } prend { $disk } pour { $content } de fichiers
 status-waste = Jusqu’à { $size } récupérables
 status-compact-hint = `slimmy compact --all` la rend tout de suite ; le service le fait de lui-même quand il y en a assez.
+status-rewritten = { $path } est trop réécrit pour un magasin : { $written } par jour pour { $content } de fichiers
+status-rewritten-hint = `slimmy projects restore { $path }` en refait un dossier ordinaire, que l’optimisation automatique laissera tranquille.
 status-saved-detail = compression { $compression }, déduplication { $dedup }
 status-freed-cleanup = libéré en supprimant du contenu régénérable : { $size }
 status-managed = { $count ->
@@ -243,6 +246,7 @@ reason-not-approved = hors des dossiers approuvés
 reason-not-worth-it = gain trop faible
 reason-protected = exclu par vous
 reason-recently-used = utilisé récemment
+reason-left-alone = laissé tel quel : trop souvent réécrit pour un magasin
 reason-unsupported = non pris en charge sur ce système de fichiers
 reason-compressible-content = contenu compressible
 reason-unused-regenerable = régénérable et inutilisé
@@ -326,6 +330,7 @@ projects-excluded-managed = { $count ->
    *[other] { $count } dossiers qu'il contient sont déjà gérés et le restent ; restaurez-les avec « slimmy projects restore ».
 }
 restore-done = { $path } est redevenu un dossier ordinaire ({ $size }, { $time }).
+restore-left-alone = L’optimisation automatique le laissera tranquille (automation.skip).
 restore-left = { $count ->
     [one] { $count } dossier est encore géré.
    *[other] { $count } dossiers sont encore gérés.
@@ -1142,6 +1147,8 @@ desk-compact = Compacter
 desk-compact-detail = Rend la place que des fichiers supprimés ou réécrits occupent encore dans les magasins. Aucun fichier ne change et les dossiers restent utilisables.
 desk-compact-done = { $size } libérés
 desk-compact-nothing = Rien d’utile à récupérer
+desk-rewritten-detail = La compression y rapporte peu et use le disque. Restauré, il redevient un dossier ordinaire que l’optimisation automatique laisse tranquille.
+desk-left-alone = Dossiers laissés tranquilles
 desk-restore-all = Tout restaurer
 desk-restore-all-body = Chaque dossier géré redevient un dossier ordinaire. Chacun nécessite sa taille complète en espace libre, et les dossiers utilisés sont ignorés.
 desk-fuse-missing = FUSE n'est pas disponible : les dossiers compressés ne peuvent pas être servis sur cet ordinateur.

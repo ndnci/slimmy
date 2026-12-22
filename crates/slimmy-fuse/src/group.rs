@@ -16,10 +16,11 @@ use slimmy_core::error::ErrorInfo;
 use slimmy_core::{Error, Result};
 use slimmy_storage::Store;
 use slimmy_storage::shared::{self, SharedStore};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -30,14 +31,21 @@ struct Counts {
     exiting: bool,
 }
 
+struct Mounted {
+    member: String,
+    unmounter: SessionUnmounter,
+    /// Bytes written through the mount.
+    written: Arc<AtomicU64>,
+}
+
 struct Server {
     store: SharedStore,
     block_size: u32,
     settings: MountSettings,
     counts: Mutex<Counts>,
     changed: Condvar,
-    /// Mounted members: mount point, member name, and what unmounts it.
-    mounts: Mutex<HashMap<PathBuf, (String, SessionUnmounter)>>,
+    /// Mounted members by mount point.
+    mounts: Mutex<HashMap<PathBuf, Mounted>>,
 }
 
 impl Server {
@@ -45,12 +53,12 @@ impl Server {
         self.counts.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn mounts(&self) -> std::sync::MutexGuard<'_, HashMap<PathBuf, (String, SessionUnmounter)>> {
+    fn mounts(&self) -> std::sync::MutexGuard<'_, HashMap<PathBuf, Mounted>> {
         self.mounts.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     fn is_mounted(&self, member: &str) -> bool {
-        self.mounts().values().any(|(name, _)| name == member)
+        self.mounts().values().any(|mounted| mounted.member == member)
     }
 
     /// Mount `member` at the sealed placeholder `path` and serve it in a thread of its own.
@@ -61,10 +69,11 @@ impl Server {
         }
         let guard = MountGuard::open(path)?;
         let fs = SlimFs::member(self.store.clone(), root, self.block_size, self.settings);
+        let written = fs.written.clone();
         let session = Session::new(fs, path, &mount_config(self.settings));
         drop(guard);
         let mut session = session.map_err(|e| Error::io(format!("mounting {}", path.display()), e))?;
-        self.mounts().insert(path.to_path_buf(), (member.to_string(), session.unmount_callable()));
+        self.mounts().insert(path.to_path_buf(), Mounted { member: member.to_string(), unmounter: session.unmount_callable(), written });
         self.counts().sessions += 1;
         let (server, mounted) = (self.clone(), path.to_path_buf());
         let spawned = std::thread::Builder::new().name("slimmy-session".into()).spawn(move || {
@@ -77,8 +86,8 @@ impl Server {
         });
         if let Err(e) = spawned {
             // Without its thread nobody answers the mount: take it down again.
-            if let Some((_, mut unmounter)) = self.mounts().remove(path) {
-                let _ = unmounter.unmount();
+            if let Some(mut mounted) = self.mounts().remove(path) {
+                let _ = mounted.unmounter.unmount();
             }
             self.counts().sessions -= 1;
             return Err(Error::io("starting a FUSE session", e));
@@ -87,8 +96,8 @@ impl Server {
     }
 
     fn unmount_all(&self) {
-        for (_, unmounter) in self.mounts().values_mut() {
-            let _ = unmounter.unmount();
+        for mounted in self.mounts().values_mut() {
+            let _ = mounted.unmounter.unmount();
         }
     }
 
@@ -126,6 +135,11 @@ impl Server {
                 // Once the last member is unmounted somebody waits for this process to leave.
                 let in_use = self.counts().sessions > 0;
                 compact(&self.store, percent, writer, &|| in_use && self.counts().sessions == 0)
+            }
+            Request::Written => {
+                let written: BTreeMap<String, u64> =
+                    self.mounts().values().map(|mounted| (mounted.member.clone(), mounted.written.load(Ordering::Relaxed))).collect();
+                serde_json::to_value(written).map_err(|e| Error::Protocol(e.to_string()))
             }
             request => {
                 let mut progress = |bytes: u64, current: &Path| -> Result<()> {
@@ -197,7 +211,7 @@ fn bind(store_dir: &Path) -> Result<UnixListener> {
 /// Take requests for a store that has a single mount, for as long as the process lives: the
 /// store can then be looked at and compacted while the folder is in use. The mount works
 /// without it, so nothing here is an error for the caller.
-pub(crate) fn listen_alone(store: SharedStore, store_dir: PathBuf) {
+pub(crate) fn listen_alone(store: SharedStore, store_dir: PathBuf, written: Arc<AtomicU64>) {
     let spawned = std::thread::Builder::new().name("slimmy-control".into()).spawn(move || {
         // The process that served the store before may have closed it and still be leaving.
         let patience = Instant::now() + Duration::from_secs(30);
@@ -217,7 +231,7 @@ pub(crate) fn listen_alone(store: SharedStore, store_dir: PathBuf) {
             if control::peer_uid(&stream) != Some(slimmy_platform::current_uid()) || store.with(|_| ()).is_err() {
                 continue;
             }
-            let store = store.clone();
+            let (store, written) = (store.clone(), written.clone());
             let spawned = std::thread::Builder::new().name("slimmy-request".into()).spawn(move || {
                 converse(stream, &mut |request, writer| match request {
                     Request::Ping => Ok(pong()),
@@ -225,6 +239,7 @@ pub(crate) fn listen_alone(store: SharedStore, store_dir: PathBuf) {
                         compact(&store, min_waste_percent.unwrap_or(slimmy_storage::store::DEFAULT_MIN_WASTE_PERCENT), writer, &|| false)
                     }
                     Request::Stats | Request::Space => control::execute(&store, &request, &mut |_, _| Ok(())),
+                    Request::Written => Ok(serde_json::json!({ "": written.load(Ordering::Relaxed) })),
                     _ => Err(Error::Unsupported("this store serves a single folder".into())),
                 });
             });

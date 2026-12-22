@@ -5177,6 +5177,7 @@ name = "slimmy-daemon"
 version = "0.7.0"
 dependencies = [
  "libc",
+ "serde_json",
  "slimmy-core",
  "slimmy-docker",
  "slimmy-ecosystems",

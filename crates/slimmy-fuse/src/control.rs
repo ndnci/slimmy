@@ -7,7 +7,8 @@
 //! member, move a folder in or out, or look after the store while the other members stay
 //! mounted and in use. Only processes of the same user may connect.
 //!
-//! The process of a store with a single mount listens too, for `ping`, `stats`, `space` and `gc` only.
+//! The process of a store with a single mount listens too, for `ping`, `stats`, `space`,
+//! `written` and `gc` only.
 //!
 //! One request per line, as JSON; the answer is zero or more progress lines, then one line with
 //! the result or the error.
@@ -72,6 +73,9 @@ pub enum Request {
     Stats,
     /// What the store holds, takes and wastes: see `Store::space`.
     Space,
+    /// Bytes written through each mount since it was made: by member name, or under an empty
+    /// one for a store with a single mount.
+    Written,
     /// Current size of the files of a member.
     MemberContent {
         member: String,
@@ -273,7 +277,7 @@ pub fn execute(store: &slimmy_storage::shared::SharedStore, request: &Request, p
     };
     let json = |value: &dyn erased::Json| value.to_json();
     match request {
-        Request::Ping | Request::Mount { .. } => Err(Error::Invalid("only the serving process mounts".into())),
+        Request::Ping | Request::Mount { .. } | Request::Written => Err(Error::Invalid("only the serving process mounts".into())),
         Request::Create { member, uid, gid } => json(&shared::create_member(&mut tree, member, *uid, *gid)?),
         Request::Remove { member } => json(&shared::remove_member(&mut tree, member)?),
         Request::Import { member, src } => {

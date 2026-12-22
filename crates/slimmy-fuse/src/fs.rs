@@ -55,6 +55,8 @@ pub struct SlimFs {
     settings: MountSettings,
     signal: Arc<SyncSignal>,
     block_size: u32,
+    /// Bytes written through this mount since it was made.
+    pub(crate) written: Arc<AtomicU64>,
     /// The store's entry count for statfs, and when it was taken: file managers and `df` ask
     /// often, and the answer only has to be roughly right.
     entries: Mutex<Option<(std::time::Instant, u64)>>,
@@ -115,6 +117,7 @@ impl SlimFs {
             settings,
             signal: Arc::default(),
             block_size,
+            written: Arc::default(),
             entries: Mutex::new(None),
         }
     }
@@ -466,6 +469,7 @@ impl fuser::Filesystem for SlimFs {
             }
             store.write(self.s(ino), offset, data)
         });
+        self.written.fetch_add(written as u64, Ordering::Relaxed);
         reply.written(written as u32);
     }
 
@@ -707,12 +711,12 @@ pub fn serve(store: Store, mount_point: &Path, settings: MountSettings, guard: O
     let config = mount_config(settings);
     let store_dir = store.dir().to_path_buf();
     let fs = SlimFs::new(store, settings);
-    let shared = fs.store.clone();
+    let (shared, written) = (fs.store.clone(), fs.written.clone());
     let session = Session::new(fs, mount_point, &config);
     drop(guard);
     let mut session = session.map_err(|e| slimmy_core::Error::io(format!("mounting {}", mount_point.display()), e))?;
     if !settings.read_only {
-        crate::group::listen_alone(shared, store_dir);
+        crate::group::listen_alone(shared, store_dir, written);
     }
     let unmounter = Mutex::new(session.unmount_callable());
     let handler = ctrlc::set_handler(move || {

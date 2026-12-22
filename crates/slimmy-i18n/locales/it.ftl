@@ -43,6 +43,7 @@ count-warnings = { $count ->
 
 notice-optimized = Slimmy ha liberato { $size } nelle cartelle approvate.
 notice-compacted = Slimmy ha restituito { $size } ancora occupati da file eliminati o riscritti.
+notice-rewritten = { $path } viene riscritta di continuo ({ $size } al giorno). Una cartella normale sarebbe più adatta: Slimmy può ripristinarla.
 notice-action-failed = Slimmy non è riuscito a ottimizzare { $path }. È rimasto com'era; il registro delle attività spiega perché.
 notice-mount-failed = Impossibile montare { $path }. I dati sono al sicuro; esegui «slimmy repair».
 notice-mounts-failed = Impossibile montare { $count } cartelle gestite. I dati sono al sicuro; esegui «slimmy repair».
@@ -146,6 +147,8 @@ status-unmeasured = { $count ->
 status-store-bigger = { $path } occupa { $disk } per { $content } di file
 status-waste = Si possono recuperare fino a { $size }
 status-compact-hint = `slimmy compact --all` lo restituisce subito; il servizio lo fa da solo quando ce n’è abbastanza.
+status-rewritten = { $path } è riscritta troppo per un archivio: { $written } al giorno per { $content } di file
+status-rewritten-hint = `slimmy projects restore { $path }` la fa tornare una cartella normale, che l’ottimizzazione automatica lascerà stare.
 status-saved-detail = compressione { $compression }, deduplicazione { $dedup }
 status-freed-cleanup = liberato eliminando contenuto rigenerabile: { $size }
 status-managed = { $count ->
@@ -243,6 +246,7 @@ reason-not-approved = fuori dalle cartelle approvate
 reason-not-worth-it = risparmio troppo piccolo
 reason-protected = esclusa da te
 reason-recently-used = usata di recente
+reason-left-alone = lasciata così: riscritta troppo spesso per un archivio
 reason-unsupported = non supportato su questo file system
 reason-compressible-content = contenuto comprimibile
 reason-unused-regenerable = rigenerabile e inutilizzata
@@ -326,6 +330,7 @@ projects-excluded-managed = { $count ->
    *[other] { $count } cartelle al suo interno sono già gestite e lo restano; ripristinale con «slimmy projects restore».
 }
 restore-done = { $path } è di nuovo una cartella normale ({ $size }, { $time }).
+restore-left-alone = L’ottimizzazione automatica la lascerà stare (automation.skip).
 restore-left = { $count ->
     [one] { $count } cartella è ancora gestita.
    *[other] { $count } cartelle sono ancora gestite.
@@ -1142,6 +1147,8 @@ desk-compact = Compatta
 desk-compact-detail = Restituisce lo spazio che i file eliminati o riscritti occupano ancora negli archivi. Nessun file cambia e le cartelle restano utilizzabili.
 desk-compact-done = { $size } recuperati
 desk-compact-nothing = Niente che valga la pena recuperare
+desk-rewritten-detail = La compressione lì rende poco e usura il disco. Ripristinata, torna una cartella normale che l’ottimizzazione automatica lascia stare.
+desk-left-alone = Cartelle lasciate stare
 desk-restore-all = Ripristina tutto
 desk-restore-all-body = Ogni cartella gestita torna a essere una cartella normale. Ognuna richiede tutta la sua dimensione libera su disco; le cartelle in uso vengono saltate.
 desk-fuse-missing = FUSE non è disponibile: le cartelle compresse non possono essere servite su questo computer.

@@ -1503,3 +1503,55 @@ fn savings_follow_what_the_folders_hold_now() {
     let partial = CurrentSavings::of(&bench.engine.managed());
     assert_eq!((partial.measured, partial.unknown), (2, 1));
 }
+
+#[test]
+fn writes_through_the_mounts_are_followed() {
+    if !fuse_available() {
+        return;
+    }
+    let bench = Bench::new();
+    let lone = bench.project("lone", 2);
+    let (main, feature) = worktrees(&bench, "shop");
+    for path in [&lone, &main, &feature] {
+        bench.adopt(path).unwrap();
+    }
+    const DAY: i64 = 86_400;
+    let noted = |path: &Path, day: i64| {
+        let all: serde_json::Value = serde_json::from_str(&bench.engine.setting("writes").unwrap()).unwrap();
+        all[path.to_str().unwrap()]["days"][day.to_string()].as_u64().unwrap_or(0)
+    };
+    bench.engine.sample_writes(100 * DAY).unwrap();
+    for (path, mib) in [(&lone, 3), (&feature, 2)] {
+        for _ in 0..mib {
+            fs::write(path.join("out.bin"), vec![7u8; 1 << 20]).unwrap();
+        }
+    }
+    bench.engine.sample_writes(101 * DAY).unwrap();
+    assert_eq!((noted(&lone, 101), noted(&feature, 101), noted(&main, 101)), (3 << 20, 2 << 20, 0));
+    // Reading is not writing, and a new mount starts from nothing.
+    bench.digest(&lone);
+    bench.engine.unmount(&lone).unwrap();
+    bench.engine.mount_all();
+    fs::write(lone.join("out.bin"), vec![8u8; 1 << 20]).unwrap();
+    bench.engine.sample_writes(102 * DAY).unwrap();
+    assert_eq!((noted(&lone, 102), noted(&feature, 102)), (1 << 20, 0));
+    assert!(bench.engine.rewritten(110 * DAY).is_empty(), "far too little to matter");
+}
+
+#[test]
+fn folders_left_alone_are_skipped_by_automatic_work_only() {
+    let mut config = Config::default();
+    config.automation.enabled = true;
+    let mut bench = Bench::with_config(config);
+    let modules = bench.project("shop", 4).join("node_modules");
+    bench.engine.config.automation.approved_paths = vec![bench.home()];
+    bench.engine.leave_alone(&modules).unwrap();
+    bench.engine.config = Config::load_from(&bench.engine.layout.config_file).unwrap();
+    let report = bench.engine.scan(ScanMode::Custom, vec![bench.home()], &NoProgress, &CancelToken::new()).unwrap();
+    let reasons = |automatic: bool| {
+        let plan = bench.engine.plan(&report, &PlanOptions { automatic, ..Default::default() });
+        plan.skipped.iter().filter(|s| s.path == modules).map(|s| s.reason.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(reasons(true), ["left-alone"]);
+    assert!(reasons(false).iter().all(|reason| reason != "left-alone"));
+}
