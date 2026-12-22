@@ -68,8 +68,11 @@ space it saves.
 | `disk_pressure_percent` | `10` | Below this much free space on a volume holding approved folders, the volume is short of space: Slimmy notifies (once a day at most) and, with `act_on_disk_pressure`, acts sooner. |
 | `act_on_disk_pressure` | `true` | On a volume short of space, run the automatic cycle at least every 30 minutes and move folders into stores once they have been left alone for 15 minutes, instead of waiting for the usual window (`adopt_cold`). Folders in use are still never moved, and nothing is deleted. |
 | `managed_quota_bytes` | `0` | Upper bound for the disk space of all stores together; `0` is no limit. |
+| `compact` | `true` | Give back the space that deleted and rewritten files still take in the stores, while the folders stay in use. Does not depend on `enabled`. |
+| `compact_waste_percent` | `30` | Compact a store once at least this part of it is waste (10 % at most on a volume short of space)... |
+| `compact_waste_bytes` | `1073741824` | ...and at least this much of it (64 MiB at most on a volume short of space). |
 
-Automatic work never deletes: there is no setting for it.
+Automatic work never deletes a file: there is no setting for it.
 
 ## `[compression]`
 

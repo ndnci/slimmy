@@ -47,6 +47,8 @@ fn fuse_available() -> bool {
 struct World {
     root: tempfile::TempDir,
     notices: Arc<Mutex<Vec<String>>>,
+    /// What a test changes in the settings.
+    tweak: fn(&mut Config),
 }
 
 struct Running {
@@ -108,7 +110,7 @@ impl World {
     fn new() -> World {
         let root = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
         fs::create_dir_all(root.path().join("home/code")).unwrap();
-        World { root, notices: Arc::default() }
+        World { root, notices: Arc::default(), tweak: |_| {} }
     }
 
     fn home(&self) -> PathBuf {
@@ -130,6 +132,7 @@ impl World {
         // Nor may its free space: a nearly full disk would add a pressure notice to the ones counted.
         config.automation.disk_pressure_percent = 0;
         config.notifications.enabled = true;
+        (self.tweak)(&mut config);
         config
     }
 
@@ -368,4 +371,42 @@ fn mounts_outlive_the_daemon_and_a_dead_one_is_brought_back() {
     assert_eq!(mount::state(&modules), MountState::Mounted);
 
     engine.restore(&modules, false, &NoProgress, &CancelToken::new()).unwrap();
+}
+
+#[test]
+fn waste_is_given_back_on_its_own_while_the_folder_is_in_use() {
+    if !fuse_available() {
+        return;
+    }
+    let mut world = World::new();
+    world.tweak = |config| {
+        // Looking after the stores does not depend on automatic optimization.
+        config.automation.enabled = false;
+        config.automation.compact_waste_bytes = 1 << 20;
+    };
+    let modules = world.project("shop", 40);
+    let engine = world.engine();
+    engine.adopt(&modules, &AdoptOptions::default(), &NoProgress, &CancelToken::new()).unwrap();
+    let taken = || engine.managed()[0].disk_bytes;
+    let full = taken();
+    for package in 1..7 {
+        fs::remove_dir_all(modules.join(format!("pkg-{package}"))).unwrap();
+    }
+    let kept = modules.join("pkg-0/chunk-0.js");
+    let content = fs::read(&kept).unwrap();
+    let _in_use = fs::File::open(&kept).unwrap();
+
+    let daemon = world.start();
+    let mut client = world.client();
+    assert!(matches!(client.ask(&Request::Pause { minutes: None }), Ok(Response::Done)));
+    std::thread::sleep(Duration::from_secs(5));
+    assert!(taken() * 10 > full * 9, "nothing while paused");
+    assert!(matches!(client.ask(&Request::Resume), Ok(Response::Done)));
+    wait_for("the compaction", Duration::from_secs(60), || taken() * 2 < full);
+    wait_for("its notice", Duration::from_secs(10), || !world.notices.lock().unwrap().is_empty());
+    assert_eq!(world.notices.lock().unwrap().len(), 1);
+    assert_eq!(mount::state(&modules), MountState::Mounted, "never unmounted");
+    assert_eq!(fs::read(&kept).unwrap(), content);
+    assert!(engine.history(10, 0).unwrap().iter().any(|entry| entry.kind == "compact" && entry.physical_after < entry.physical_before));
+    daemon.stop().unwrap();
 }

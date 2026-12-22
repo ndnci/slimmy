@@ -16,7 +16,7 @@ mod index;
 mod maintenance;
 mod recovery;
 
-pub use maintenance::{Compaction, DEFAULT_MIN_WASTE_PERCENT, GcProgress, GcReport, Stats, VerifyReport};
+pub use maintenance::{Compaction, DEFAULT_MIN_WASTE_PERCENT, GcProgress, GcReport, Space, Stats, VerifyReport};
 pub use recovery::RecoveryReport;
 
 use crate::format::{Bytes, Hash, Kind, MAX_NAME, Op, Params, ROOT_INO, hex};

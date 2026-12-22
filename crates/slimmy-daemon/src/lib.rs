@@ -39,6 +39,13 @@ const SETTLE_SECS: i64 = 600;
 /// Between automatic cycles while a volume holding approved folders is short of space.
 const PRESSURE_INTERVAL_SECS: i64 = 30 * 60;
 const RETRY_SECS: i64 = 120;
+/// Looks around (30 seconds apart) between two looks at the waste in the stores: the first one
+/// after start-up, the usual ones, and those while a disk is almost full.
+const COMPACTION_TICKS_START: u32 = 20;
+const COMPACTION_TICKS: u32 = 120;
+const COMPACTION_TICKS_PRESSED: u32 = 20;
+/// On a volume short of space, a store with this much waste is worth compacting already.
+const PRESSED_WASTE_BYTES: u64 = 64 << 20;
 
 #[derive(Default)]
 struct Runtime {
@@ -97,6 +104,31 @@ struct Broadcast<'a>(&'a Shared);
 impl ProgressSink for Broadcast<'_> {
     fn update(&self, progress: &Progress) {
         self.0.broadcast(Event::Progress(progress.clone()));
+    }
+}
+
+/// Stops a compaction as soon as the machine is needed for something else. What it gave back
+/// stays so, and the next one goes on from there: there is no reason to keep it waiting.
+struct Yielding<'a> {
+    shared: &'a Shared,
+    config: &'a Config,
+    cancel: &'a CancelToken,
+    looked: Mutex<std::time::Instant>,
+}
+
+impl ProgressSink for Yielding<'_> {
+    fn update(&self, progress: &Progress) {
+        let mut looked = self.looked.lock().unwrap_or_else(|e| e.into_inner());
+        if self.shared.stopping() {
+            self.cancel.cancel();
+        } else if looked.elapsed() >= Duration::from_secs(2) {
+            *looked = std::time::Instant::now();
+            if let Some(reason) = self.shared.holding(self.config) {
+                tracing::info!(reason, "compaction put off");
+                self.cancel.cancel();
+            }
+        }
+        self.shared.broadcast(Event::Progress(progress.clone()));
     }
 }
 
@@ -430,6 +462,63 @@ impl Shared {
         drop(job);
     }
 
+    /// Give back the space that deleted and rewritten files still take in the stores. Folders
+    /// stay mounted and in use; those whose process cannot do that are left alone (ADR 0017).
+    fn compact_stores(&self) {
+        let engine = self.engine();
+        let config = &engine.config;
+        if !config.automation.compact || self.holding(config).is_some() {
+            return;
+        }
+        let volumes = engine.volumes();
+        let mut wasteful = Vec::new();
+        for (path, space) in engine.stores_in_service() {
+            let pressed = config.automation.act_on_disk_pressure
+                && slimmy_platform::volumes::volume_for(&volumes, &path)
+                    .is_some_and(|volume| volume.short_of_space(config.automation.disk_pressure_percent));
+            let mut percent = config.automation.compact_waste_percent;
+            let mut bytes = config.automation.compact_waste_bytes;
+            if pressed {
+                percent = percent.min(slimmy_engine::SHORT_OF_SPACE_WASTE_PERCENT);
+                bytes = bytes.min(PRESSED_WASTE_BYTES);
+            }
+            if space.is_wasteful(percent, bytes) {
+                wasteful.push((space.waste_bytes, path, percent));
+            }
+        }
+        if wasteful.is_empty() {
+            return;
+        }
+        let _job = match self.begin("compact", "schedule") {
+            Ok(job) => job,
+            Err(error) => {
+                tracing::debug!(%error, "compaction postponed");
+                return;
+            }
+        };
+        wasteful.sort_by_key(|(waste, _, _)| std::cmp::Reverse(*waste));
+        let cancel = CancelToken::new();
+        let sink = Yielding { shared: self, config, cancel: &cancel, looked: Mutex::new(std::time::Instant::now()) };
+        let mut given_back = 0;
+        for (_, path, percent) in wasteful {
+            // Unmounted, or mounted by an older version meanwhile: never taken offline for this.
+            if engine.compacts_offline(&path) {
+                continue;
+            }
+            match engine.compact(&path, Some(percent), &sink, &cancel) {
+                Ok(bytes) => {
+                    tracing::info!(path = %path.display(), bytes, "store compacted");
+                    given_back += bytes;
+                }
+                Err(error) if error.is_cancelled() => break,
+                Err(error) => tracing::warn!(path = %path.display(), %error, "a store could not be compacted"),
+            }
+        }
+        if given_back > 0 {
+            self.notify(config, config.notifications.on_completion, "notice-compacted", None, Some(given_back));
+        }
+    }
+
     /// Stop adopting once the stores would outgrow the space the user gave them.
     fn enforce_quota(&self, engine: &Engine, report: &ScanReport, plan: &mut slimmy_core::plan::Plan) {
         let quota = engine.config.automation.managed_quota_bytes;
@@ -463,6 +552,9 @@ impl Shared {
         }
         drop(engine);
         let mut last_pressure_check = 0;
+        let mut until_compaction = COMPACTION_TICKS_START;
+        let mut pressed = false;
+        let mut looked = std::time::Instant::now();
         loop {
             if self.stopping() {
                 break;
@@ -472,6 +564,17 @@ impl Shared {
             if now - last_pressure_check >= 300 {
                 last_pressure_check = now;
                 self.check_disk_pressure();
+            }
+            // The loop also wakes up between two ticks, for a request.
+            if looked.elapsed() >= self.tick {
+                looked = std::time::Instant::now();
+                until_compaction = until_compaction.saturating_sub(1);
+            }
+            // A disk that has just become almost full does not wait for the usual time.
+            let was_pressed = std::mem::replace(&mut pressed, !self.runtime().disk_pressure.is_empty());
+            if until_compaction == 0 || (pressed && !was_pressed) {
+                until_compaction = if pressed { COMPACTION_TICKS_PRESSED } else { COMPACTION_TICKS };
+                self.compact_stores();
             }
             let engine = self.engine();
             let (due, forced) = {

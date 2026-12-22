@@ -314,6 +314,7 @@ fn section(view: &View, key: &str, cx: &App) -> Vec<AnyElement> {
                 cx,
             ));
             out.push(switch(view, "automation.act_on_disk_pressure", c.automation.act_on_disk_pressure, true, cx));
+            out.push(switch(view, "automation.compact", c.automation.compact, true, cx));
             out.push(choice(
                 view,
                 "automation.managed_quota_bytes",

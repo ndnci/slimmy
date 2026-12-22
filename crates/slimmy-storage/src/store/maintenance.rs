@@ -30,6 +30,25 @@ pub struct Stats {
     pub index_bytes: u64,
 }
 
+/// See [`Store::space`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Space {
+    /// Sum of the current file sizes.
+    pub content_bytes: u64,
+    pub segment_bytes: u64,
+    /// Part of the segments that no file uses any more.
+    pub waste_bytes: u64,
+    /// Everything the store occupies on disk.
+    pub disk_bytes: u64,
+}
+
+impl Space {
+    /// Whether at least `percent` % of the blocks, and at least `bytes`, are waste.
+    pub fn is_wasteful(&self, percent: u8, bytes: u64) -> bool {
+        self.waste_bytes > 0 && self.waste_bytes >= bytes && self.waste_bytes.saturating_mul(100) >= self.segment_bytes.saturating_mul(percent.into())
+    }
+}
+
 impl Stats {
     /// Bytes saved against storing the files as they are, all overhead included.
     pub fn saved(&self) -> u64 {
@@ -159,6 +178,20 @@ impl Store {
     /// The number of entries (files, directories, links): one cheap query, nothing flushed.
     pub fn entry_count(&self) -> Result<u64> {
         index::count(&self.db, "SELECT COUNT(*) FROM inodes")
+    }
+
+    /// What the store holds and takes, cheap enough to ask for regularly. Writes nothing, so
+    /// what was written in the last seconds may be missing.
+    pub fn space(&self) -> Result<Space> {
+        let segment_bytes = dir_size(&seg_dir(&self.dir));
+        let live = index::count(&self.db, "SELECT SUM(clen + 52) FROM chunks WHERE refs > 0")?;
+        let index_bytes: u64 = ["index.db", "index.db-wal"].iter().filter_map(|f| std::fs::metadata(self.dir.join(f)).ok()).map(|m| m.len()).sum();
+        Ok(Space {
+            content_bytes: index::count(&self.db, "SELECT SUM(size) FROM inodes WHERE kind = 'f'")?,
+            segment_bytes,
+            waste_bytes: segment_bytes.saturating_sub(live),
+            disk_bytes: segment_bytes + dir_size(&log_dir(&self.dir)) + index_bytes,
+        })
     }
 
     pub fn stats(&mut self) -> Result<Stats> {

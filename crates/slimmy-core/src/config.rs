@@ -97,6 +97,13 @@ pub struct Automation {
     pub act_on_disk_pressure: bool,
     /// Upper bound for the logical size Slimmy stores may reach. 0 means no quota.
     pub managed_quota_bytes: u64,
+    /// Give back the space that deleted and rewritten files still take in the stores (ADR
+    /// 0017). It changes no file, so it does not depend on `enabled`.
+    pub compact: bool,
+    /// A store is compacted once at least this percentage of its blocks is waste...
+    pub compact_waste_percent: u8,
+    /// ...and at least this many bytes of it.
+    pub compact_waste_bytes: u64,
 }
 
 impl Default for Automation {
@@ -111,6 +118,9 @@ impl Default for Automation {
             disk_pressure_percent: 10,
             act_on_disk_pressure: true,
             managed_quota_bytes: 0,
+            compact: true,
+            compact_waste_percent: 30,
+            compact_waste_bytes: 1 << 30,
         }
     }
 }
@@ -357,6 +367,9 @@ impl Config {
         }
         if !["auto", "copy", "in-place"].contains(&c.migration.as_str()) {
             return Err(Error::Config(format!("compression.migration must be auto, copy or in-place, not {:?}", c.migration)));
+        }
+        if !(1..=100).contains(&self.automation.compact_waste_percent) {
+            return Err(Error::Config("automation.compact_waste_percent must be between 1 and 100".into()));
         }
         if !["auto", "light", "dark"].contains(&self.appearance.theme.as_str()) {
             return Err(Error::Config("appearance.theme must be auto, light or dark".into()));

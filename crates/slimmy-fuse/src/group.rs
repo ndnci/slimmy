@@ -224,7 +224,7 @@ pub(crate) fn listen_alone(store: SharedStore, store_dir: PathBuf) {
                     Request::Gc { min_waste_percent } => {
                         compact(&store, min_waste_percent.unwrap_or(slimmy_storage::store::DEFAULT_MIN_WASTE_PERCENT), writer, &|| false)
                     }
-                    Request::Stats => control::execute(&store, &Request::Stats, &mut |_, _| Ok(())),
+                    Request::Stats | Request::Space => control::execute(&store, &request, &mut |_, _| Ok(())),
                     _ => Err(Error::Unsupported("this store serves a single folder".into())),
                 });
             });
