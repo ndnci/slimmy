@@ -7,7 +7,7 @@
 //! member, move a folder in or out, or look after the store while the other members stay
 //! mounted and in use. Only processes of the same user may connect.
 //!
-//! The process of a store with a single mount listens too, for `ping`, `stats` and `gc` only.
+//! The process of a store with a single mount listens too, for `ping`, `stats`, `space` and `gc` only.
 //!
 //! One request per line, as JSON; the answer is zero or more progress lines, then one line with
 //! the result or the error.
@@ -70,6 +70,8 @@ pub enum Request {
         member: String,
     },
     Stats,
+    /// What the store holds, takes and wastes: see `Store::space`.
+    Space,
     /// Reclaim the blocks no member uses any more, from the segments of which at least
     /// `min_waste_percent` is garbage. Progress is reported to those who give it.
     Gc {
@@ -305,6 +307,7 @@ pub fn execute(store: &slimmy_storage::shared::SharedStore, request: &Request, p
         }
         Request::MemberStats { member } => json(&shared::member_stats(&tree, member)?),
         Request::Stats => json(&store.with(|s| s.stats())??),
+        Request::Space => json(&store.with(|s| s.space())??),
         Request::Gc { min_waste_percent } => {
             json(&compact(store, min_waste_percent.unwrap_or(slimmy_storage::store::DEFAULT_MIN_WASTE_PERCENT), &mut |_| progress(0, Path::new("")))?)
         }

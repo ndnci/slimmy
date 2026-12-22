@@ -462,6 +462,27 @@ impl Engine {
         if m.is_store() && m.origin.group.is_none() { Client::connect(&m.store_dir()) } else { Ok(None) }
     }
 
+    /// The stores in service, each once under one of its directories, with what they hold and
+    /// waste. Those whose process does not answer (not mounted, or mounted by an older version)
+    /// are left out.
+    #[cfg(target_os = "linux")]
+    pub fn stores_in_service(&self) -> Vec<(PathBuf, slimmy_storage::store::Space)> {
+        let mut seen = std::collections::HashSet::new();
+        let served = self.managed_brief().into_iter().filter(|m| m.is_store() && seen.insert(m.store_dir()));
+        served
+            .filter_map(|m| {
+                let mut client = Client::connect(&m.store_dir()).ok()??;
+                let space = client.call(&Request::Space, &mut |_, _| Ok(())).ok()?;
+                Some((m.origin.path, space))
+            })
+            .collect()
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub fn stores_in_service(&self) -> Vec<(PathBuf, slimmy_storage::store::Space)> {
+        Vec::new()
+    }
+
     /// Whether [`Engine::compact`] has to unmount a directory, which then must be idle.
     pub fn compacts_offline(&self, path: &Path) -> bool {
         #[cfg(target_os = "linux")]
@@ -499,7 +520,24 @@ impl Engine {
     /// Only the parts of the store of which at least `min_waste_percent` is garbage are
     /// rewritten. Without it: half, or [`SHORT_OF_SPACE_WASTE_PERCENT`] on a volume short of
     /// space. Returns the bytes given back.
+    ///
+    /// The history keeps the runs that gave something back or failed.
     pub fn compact(&self, path: &Path, min_waste_percent: Option<u8>, sink: &dyn ProgressSink, cancel: &CancelToken) -> Result<u64> {
+        let started = Instant::now();
+        let store = self.find_managed(&self.volumes(), path)?.store_dir();
+        let taken = || fingerprint(&store, &CancelToken::new()).map_or(0, |f| f.physical);
+        let before = taken();
+        let result = self.compact_store(path, min_waste_percent, sink, cancel);
+        match &result {
+            Ok(0) => {}
+            Ok(_) => self.record("compact", path, "done", (before, taken()), started, ""),
+            Err(error) if error.is_cancelled() || matches!(error, Error::Busy(_)) => {}
+            Err(error) => self.record("compact", path, "failed", (0, 0), started, &state::failure_detail(error)),
+        }
+        result
+    }
+
+    fn compact_store(&self, path: &Path, min_waste_percent: Option<u8>, sink: &dyn ProgressSink, cancel: &CancelToken) -> Result<u64> {
         let short = || {
             slimmy_platform::volumes::volume_for(&self.volumes(), path)
                 .is_some_and(|volume| volume.short_of_space(self.config.automation.disk_pressure_percent))

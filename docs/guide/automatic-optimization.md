@@ -18,7 +18,7 @@ slimmy daemon install          # start the daemon with your session
 
 Automatic work is limited by design ([ADR 0012](../adr/0012-automation-never-deletes.md)):
 
-* **It never deletes anything.** Plans built by the daemon contain compression and
+* **It never deletes a file.** Plans built by the daemon contain compression and
   deduplication only. Deleting needs a decision from you, for each item.
 * **It only acts below approved folders** (`automation.approved_paths`), and never on
   protected ones.
@@ -35,6 +35,23 @@ Automatic work is limited by design ([ADR 0012](../adr/0012-automation-never-del
 
 Deduplication across files uses an [experimental backend](./backends.md) and only runs when
 `compression.experimental_backends` is on.
+
+## Giving space back
+
+A store keeps the blocks of deleted and rewritten files until it is compacted. The daemon does it
+for you, **even when automatic optimization is off**: it only concerns folders you already let
+Slimmy manage, and it changes none of their files
+([ADR 0017](../adr/0017-automatic-compaction.md)).
+
+* It looks every hour, and compacts the stores of which at least 30 % and 1 GiB is waste. When
+  the disk is almost full, it looks every ten minutes, and 10 % and 64 MiB are enough.
+* Folders stay mounted and usable. A folder still mounted by an older version is left alone until
+  it is mounted again (after a restart of the computer, for example).
+* It waits, or stops where it is, in the same cases as an automatic run (see below).
+
+`automation.compact = false` turns it off, as does **Settings → Automation**. The thresholds are
+`automation.compact_waste_percent` and `automation.compact_waste_bytes`. `slimmy compact` does it
+right away.
 
 ## When it runs
 

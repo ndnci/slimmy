@@ -106,7 +106,9 @@ its limits.
 * Creating and deleting many small files is slower than on the bare filesystem. Measure your
   own workload with [the benchmarks](../benchmarks/) before approving folders you rebuild all
   day.
-* Space freed by deleted or rewritten files is given back by `slimmy compact`, which rewrites
+* Space freed by deleted or rewritten files is given back
+  [automatically](./automatic-optimization.md#giving-space-back) once there is enough of it, or
+  right away by `slimmy compact`, which rewrites
   the parts of the store that are at least half waste, starting with the emptiest. When the
   disk is almost full the limit is 10 %; `--min-waste <percent>` sets another one. You can stop
   it at any time: what it gave back stays so, and the next run goes on from there.

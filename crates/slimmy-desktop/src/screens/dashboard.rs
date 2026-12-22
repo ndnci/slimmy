@@ -182,7 +182,10 @@ fn chart(view: &View, cx: &App) -> impl IntoElement {
     let data = view.data().expect("data");
     let i18n = i18n(cx);
     // Net space over time: what each operation saved or freed, minus what restorations gave back.
-    let mut entries: Vec<_> = data.history.iter().filter(|h| h.outcome == "done" && h.physical_before != h.physical_after).collect();
+    // A compaction is neither: it undoes growth that this chart never showed.
+    let counts = |kind: &str| kind != "compact";
+    let mut entries: Vec<_> =
+        data.history.iter().filter(|h| h.outcome == "done" && h.physical_before != h.physical_after && counts(&h.kind)).collect();
     entries.sort_by_key(|h| h.at);
     let mut total = 0i64;
     let mut points: Vec<(i64, f64)> = Vec::new();

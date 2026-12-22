@@ -1,6 +1,6 @@
 # 0012 — Automatic work never deletes
 
-**Status:** accepted
+**Status:** accepted, completed by [0017](./0017-automatic-compaction.md)
 
 ## Context
 
