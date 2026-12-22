@@ -50,7 +50,7 @@ pub fn render(view: &View, cx: &App) -> AnyElement {
     let total: u64 = volumes.iter().map(|v| v.total).sum();
     let free: u64 = volumes.iter().map(|v| v.available).sum();
     let managed_disk: u64 = data.managed.iter().map(|m| m.disk_bytes).sum();
-    let managed_logical: u64 = data.managed.iter().map(|m| m.origin.logical_bytes).sum();
+    let now = slimmy_engine::CurrentSavings::of(&data.managed);
     let remaining = scan.map(|s| s.estimate.compression + s.estimate.dedup);
     let optimized_projects =
         scan.map_or(0, |s| s.projects.iter().filter(|p| data.managed.iter().any(|m| m.origin.path.starts_with(&p.root))).count());
@@ -73,8 +73,18 @@ pub fn render(view: &View, cx: &App) -> AnyElement {
             Some(f(
                 cx,
                 "desk-stat-managed-detail",
-                &[("count", (data.managed.len() as u64).into()), ("size", i18n.bytes(managed_logical).as_str().into())],
+                &[("count", (data.managed.len() as u64).into()), ("size", i18n.bytes(now.content_bytes).as_str().into())],
             )),
+            cx,
+        )))
+        .child(cell(13., cx).child(ui::stat(
+            t(cx, if now.gain_bytes < 0 { "desk-stat-loss" } else { "desk-stat-gain" }),
+            if now.measured > 0 { i18n.bytes(now.gain_bytes.unsigned_abs()).into() } else { dash.clone() },
+            Some(if now.unknown > 0 {
+                f(cx, "status-unmeasured", &[("count", (now.unknown as u64).into())])
+            } else {
+                f(cx, "desk-stat-gain-detail", &[("size", i18n.bytes(now.waste_bytes).as_str().into())])
+            }),
             cx,
         )))
         .child(cell(13., cx).child(ui::stat(
@@ -170,11 +180,30 @@ pub fn render(view: &View, cx: &App) -> AnyElement {
             )
         })
         .child(stats)
+        .when_some(waste_notice(view, cx), |el, c| el.child(c))
         .when_some(ready_card, |el, c| el.child(c))
         .when_some(tunings(view, cx), |el, c| el.child(c))
         .child(grid().child(cell(24., cx).child(chart(view, cx))).child(cell(18., cx).child(ecosystems(view, cx))))
         .child(grid().child(cell(18., cx).child(health(view, cx))).child(cell(24., cx).child(recent(view, cx))))
         .into_any_element()
+}
+
+/// The stores hold more waste than usual: say so, and offer to give it back.
+pub fn waste_notice(view: &View, cx: &App) -> Option<Div> {
+    let data = view.data()?;
+    let i18n = i18n(cx);
+    let now = slimmy_engine::CurrentSavings::of(&data.managed);
+    if !now.suggests_compaction() {
+        return None;
+    }
+    let title = if now.gain_bytes < 0 {
+        f(cx, "status-loss-now", &[("size", i18n.bytes(now.gain_bytes.unsigned_abs()).as_str().into())])
+    } else {
+        f(cx, "status-waste", &[("size", i18n.bytes(now.waste_bytes).as_str().into())])
+    };
+    let compact = view.act(|s, cx| s.compact(cx));
+    let action = button("compact-now", t(cx, "desk-compact")).primary().icon("bolt").disabled(view.s.busy()).on_click(compact);
+    Some(ui::notice(theme(cx).warning, "alert", title, Some(t(cx, "desk-compact-detail")), cx).items_center().child(div().flex_none().child(action)))
 }
 
 /// Cumulative measured savings over time, from the history.

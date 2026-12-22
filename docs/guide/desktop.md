@@ -64,7 +64,7 @@ you start the optimization:
 
 | Screen | Shortcut | What it shows |
 |---|---|---|
-| Dashboard | <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>1</kbd> | Space saved (measured), disk usage, the daemon's state, the largest opportunities |
+| Dashboard | <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>1</kbd> | Space saved now (measured), what can be given back, disk usage, the daemon's state, the largest opportunities |
 | Projects | <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>2</kbd> | Projects and caches found, approval and protection, managed folders and their restoration |
 | Docker | <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>3</kbd> | Images, containers, volumes, networks and build cache, with what protects each one |
 | Storage | <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>4</kbd> | Volumes, the storage methods available on each, managed folders and their stores |

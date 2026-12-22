@@ -136,7 +136,16 @@ scan-next-step = Mit „slimmy optimize --dry-run“ sehen Sie den Plan, mit „
 
 ## Status
 
-status-saved = Bisher gespart: { $size }
+status-saved = Insgesamt über die Zeit, jeweils damals gemessen: { $size }
+status-gain-now = Derzeit gesparter Platz: { $size }
+status-loss-now = Die Speicher belegen { $size } mehr als ihre Dateien
+status-unmeasured = { $count ->
+    [one] 1 Ordner ist nicht mitgezählt: Er ist nicht eingehängt oder wurde von einer älteren Slimmy-Version eingehängt.
+   *[other] { $count } Ordner sind nicht mitgezählt: Sie sind nicht eingehängt oder wurden von einer älteren Slimmy-Version eingehängt.
+}
+status-store-bigger = { $path } belegt { $disk } für { $content } an Dateien
+status-waste = Bis zu { $size } können zurückgegeben werden
+status-compact-hint = `slimmy compact --all` gibt ihn sofort zurück; der Dienst tut es von selbst, sobald es sich lohnt.
 status-saved-detail = Kompression { $compression }, Deduplizierung { $dedup }
 status-freed-cleanup = durch Löschen wiederherstellbarer Inhalte freigegeben: { $size }
 status-managed = { $count ->
@@ -797,6 +806,8 @@ desk-job-fix-access = Ordner werden zurückgegeben
 desk-job-restore = Wiederherstellung läuft
 desk-job-repair = Reparatur läuft
 desk-job-verify = Prüfung läuft
+desk-job-compact = Platz wird zurückgegeben
+desk-job-compact-failed = Der Platz konnte nicht zurückgegeben werden
 desk-job-docker = Docker wird analysiert
 desk-job-docker-cleanup = Docker wird aufgeräumt
 desk-job-docker-cache-prune = Build-Cache wird bereinigt
@@ -916,7 +927,10 @@ desk-stat-managed-detail = { $count ->
     [one] { $count } Verzeichnis mit { $size }
    *[other] { $count } Verzeichnisse mit { $size }
 }
-desk-stat-saved = Gespart
+desk-stat-saved = Insgesamt über die Zeit
+desk-stat-gain = Derzeit gespart
+desk-stat-loss = Derzeit verloren
+desk-stat-gain-detail = bis zu { $size } können zurückgegeben werden
 desk-stat-saved-detail = Komprimierung { $compression }, Teilen { $dedup }, gemessen
 desk-stat-freed = Durch Löschen freigegeben
 desk-stat-freed-detail = wiederherstellbare Inhalte, die Sie löschen ließen
@@ -1124,6 +1138,10 @@ desk-no-volumes-detail = Slimmy konnte die eingehängten Dateisysteme nicht aufl
 desk-managed-title = Verwaltete Verzeichnisse
 desk-content = Inhalt
 desk-verify = Prüfen
+desk-compact = Verdichten
+desk-compact-detail = Gibt den Platz zurück, den gelöschte und neu geschriebene Dateien in den Speichern noch belegen. Keine Datei ändert sich, und die Ordner bleiben nutzbar.
+desk-compact-done = { $size } zurückgegeben
+desk-compact-nothing = Nichts Lohnendes zurückzugeben
 desk-restore-all = Alles wiederherstellen
 desk-restore-all-body = Jedes verwaltete Verzeichnis wird wieder ein gewöhnliches Verzeichnis. Jedes braucht seine volle Größe an freiem Platz; Verzeichnisse in Gebrauch werden übersprungen.
 desk-fuse-missing = FUSE ist nicht verfügbar: Komprimierte Verzeichnisse können auf diesem Computer nicht bereitgestellt werden.

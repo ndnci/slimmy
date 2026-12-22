@@ -130,7 +130,15 @@ pub fn render(view: &View, cx: &App) -> AnyElement {
             vec![
                 ui::cell(data.show(&m.origin.path), cx),
                 ui::cell_muted(i18n.id("backend", m.origin.backend.id()), cx),
-                ui::cell_muted(i18n.bytes(m.origin.logical_bytes), cx),
+                // The current size; for a folder its filesystem compresses, the one it had then.
+                ui::cell_muted(
+                    match m.content_bytes {
+                        Some(content) => i18n.bytes(content),
+                        None if m.state == "native" => i18n.bytes(m.origin.logical_bytes),
+                        None => "?".into(),
+                    },
+                    cx,
+                ),
                 ui::cell(i18n.bytes(m.disk_bytes), cx),
                 ui::badge(tone, glyph, i18n.id("state", &m.state)).into_any_element(),
             ],
@@ -201,6 +209,13 @@ pub fn render(view: &View, cx: &App) -> AnyElement {
                                         .disabled(busy || empty)
                                         .description(t(cx, "verify-offline-note"))
                                         .on_click(verify),
+                                )
+                                .child(
+                                    button("compact", t(cx, "desk-compact"))
+                                        .icon("bolt")
+                                        .disabled(busy || empty)
+                                        .description(t(cx, "desk-compact-detail"))
+                                        .on_click(view.act(|s, cx| s.compact(cx))),
                                 )
                                 .child(
                                     button("restore-all", t(cx, "desk-restore-all"))

@@ -58,7 +58,64 @@ pub struct ManagedStatus {
     pub state: String,
     /// Bytes the container occupies on disk now.
     pub disk_bytes: u64,
+    /// Current size of the files. `None` when it could not be read: the directory is not
+    /// mounted, or an older version mounted it.
+    #[serde(default)]
+    pub content_bytes: Option<u64>,
+    /// Part of `disk_bytes` that no file uses any more, which a compaction gives back.
+    #[serde(default)]
+    pub waste_bytes: Option<u64>,
 }
+
+/// What the stores bring right now, as opposed to [`Totals`], which adds up what each operation
+/// saved at the time.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CurrentSavings {
+    /// Current size of the files, and what they take on disk, over the directories measured.
+    pub content_bytes: u64,
+    pub disk_bytes: u64,
+    /// Part of `disk_bytes` that a compaction gives back.
+    pub waste_bytes: u64,
+    /// `content_bytes - disk_bytes`: negative when the stores take more than the files would.
+    pub gain_bytes: i64,
+    pub measured: usize,
+    /// Directories in a store whose content could not be read, and that are not counted.
+    pub unknown: usize,
+}
+
+impl CurrentSavings {
+    pub fn of(managed: &[ManagedStatus]) -> CurrentSavings {
+        let mut all = CurrentSavings::default();
+        for m in managed.iter().filter(|m| m.state != "native") {
+            let Some(content) = m.content_bytes else {
+                all.unknown += 1;
+                continue;
+            };
+            all.measured += 1;
+            all.content_bytes += content;
+            all.disk_bytes += m.disk_bytes;
+            all.waste_bytes += m.waste_bytes.unwrap_or(0);
+        }
+        all.gain_bytes = all.content_bytes as i64 - all.disk_bytes as i64;
+        all
+    }
+
+    /// Whether compacting is worth a suggestion: the stores take more than their files would, or
+    /// enough of them is waste.
+    pub fn suggests_compaction(&self) -> bool {
+        self.waste_bytes >= SUGGESTED_WASTE_BYTES && (self.gain_bytes < 0 || self.waste_bytes >= 1 << 30 || self.waste_bytes * 2 >= self.disk_bytes)
+    }
+}
+
+impl ManagedStatus {
+    /// The store takes noticeably more than the files it holds.
+    pub fn bigger_than_content(&self) -> bool {
+        self.state != "native" && self.content_bytes.is_some_and(|content| self.disk_bytes > content + SUGGESTED_WASTE_BYTES)
+    }
+}
+
+/// Waste below this is normal: it is not worth a word.
+const SUGGESTED_WASTE_BYTES: u64 = 64 << 20;
 
 pub struct Engine {
     pub layout: Layout,
@@ -212,7 +269,7 @@ impl Engine {
         if managed.is_empty() {
             return;
         }
-        let shares = store_shares(&managed);
+        let shares = store_shares(&managed, &Default::default());
         let fix = |target: &mut slimmy_core::model::Target| {
             if let Some(m) = managed.iter().find(|m| m.origin.path == target.path) {
                 target.managed = true;
@@ -281,7 +338,8 @@ impl Engine {
     pub fn managed(&self) -> Vec<ManagedStatus> {
         let volumes = self.volumes();
         let all = managed::list(&self.layout, &volumes, self.uid);
-        let shares = store_shares(&all);
+        let current = current_sizes(&all);
+        let shares = store_shares(&all, &current);
         all.into_iter()
             .map(|m| {
                 let state = if !m.is_store() {
@@ -297,7 +355,8 @@ impl Engine {
                     }
                 };
                 let disk_bytes = shares.get(&m.origin.path).copied().unwrap_or(0);
-                ManagedStatus { origin: m.origin, location: m.location, state: state.to_string(), disk_bytes }
+                let (content_bytes, waste_bytes) = current.get(&m.origin.path).map_or((None, None), |c| (Some(c.content), Some(c.waste)));
+                ManagedStatus { origin: m.origin, location: m.location, state: state.to_string(), disk_bytes, content_bytes, waste_bytes }
             })
             .collect()
     }
@@ -591,23 +650,71 @@ impl Engine {
     }
 }
 
+struct Current {
+    content: u64,
+    waste: u64,
+}
+
+/// What the processes serving the managed directories say about them, by directory. The waste
+/// of a shared store is split like its size, see [`store_shares`].
+#[cfg(target_os = "linux")]
+fn current_sizes(all: &[Managed]) -> std::collections::HashMap<PathBuf, Current> {
+    use std::collections::HashMap;
+    let mut stores: HashMap<PathBuf, Vec<&Managed>> = HashMap::new();
+    for m in all.iter().filter(|m| m.is_store()) {
+        stores.entry(m.store_dir()).or_default().push(m);
+    }
+    let ask = |store: &Path, users: &[&Managed]| -> Result<Vec<(PathBuf, Current)>> {
+        let Some(mut client) = Client::connect_within(store, Some(Duration::from_secs(5)))? else { return Ok(Vec::new()) };
+        let space: slimmy_storage::store::Space = client.call(&Request::Space, &mut |_, _| Ok(()))?;
+        let mut sizes = Vec::new();
+        for m in users {
+            let content = match m.origin.group {
+                None => space.content_bytes,
+                Some(_) => client.call(&Request::MemberContent { member: m.origin.id.clone() }, &mut |_, _| Ok(()))?,
+            };
+            sizes.push((m.origin.path.clone(), content));
+        }
+        let weight: u64 = sizes.iter().map(|(_, content)| content.max(&1)).sum();
+        let share = |content: u64| (u128::from(space.waste_bytes) * u128::from(content.max(1)) / u128::from(weight.max(1))) as u64;
+        Ok(sizes.into_iter().map(|(path, content)| (path, Current { content, waste: share(content) })).collect())
+    };
+    std::thread::scope(|scope| {
+        let ask = &ask;
+        let asked: Vec<_> = stores.iter().map(|(store, users)| scope.spawn(move || ask(store, users).unwrap_or_default())).collect();
+        asked.into_iter().flat_map(|thread| thread.join().unwrap_or_default()).collect()
+    })
+}
+
+#[cfg(not(target_os = "linux"))]
+fn current_sizes(_: &[Managed]) -> std::collections::HashMap<PathBuf, Current> {
+    Default::default()
+}
+
 /// The space each managed directory takes on disk, measured: its store, or for directories that
-/// share a store, that store split between them in proportion to their size.
-fn store_shares(all: &[Managed]) -> std::collections::HashMap<PathBuf, u64> {
+/// share a store, that store split between them in proportion to their size (the current one
+/// when all of them are known, else the one they had when they moved in).
+fn store_shares(all: &[Managed], current: &std::collections::HashMap<PathBuf, Current>) -> std::collections::HashMap<PathBuf, u64> {
     use std::collections::HashMap;
     let mut measured: HashMap<PathBuf, u64> = HashMap::new();
     let mut weights: HashMap<PathBuf, u64> = HashMap::new();
+    let unknown: std::collections::HashSet<PathBuf> =
+        all.iter().filter(|m| m.is_store() && !current.contains_key(&m.origin.path)).map(Managed::store_dir).collect();
+    let weight_of = |m: &Managed| {
+        let now = current.get(&m.origin.path).filter(|_| !unknown.contains(&m.store_dir()));
+        now.map_or(m.origin.logical_bytes, |now| now.content).max(1)
+    };
     for m in all.iter().filter(|m| m.is_store()) {
         let store = m.store_dir();
         measured.entry(store.clone()).or_insert_with(|| fingerprint(&store, &CancelToken::new()).map(|f| f.physical).unwrap_or(0));
-        *weights.entry(store).or_default() += m.origin.logical_bytes.max(1);
+        *weights.entry(store).or_default() += weight_of(m);
     }
     all.iter()
         .filter(|m| m.is_store())
         .map(|m| {
             let store = m.store_dir();
             let (total, weight) = (measured[&store], weights[&store]);
-            let share = (u128::from(total) * u128::from(m.origin.logical_bytes.max(1)) / u128::from(weight.max(1))) as u64;
+            let share = (u128::from(total) * u128::from(weight_of(m)) / u128::from(weight.max(1))) as u64;
             (m.origin.path.clone(), share)
         })
         .collect()

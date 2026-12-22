@@ -136,7 +136,16 @@ scan-next-step = Esegui «slimmy optimize --dry-run» per vedere il piano, o «s
 
 ## Stato
 
-status-saved = Risparmiato finora: { $size }
+status-saved = Totale nel tempo, misurato a ogni operazione: { $size }
+status-gain-now = Spazio risparmiato in questo momento: { $size }
+status-loss-now = Gli archivi occupano { $size } in più dei loro file
+status-unmeasured = { $count ->
+    [one] 1 cartella non è conteggiata: non è montata, o l’ha montata una versione precedente di Slimmy.
+   *[other] { $count } cartelle non sono conteggiate: non sono montate, o le ha montate una versione precedente di Slimmy.
+}
+status-store-bigger = { $path } occupa { $disk } per { $content } di file
+status-waste = Si possono recuperare fino a { $size }
+status-compact-hint = `slimmy compact --all` lo restituisce subito; il servizio lo fa da solo quando ce n’è abbastanza.
 status-saved-detail = compressione { $compression }, deduplicazione { $dedup }
 status-freed-cleanup = liberato eliminando contenuto rigenerabile: { $size }
 status-managed = { $count ->
@@ -797,6 +806,8 @@ desk-job-fix-access = Restituzione delle cartelle
 desk-job-restore = Ripristino in corso
 desk-job-repair = Riparazione in corso
 desk-job-verify = Verifica in corso
+desk-job-compact = Restituzione dello spazio
+desk-job-compact-failed = Non è stato possibile restituire lo spazio
 desk-job-docker = Analisi di Docker
 desk-job-docker-cleanup = Pulizia di Docker
 desk-job-docker-cache-prune = Sfoltimento della cache di build
@@ -916,7 +927,10 @@ desk-stat-managed-detail = { $count ->
     [one] { $count } cartella con { $size }
    *[other] { $count } cartelle con { $size }
 }
-desk-stat-saved = Risparmiato
+desk-stat-saved = Totale nel tempo
+desk-stat-gain = Risparmio attuale
+desk-stat-loss = Perdita attuale
+desk-stat-gain-detail = fino a { $size } recuperabili
 desk-stat-saved-detail = compressione { $compression }, condivisione { $dedup }, misurati
 desk-stat-freed = Liberato eliminando
 desk-stat-freed-detail = contenuto rigenerabile che hai scelto di eliminare
@@ -1124,6 +1138,10 @@ desk-no-volumes-detail = Slimmy non è riuscito a elencare i file system montati
 desk-managed-title = Cartelle gestite
 desk-content = Contenuto
 desk-verify = Verifica
+desk-compact = Compatta
+desk-compact-detail = Restituisce lo spazio che i file eliminati o riscritti occupano ancora negli archivi. Nessun file cambia e le cartelle restano utilizzabili.
+desk-compact-done = { $size } recuperati
+desk-compact-nothing = Niente che valga la pena recuperare
 desk-restore-all = Ripristina tutto
 desk-restore-all-body = Ogni cartella gestita torna a essere una cartella normale. Ognuna richiede tutta la sua dimensione libera su disco; le cartelle in uso vengono saltate.
 desk-fuse-missing = FUSE non è disponibile: le cartelle compresse non possono essere servite su questo computer.

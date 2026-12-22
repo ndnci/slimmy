@@ -72,6 +72,10 @@ pub enum Request {
     Stats,
     /// What the store holds, takes and wastes: see `Store::space`.
     Space,
+    /// Current size of the files of a member.
+    MemberContent {
+        member: String,
+    },
     /// Reclaim the blocks no member uses any more, from the segments of which at least
     /// `min_waste_percent` is garbage. Progress is reported to those who give it.
     Gc {
@@ -138,6 +142,12 @@ impl Client {
     /// it, or when the one there is on its way out and takes no more requests: the store is
     /// then about to be free for the caller to open.
     pub fn connect(store_dir: &Path) -> Result<Option<Client>> {
+        Self::connect_within(store_dir, None)
+    }
+
+    /// Like [`Client::connect`], for questions not worth waiting for: whatever takes longer than
+    /// `patience` fails.
+    pub fn connect_within(store_dir: &Path, patience: Option<std::time::Duration>) -> Result<Option<Client>> {
         use std::os::linux::net::SocketAddrExt;
         use std::os::unix::net::{SocketAddr, UnixStream};
         let address = SocketAddr::from_abstract_name(socket_name(store_dir).as_bytes()).map_err(|e| Error::io("control socket name", e))?;
@@ -149,6 +159,7 @@ impl Client {
         if peer_uid(&stream) != Some(slimmy_platform::current_uid()) {
             return Err(Error::Refused("the process listening for this store belongs to another user".into()));
         }
+        stream.set_read_timeout(patience).map_err(|e| Error::io("control socket", e))?;
         let reader = std::io::BufReader::new(stream.try_clone().map_err(|e| Error::io("control socket", e))?);
         let mut client = Client { writer: stream, reader };
         match client.call::<String>(&Request::Ping, &mut |_, _| Ok(())) {
@@ -308,6 +319,10 @@ pub fn execute(store: &slimmy_storage::shared::SharedStore, request: &Request, p
         Request::MemberStats { member } => json(&shared::member_stats(&tree, member)?),
         Request::Stats => json(&store.with(|s| s.stats())??),
         Request::Space => json(&store.with(|s| s.space())??),
+        Request::MemberContent { member } => {
+            let root = root(&tree, member)?;
+            json(&store.with(|s| s.content_below(root))??)
+        }
         Request::Gc { min_waste_percent } => {
             json(&compact(store, min_waste_percent.unwrap_or(slimmy_storage::store::DEFAULT_MIN_WASTE_PERCENT), &mut |_| progress(0, Path::new("")))?)
         }

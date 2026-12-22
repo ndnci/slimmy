@@ -357,6 +357,8 @@ fn optimize_asks_first_then_compresses_and_restore_gives_the_directory_back() {
     assert_eq!(checksum(&modules), before, "the files read the same through the store");
 
     let status = world.json(&["status"]);
+    assert!(status["current"]["gain_bytes"].as_i64().unwrap() > 0 && status["current"]["measured"] == 1, "{status}");
+    assert!(world.ok(&["status"]).contains("Space saved right now"));
     assert_eq!(status["managed"][0]["state"], "mounted");
     assert_eq!(status["totals"]["saved_compression"], saved);
     assert!(Command::new("fusermount3").arg("-u").arg(&modules).status().unwrap().success());

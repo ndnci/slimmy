@@ -988,6 +988,10 @@ pub fn outcome(view: &View, cx: &App) -> Option<AnyElement> {
                 (!failed.is_empty()).then(|| failed.join("\n").into()),
             )
         }
+        Finished::Compact(results) => {
+            let (title, failed) = compacted(results, |p| view.show_path(p), cx);
+            (if failed.is_some() { t_.warning } else { t_.success }, if failed.is_some() { "alert" } else { "check" }, title, failed)
+        }
         Finished::Verify(results) => {
             let damaged: Vec<String> = results
                 .iter()
@@ -1055,4 +1059,20 @@ pub fn error_text(e: &slimmy_core::Error, cx: &App) -> SharedString {
 /// The toggled state for a boolean, for accessible checkable rows.
 pub fn toggled(on: bool) -> Toggled {
     if on { Toggled::True } else { Toggled::False }
+}
+
+/// What a compaction gave back, and the folders it could not deal with.
+pub fn compacted(
+    results: &[(std::path::PathBuf, Result<u64, String>)],
+    show: impl Fn(&std::path::Path) -> String,
+    cx: &App,
+) -> (SharedString, Option<SharedString>) {
+    let given_back: u64 = results.iter().filter_map(|(_, r)| r.as_ref().ok()).sum();
+    let failed: Vec<String> = results.iter().filter_map(|(p, r)| r.as_ref().err().map(|e| format!("{}: {e}", show(p)))).collect();
+    let title = if given_back > 0 {
+        f(cx, "desk-compact-done", &[("size", i18n(cx).bytes(given_back).as_str().into())])
+    } else {
+        t(cx, "desk-compact-nothing")
+    };
+    (title, (!failed.is_empty()).then(|| failed.join("\n").into()))
 }

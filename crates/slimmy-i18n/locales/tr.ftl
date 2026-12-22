@@ -115,7 +115,13 @@ scan-next-step = Planı görmek için “slimmy optimize --dry-run”, uygulamak
 
 ## Durum
 
-status-saved = Şimdiye kadar kazanılan: { $size }
+status-saved = Zaman içinde toplam, her işlemde ölçülen: { $size }
+status-gain-now = Şu anda kazanılan alan: { $size }
+status-loss-now = Depolar, dosyalarından { $size } fazla yer kaplıyor
+status-unmeasured = { $count } klasör sayılmadı: bağlı değil veya Slimmy’nin eski bir sürümü bağladı.
+status-store-bigger = { $path }, { $content } dosya için { $disk } yer kaplıyor
+status-waste = { $size } kadar alan geri verilebilir
+status-compact-hint = `slimmy compact --all` hemen geri verir; yeterince birikince hizmet bunu kendiliğinden yapar.
 status-saved-detail = sıkıştırma { $compression }, tekilleştirme { $dedup }
 status-freed-cleanup = yeniden üretilebilir içerik silinerek açılan alan: { $size }
 status-managed = { $count } yönetilen dizin, { $served } tanesi kullanılabilir
@@ -710,6 +716,8 @@ desk-job-fix-access = Klasörler size geri veriliyor
 desk-job-restore = Geri yükleniyor
 desk-job-repair = Onarılıyor
 desk-job-verify = Doğrulanıyor
+desk-job-compact = Alan geri veriliyor
+desk-job-compact-failed = Alan geri verilemedi
 desk-job-docker = Docker analiz ediliyor
 desk-job-docker-cleanup = Docker temizleniyor
 desk-job-docker-cache-prune = Derleme önbelleği küçültülüyor
@@ -829,7 +837,10 @@ desk-stat-managed-detail = { $count ->
     [one] { $size } içeren { $count } klasör
    *[other] { $size } içeren { $count } klasör
 }
-desk-stat-saved = Kazanılan
+desk-stat-saved = Zaman içinde toplam
+desk-stat-gain = Şu anki kazanç
+desk-stat-loss = Şu anki kayıp
+desk-stat-gain-detail = { $size } kadarı geri verilebilir
 desk-stat-saved-detail = sıkıştırma { $compression }, paylaşım { $dedup }, ölçüldü
 desk-stat-freed = Silinerek boşaltılan
 desk-stat-freed-detail = silmeyi seçtiğiniz yeniden üretilebilir içerik
@@ -1037,6 +1048,10 @@ desk-no-volumes-detail = Slimmy bağlı dosya sistemlerini listeleyemedi.
 desk-managed-title = Yönetilen klasörler
 desk-content = İçerik
 desk-verify = Doğrula
+desk-compact = Sıkıştırıp düzenle
+desk-compact-detail = Silinen ve yeniden yazılan dosyaların depolarda hâlâ kapladığı alanı geri verir. Hiçbir dosya değişmez, klasörler kullanılabilir kalır.
+desk-compact-done = { $size } geri verildi
+desk-compact-nothing = Geri vermeye değer bir şey yok
 desk-restore-all = Tümünü geri yükle
 desk-restore-all-body = Her yönetilen klasör yeniden normal bir klasör olur. Her biri diskte kendi boyutu kadar boş alan gerektirir; kullanımdaki klasörler atlanır.
 desk-fuse-missing = FUSE kullanılamıyor: sıkıştırılmış klasörler bu bilgisayarda sunulamaz.

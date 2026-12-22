@@ -119,11 +119,22 @@ its limits.
   their file operations wait until it is done.
 
 ```sh
-slimmy compression status          # managed folders, methods, measured savings
+slimmy compression status          # managed folders, methods, current savings
 slimmy verify --all
 slimmy compact --all
 slimmy projects restore <path>     # back to an ordinary folder
 ```
+
+## What it really saves
+
+`slimmy status` and the dashboard compare what the managed folders hold **now** with what their
+stores take **now**. The figure can be negative: a folder that is rewritten a lot can leave more
+waste behind than compression saves. Slimmy then says so, says how much space a compaction gives
+back, and names the stores that take more than their files.
+
+The total added up over time is still there, as a history: each operation counts with what it saved
+at the time, whatever became of the folder since. A folder that is not mounted, or that an older
+version mounted, cannot be measured: it is left out and Slimmy says how many there are.
 
 ## Estimates and measurements
 
