@@ -87,7 +87,12 @@ impl SegmentWriter {
 
     pub fn flush(&mut self) -> Result<()> {
         if !self.buffer.is_empty() {
-            self.file.write_all(&self.buffer).ctx("segment write")?;
+            if let Err(e) = self.file.write_all(&self.buffer) {
+                // A full disk may take the beginning only: the next attempt starts over, from
+                // the position every block was given.
+                let _ = self.file.set_len(self.flushed);
+                return Err(e).ctx("segment write");
+            }
             self.flushed += self.buffer.len() as u64;
             self.buffer.clear();
         }

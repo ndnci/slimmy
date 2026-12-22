@@ -82,6 +82,7 @@ fontdb
 Fopen
 frsize
 FSCTL
+FSIZE
 fsmeta
 fsops
 fsyncdir
@@ -91,6 +92,7 @@ fuser
 fusermount
 getgrgid
 getpeereid
+getrlimit
 getrusage
 getxattr
 ghcup
@@ -227,6 +229,8 @@ replacen
 resvg
 reuid
 revents
+rlim
+rlimit
 rmeta
 rsvg
 rusage
@@ -242,6 +246,7 @@ Segoe
 selfcheck
 selinuxfs
 setpriv
+setrlimit
 setsid
 setxattr
 sigaddset
