@@ -1055,6 +1055,10 @@ impl slimmy_engine::Elevate for CountingElevate {
         self.0.lock().unwrap().push(paths.to_vec());
         Ok(())
     }
+
+    fn trim(&self, _: bool) -> slimmy_core::Result<()> {
+        Ok(())
+    }
 }
 
 /// Several directories are given back in one run; the administrator is not asked when every

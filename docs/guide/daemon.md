@@ -6,6 +6,8 @@
 * finishes or undoes any operation a crash interrupted, as soon as it starts;
 * watches the folders you approved and runs [automatic optimization](./automatic-optimization.md);
 * warns you when a volume runs short of space;
+* counts what is written to the disks each day and warns you when one
+  [wears out too fast](./disks.md);
 * answers the CLI and the desktop application over a local socket
   ([protocol](../reference/protocol.md)).
 

@@ -65,6 +65,7 @@ The configuration rejects `privacy.telemetry = true`. Read the [threat model](..
 
 ### Does it need root?
 
-No. Everything runs as your user. A few optional steps need an administrator, and Slimmy only
-shows them: installing the `fuse3` package, writing `/etc/docker/daemon.json`, and enabling
-lingering for a server user.
+No. Everything runs as your user. A few optional steps need an administrator. Slimmy only shows
+installing the `fuse3` package, writing `/etc/docker/daemon.json`, and enabling lingering for a
+server user. Two things it can start when you ask, and the system then asks for the password itself:
+giving back a folder that belongs to another user, and [TRIM](./disks.md#trim).

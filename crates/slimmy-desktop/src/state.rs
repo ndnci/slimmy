@@ -12,7 +12,7 @@ use slimmy_core::model::{ScanMode, ScanReport, Volume};
 use slimmy_core::plan::{ActionKind, ApplyReport, Plan};
 use slimmy_core::{CancelToken, Config, Error, Progress, ProgressSink, Result};
 use slimmy_docker::{CleanupOptions, CleanupPlan, DockerReport};
-use slimmy_engine::{DetachedStore, Engine, HistoryEntry, Layout, ManagedStatus, Migration, MountState, PlanOptions, Totals, Tuning};
+use slimmy_engine::{DetachedStore, Disks, Engine, HistoryEntry, Layout, ManagedStatus, Migration, MountState, PlanOptions, Totals, Tuning};
 use slimmy_i18n::{Arg, I18n};
 use slimmy_ipc::{Client, DaemonStatus, Request, Response};
 use std::collections::{HashMap, HashSet};
@@ -83,6 +83,7 @@ pub enum Daemon {
 #[derive(Clone)]
 pub struct Data {
     pub volumes: Vec<Volume>,
+    pub disks: Disks,
     pub managed: Vec<ManagedStatus>,
     /// Folders that would be better off without a store.
     pub rewritten: Vec<slimmy_engine::Rewritten>,
@@ -169,11 +170,27 @@ fn log_tail(path: &Path, lines: usize) -> Vec<String> {
     all.iter().rev().take(lines).rev().map(|l| l.to_string()).collect()
 }
 
+/// The disks change slowly and asking about them starts a few processes: ask again after ten
+/// minutes, or when `fresh`.
+fn disks(engine: &Engine, fresh: bool) -> Disks {
+    static LAST: std::sync::Mutex<Option<(Instant, Disks)>> = std::sync::Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    match &*last {
+        Some((at, disks)) if !fresh && at.elapsed() < Duration::from_secs(600) => disks.clone(),
+        _ => {
+            let disks = engine.disks();
+            *last = Some((Instant::now(), disks.clone()));
+            disks
+        }
+    }
+}
+
 pub fn load() -> Result<Data> {
     let engine = Engine::open(Layout::user())?;
     let daemon = daemon_status(&engine.layout);
     Ok(Data {
         volumes: engine.volumes(),
+        disks: disks(&engine, false),
         managed: engine.managed(),
         rewritten: engine.rewritten(slimmy_platform::now()),
         totals: engine.totals()?,
@@ -205,6 +222,7 @@ pub enum JobKind {
     Repair,
     Verify,
     Compact,
+    Trim,
     Docker,
     DockerCleanup,
     DockerCachePrune,
@@ -221,6 +239,7 @@ impl JobKind {
             JobKind::Repair => "repair",
             JobKind::Verify => "verify",
             JobKind::Compact => "compact",
+            JobKind::Trim => "trim",
             JobKind::Docker => "docker",
             JobKind::DockerCleanup => "docker-cleanup",
             JobKind::DockerCachePrune => "docker-cache-prune",
@@ -234,7 +253,7 @@ impl JobKind {
 
     /// Whether it takes the machine-wide job lock, so that it has to wait for the daemon.
     pub fn takes_lock(&self) -> bool {
-        !matches!(self, JobKind::Plan | JobKind::Docker)
+        !matches!(self, JobKind::Plan | JobKind::Docker | JobKind::Trim)
     }
 }
 
@@ -265,6 +284,8 @@ pub enum Finished {
     Verify(Vec<(PathBuf, std::result::Result<Vec<String>, String>)>),
     /// Bytes given back by each folder.
     Compact(Vec<(PathBuf, std::result::Result<u64, String>)>),
+    /// Bytes announced to the disks as free.
+    Trim(u64),
     Docker(Box<DockerReport>),
     DockerCleanup {
         removed: usize,
@@ -1282,6 +1303,17 @@ impl AppState {
                 }
             }
             Finished::Compact(out)
+        });
+    }
+
+    /// The system's own TRIM, now. The system asks for the administrator.
+    pub fn trim(&mut self, cx: &mut Context<Self>) {
+        self.run(JobKind::Trim, cx, |engine, _, _| match engine.trim_disks(true) {
+            Ok(announced) => {
+                disks(engine, true);
+                Finished::Trim(announced)
+            }
+            Err(e) => Finished::Failed(e),
         });
     }
 

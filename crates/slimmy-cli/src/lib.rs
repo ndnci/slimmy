@@ -101,6 +101,7 @@ fn dispatch(ctx: &Ctx, command: Command, i18n_for_help: &I18n) -> Result<Exit> {
         Command::Docker(command) => cmd::docker::docker(ctx, open(ctx)?, command),
         Command::History(args) => cmd::misc::history(ctx, &open(ctx)?, &args),
         Command::Config(command) => cmd::misc::config(ctx, command),
+        Command::Disk { command } => cmd::disk::disk(ctx, &open(ctx)?, command),
         Command::Doctor => cmd::misc::doctor(ctx),
         Command::Update(args) => cmd::update::update(ctx, &args),
         Command::Uninstall(args) => cmd::misc::uninstall(ctx, &open(ctx)?, &args),
@@ -153,8 +154,16 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>) -> i32 {
         quiet: cli.quiet,
         cancel,
     };
+    let frees_space =
+        matches!(cli.command, Command::Optimize(_) | Command::Apply(_) | Command::Compact(_) | Command::Projects(_) | Command::Docker(_));
+    let before = frees_space.then(cmd::disk::FreeSpace::now).flatten();
     match dispatch(&ctx, cli.command, &i18n) {
-        Ok(exit) => exit.code(),
+        Ok(exit) => {
+            if let Some(before) = before {
+                before.hint(&ctx);
+            }
+            exit.code()
+        }
         Err(error) => {
             print_error(&ctx, &error);
             error.exit_code()

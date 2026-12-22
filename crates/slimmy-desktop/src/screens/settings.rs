@@ -505,6 +505,7 @@ fn section(view: &View, key: &str, cx: &App) -> Vec<AnyElement> {
                 out.push(switch(view, "notifications.on_completion", c.notifications.on_completion, false, cx));
                 out.push(switch(view, "notifications.on_error", c.notifications.on_error, false, cx));
                 out.push(switch(view, "notifications.on_disk_pressure", c.notifications.on_disk_pressure, false, cx));
+                out.push(switch(view, "notifications.on_disk_wear", c.notifications.on_disk_wear, false, cx));
                 out.push(switch(view, "notifications.on_cycle_start", c.notifications.on_cycle_start, false, cx));
             }
         }

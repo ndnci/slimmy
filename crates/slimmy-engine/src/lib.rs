@@ -6,6 +6,7 @@
 
 mod access;
 mod apply;
+mod disks;
 mod fingerprint;
 mod layout;
 mod lock;
@@ -17,6 +18,7 @@ mod state;
 mod tune;
 
 pub use apply::External;
+pub use disks::{DiskAlert, DiskStatus, Disks};
 pub use fingerprint::{Fingerprint, fingerprint};
 pub use layout::Layout;
 pub use lock::{JobLock, MOUNT_CHECK};
