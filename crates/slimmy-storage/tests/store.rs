@@ -500,6 +500,72 @@ fn garbage_collection_reclaims_space_and_never_loses_live_blocks() {
     assert_intact(&mut store, &kept);
 }
 
+/// Forget the index, as a damaged one is: only the log and the segments are left.
+fn lose_index(dir: &Path) {
+    for name in ["index.db", "index.db-wal", "index.db-shm"] {
+        let _ = std::fs::remove_file(dir.join("store").join(name));
+    }
+}
+
+#[test]
+fn an_index_lost_after_a_compaction_is_rebuilt_whole() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = StoreOptions { segment_size: 256 * 1024, compression: Settings { codec: Codec::None, level: 1, min_gain_percent: 5 }, ..opts() };
+    let mut store = Store::create(&dir.path().join("store"), options).unwrap();
+    let gone = populate(&mut store, 8);
+    for i in 0..gone.len() {
+        store.unlink(ROOT_INO, format!("file-{i}").as_bytes()).unwrap();
+    }
+    // Written after the files whose blocks go away: later in the log than their records.
+    let late = file(&mut store, ROOT_INO, "late");
+    let data = content(77, 5 * BS as usize);
+    store.write(late, 0, &data).unwrap();
+    assert!(store.gc().unwrap().segments_removed > 0);
+    store.close().unwrap();
+    lose_index(dir.path());
+    let mut store = Store::open(&dir.path().join("store"), options).unwrap();
+    assert_eq!(store.recovery().lost_blocks, 0, "{:?}", store.recovery());
+    assert!(!store.recovery().truncated_log, "{:?}", store.recovery());
+    assert_eq!(store.lookup(ROOT_INO, b"late").expect("the late file").ino, late);
+    assert_eq!(read_all(&mut store, late), data);
+    assert!(store.verify(&mut |_, _| Ok(())).unwrap().is_ok());
+}
+
+/// Slimmy 0.7.0 and older compacted without rewriting the log, which then names blocks that no
+/// segment holds. Those stores must come back whole too.
+#[test]
+fn a_log_naming_removed_blocks_is_replayed_to_its_end() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = StoreOptions { segment_size: 1, ..opts() };
+    let mut store = Store::create(&dir.path().join("store"), options).unwrap();
+    let old = file(&mut store, ROOT_INO, "old");
+    store.write(old, 0, &content(1, 1000)).unwrap();
+    store.sync().unwrap();
+    store.unlink(ROOT_INO, b"old").unwrap();
+    let kept = file(&mut store, ROOT_INO, "kept");
+    store.write(kept, 0, &content(2, 1000)).unwrap();
+    store.sync().unwrap();
+    let hurt = file(&mut store, ROOT_INO, "hurt");
+    store.write(hurt, 0, &content(3, 1000)).unwrap();
+    store.close().unwrap();
+    lose_index(dir.path());
+    // One block per segment, in the order written.
+    std::fs::remove_file(seg_path(&dir.path().join("store"), 1)).unwrap();
+    let mut store = Store::open(&dir.path().join("store"), options).unwrap();
+    assert!(!store.recovery().truncated_log && !store.recovery().lost_data(), "{:?}", store.recovery());
+    assert_eq!(read_all(&mut store, kept), content(2, 1000));
+    assert_eq!(read_all(&mut store, hurt), content(3, 1000));
+    store.close().unwrap();
+
+    // A block that a file still uses is reported, and costs that file only.
+    lose_index(dir.path());
+    std::fs::remove_file(seg_path(&dir.path().join("store"), 2)).unwrap();
+    let mut store = Store::open(&dir.path().join("store"), options).unwrap();
+    assert_eq!((store.recovery().lost_blocks, store.recovery().damaged_inodes.as_slice()), (1, &[kept][..]));
+    assert_eq!(read_all(&mut store, kept), vec![0; 1000]);
+    assert_eq!(read_all(&mut store, hurt), content(3, 1000));
+}
+
 #[test]
 fn a_log_checkpoint_preserves_the_tree() {
     let dir = tempfile::tempdir().unwrap();
@@ -542,6 +608,8 @@ enum Action {
     Truncate { file: usize, size: u64 },
     Flush { file: usize },
     Sync,
+    Compact,
+    LoseIndex,
     Crash,
     Reopen,
     Rename { from: usize, to: usize },
@@ -555,6 +623,8 @@ fn action() -> impl Strategy<Value = Action> {
         2 => (file.clone(), 0u64..300_000).prop_map(|(file, size)| Action::Truncate { file, size }),
         2 => file.clone().prop_map(|file| Action::Flush { file }),
         1 => Just(Action::Sync),
+        1 => Just(Action::Compact),
+        1 => Just(Action::LoseIndex),
         1 => Just(Action::Crash),
         1 => Just(Action::Reopen),
         1 => (file.clone(), 0usize..4).prop_map(|(from, to)| Action::Rename { from, to }),
@@ -570,7 +640,10 @@ proptest! {
     #[test]
     fn random_operations_match_the_model(actions in proptest::collection::vec(action(), 1..40)) {
         let dir = tempfile::tempdir().unwrap();
-        let mut store = new_store(dir.path());
+        // Small segments, so that compaction has some to remove.
+        let options = StoreOptions { segment_size: 32 * 1024, ..opts() };
+        let reopen = |dir: &Path| Store::open(&dir.join("store"), options).unwrap();
+        let mut store = Store::create(&dir.path().join("store"), options).unwrap();
         // name index -> content, as currently visible and as of the last sync.
         let mut live: HashMap<usize, Vec<u8>> = HashMap::new();
         let mut durable: HashMap<usize, Vec<u8>> = HashMap::new();
@@ -604,6 +677,17 @@ proptest! {
                 }
                 Action::Sync => {
                     store.sync().unwrap();
+                    durable = live.clone();
+                }
+                Action::Compact => {
+                    store.gc().unwrap();
+                    durable = live.clone();
+                }
+                Action::LoseIndex => {
+                    store.close().unwrap();
+                    lose_index(dir.path());
+                    store = reopen(dir.path());
+                    prop_assert!(!store.recovery().truncated_log && !store.recovery().lost_data(), "{:?}", store.recovery());
                     durable = live.clone();
                 }
                 Action::Crash => {

@@ -289,9 +289,10 @@ impl Store {
         if removable.is_empty() {
             return Ok(report);
         }
-        // Make the copies and the index durable before any old segment disappears.
+        // Make the copies and the index durable before any old segment disappears, and rewrite
+        // the log, which still names the blocks about to go.
         self.sync()?;
-        self.db.execute_batch("COMMIT; PRAGMA wal_checkpoint(TRUNCATE); BEGIN").map_err(db_err)?;
+        self.checkpoint_log()?;
         for (id, reclaimed) in removable {
             let still_used: i64 = self.db.query_row("SELECT COUNT(*) FROM chunks WHERE seg = ?1", [id as i64], |r| r.get(0)).map_err(db_err)?;
             if still_used > 0 {

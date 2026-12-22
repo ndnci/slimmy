@@ -56,7 +56,8 @@ impl Store {
         let mut failed = false;
         let end = log::replay(&self.dir, |seq, op| {
             if empty || seq > last_seq {
-                if let Err(e) = index::apply(&self.db, block_size, op) {
+                let applied = if empty { index::apply_rebuilding(&self.db, block_size, op) } else { index::apply(&self.db, block_size, op) };
+                if let Err(e) = applied {
                     failed = true;
                     return Err(e);
                 }
@@ -71,6 +72,9 @@ impl Store {
             if let Some((file, offset)) = end.damaged {
                 log::truncate_at(&self.dir, file, offset)?;
                 self.recovery.truncated_log = true;
+            }
+            if empty {
+                self.settle_missing_chunks()?;
             }
             self.recovery.replayed_ops = if empty { 0 } else { replayed };
             self.recovery.rebuilt_index = empty && replayed > 0;
@@ -143,19 +147,38 @@ impl Store {
                 let rows = stmt.query_map([seg as i64, len as i64], |r| r.get(0)).map_err(db_err)?;
                 rows.collect::<rusqlite::Result<_>>().map_err(db_err)?
             };
-            for hash in lost {
-                let mut stmt = self.db.prepare("SELECT DISTINCT ino FROM extents WHERE hash = ?1").map_err(db_err)?;
-                let inodes: Vec<i64> = stmt.query_map([&hash], |r| r.get(0)).map_err(db_err)?.filter_map(|r| r.ok()).collect();
-                drop(stmt);
-                self.recovery.damaged_inodes.extend(inodes.iter().map(|i| *i as u64));
-                self.db.execute("DELETE FROM extents WHERE hash = ?1", [&hash]).map_err(db_err)?;
-                self.db.execute("DELETE FROM chunks WHERE hash = ?1", [&hash]).map_err(db_err)?;
-                self.recovery.lost_blocks += 1;
-            }
+            self.lose_chunks(&lost)?;
+        }
+        Ok(())
+    }
+
+    /// Turn the file ranges that use these blocks into holes, and report the files.
+    fn lose_chunks(&mut self, lost: &[Vec<u8>]) -> Result<()> {
+        for hash in lost {
+            let mut stmt = self.db.prepare("SELECT DISTINCT ino FROM extents WHERE hash = ?1").map_err(db_err)?;
+            let inodes: Vec<i64> = stmt.query_map([hash], |r| r.get(0)).map_err(db_err)?.filter_map(|r| r.ok()).collect();
+            drop(stmt);
+            self.recovery.damaged_inodes.extend(inodes.iter().map(|i| *i as u64));
+            self.db.execute("DELETE FROM extents WHERE hash = ?1", [hash]).map_err(db_err)?;
+            self.db.execute("DELETE FROM chunks WHERE hash = ?1", [hash]).map_err(db_err)?;
+            self.recovery.lost_blocks += 1;
         }
         self.recovery.damaged_inodes.sort_unstable();
         self.recovery.damaged_inodes.dedup();
         Ok(())
+    }
+
+    /// After a rebuild: forget the blocks that only past states of the tree used (compaction
+    /// removed them on purpose); one a file still uses is lost.
+    fn settle_missing_chunks(&mut self) -> Result<()> {
+        let missing = index::MISSING_SEGMENT as i64;
+        self.db.execute("DELETE FROM chunks WHERE seg = ?1 AND refs <= 0", [missing]).map_err(db_err)?;
+        let lost: Vec<Vec<u8>> = {
+            let mut stmt = self.db.prepare("SELECT hash FROM chunks WHERE seg = ?1").map_err(db_err)?;
+            let rows = stmt.query_map([missing], |r| r.get(0)).map_err(db_err)?;
+            rows.collect::<rusqlite::Result<_>>().map_err(db_err)?
+        };
+        self.lose_chunks(&lost)
     }
 
     /// Throw the index away and rebuild it from the segments and the log.
@@ -170,7 +193,8 @@ impl Store {
             }
         }
         let block_size = self.params.block_size as u64;
-        let end = log::replay(&self.dir, |_, op| index::apply(&self.db, block_size, op).map(|_| true))?;
+        let end = log::replay(&self.dir, |_, op| index::apply_rebuilding(&self.db, block_size, op).map(|_| true))?;
+        self.settle_missing_chunks()?;
         if let Some((file, offset)) = end.damaged {
             log::truncate_at(&self.dir, file, offset)?;
             self.recovery.truncated_log = true;
