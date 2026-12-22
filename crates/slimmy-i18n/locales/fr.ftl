@@ -378,6 +378,7 @@ verify-summary-damaged = { $count ->
    *[other] { $count } problèmes trouvés ; les fichiers listés ci-dessus sont concernés
 }
 repair-nothing = Rien à réparer.
+repair-elsewhere = { $path } : aucun dossier géré ici. Ce dossier sert seulement à chercher des points de montage déplacés.
 repair-rolled-back = opération interrompue annulée
 repair-completed = opération interrompue terminée
 repair-returned-incomplete = remis en place, mais des fichiers ont été perdus lors d'un déplacement échoué : réinstallez-le avec son outil

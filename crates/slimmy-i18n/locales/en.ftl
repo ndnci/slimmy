@@ -382,6 +382,7 @@ verify-summary-damaged = { $count ->
    *[other] { $count } problems found; the files listed above are affected
 }
 repair-nothing = Nothing to repair.
+repair-elsewhere = { $path }: no managed directory here. This folder is only searched for moved mount points.
 repair-rolled-back = interrupted operation undone
 repair-completed = interrupted operation finished
 repair-returned-incomplete = put back, but some files were lost in a failed move: reinstall it with its tool

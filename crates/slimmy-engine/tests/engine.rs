@@ -476,13 +476,17 @@ fn an_interrupted_adoption_is_rolled_back_or_completed() {
     assert!(!container.exists());
     assert_eq!(bench.digest(&modules), before);
 
-    // Killed right after the original was set aside, before the placeholder existed.
+    // Killed right after the original was set aside, before the placeholder existed. A repair of
+    // another folder leaves it alone; one of a folder above it does not.
     let id = managed::new_id(&modules);
     let container = managed::create_container(&engine.layout, &engine.volumes(), uid, &modules, &id).unwrap();
     let mut journal = Journal::new(Operation::Adopt, Stage::Importing, &id, &modules, &sidecar(&id));
     journal.advance(&container, Stage::Switching).unwrap();
     fs::rename(&modules, sidecar(&id)).unwrap();
-    assert_eq!(engine.recover()[0].1.as_ref().unwrap().outcome, "rolled-back");
+    let above = modules.parent().unwrap().to_path_buf();
+    assert!(engine.recover_within(&[above.with_file_name("other")]).is_empty());
+    assert!(sidecar(&id).exists() && container.exists());
+    assert_eq!(engine.recover_within(&[above])[0].1.as_ref().unwrap().outcome, "rolled-back");
     assert_eq!(bench.digest(&modules), before);
     assert!(!sidecar(&id).exists() && !container.exists());
 
