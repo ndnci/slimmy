@@ -138,6 +138,12 @@ pub struct Engine {
 /// space, where every byte counts more than the writes.
 pub const SHORT_OF_SPACE_WASTE_PERCENT: u8 = 10;
 
+/// Whether `scope` names the directory at `path`: the directory itself, a folder above it, or
+/// something inside it. An empty scope names every directory.
+pub fn in_scope(path: &Path, scope: &[PathBuf]) -> bool {
+    scope.is_empty() || scope.iter().any(|named| path.starts_with(named) || named.starts_with(path))
+}
+
 impl Engine {
     /// Open the engine on `layout` with the user's configuration, rules and environment.
     pub fn open(layout: Layout) -> Result<Engine> {
@@ -441,11 +447,16 @@ impl Engine {
 
     /// Serve managed directories and report their resulting mount states.
     pub fn mount_all(&self) -> Vec<(PathBuf, Result<MountState>)> {
+        self.mount_within(&[])
+    }
+
+    /// Like [`Engine::mount_all`], for the directories `scope` names (see [`in_scope`]).
+    pub fn mount_within(&self, scope: &[PathBuf]) -> Vec<(PathBuf, Result<MountState>)> {
         let volumes = self.volumes();
         let context = self.context(&volumes);
         managed::list(&self.layout, &volumes, self.uid)
             .into_iter()
-            .filter(|m| m.is_store())
+            .filter(|m| m.is_store() && in_scope(&m.origin.path, scope))
             .map(|m| (m.origin.path.clone(), context.ensure_mounted(&m)))
             .collect()
     }
@@ -459,12 +470,18 @@ impl Engine {
 
     /// Finish or undo interrupted migrations, then make sure everything is mounted.
     pub fn recover(&self) -> Vec<(PathBuf, Result<Recovered>)> {
+        self.recover_within(&[])
+    }
+
+    /// Like [`Engine::recover`], for the directories `scope` names (see [`in_scope`]). Nothing
+    /// is done to any other.
+    pub fn recover_within(&self, scope: &[PathBuf]) -> Vec<(PathBuf, Result<Recovered>)> {
         let volumes = self.volumes();
         let started = Instant::now();
         // Where an adoption failed, an original may have been left set aside (see `recover`).
         let mut candidates: Vec<PathBuf> = self.state().failed_paths("adopt-into-store").unwrap_or_default().into_iter().map(PathBuf::from).collect();
         candidates.dedup();
-        let out = self.context(&volumes).recover(&candidates);
+        let out = self.context(&volumes).recover(&candidates, scope);
         for (path, result) in &out {
             match result {
                 Ok(recovered) => self.record("repair", path, "done", (0, 0), started, recovered.outcome),

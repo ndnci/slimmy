@@ -321,6 +321,7 @@ verify-ok = { $path }：完好（{ $blocks } 个块，{ $size }）。
 verify-damaged = { $path }：发现 { $count } 个问题。
 verify-summary-damaged = 发现 { $count } 个问题；受影响的文件已在上方列出
 repair-nothing = 无需修复。
+repair-elsewhere = { $path }：这里没有受管理的文件夹。此文件夹仅用于查找已移动的挂载点。
 repair-rolled-back = 已撤销中断的操作
 repair-completed = 已完成中断的操作
 repair-returned-incomplete = 已放回原处，但一次失败的移动丢失了部分文件：请用其工具重新安装

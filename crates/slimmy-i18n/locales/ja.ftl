@@ -321,6 +321,7 @@ verify-ok = { $path }: 問題なし（{ $blocks } ブロック、{ $size }）。
 verify-damaged = { $path }: { $count } 件の問題が見つかりました。
 verify-summary-damaged = { $count } 件の問題が見つかりました。上に挙げたファイルが影響を受けています
 repair-nothing = 修復するものはありません。
+repair-elsewhere = { $path }: 管理対象のフォルダーはありません。このフォルダーでは、移動したマウントポイントのみを探します。
 repair-rolled-back = 中断された操作を取り消しました
 repair-completed = 中断された操作を完了しました
 repair-returned-incomplete = 元に戻しましたが、失敗した移動で一部のファイルが失われました。ツールで再インストールしてください

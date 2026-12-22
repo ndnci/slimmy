@@ -378,6 +378,7 @@ verify-summary-damaged = { $count ->
    *[other] { $count } Probleme gefunden; die oben aufgeführten Dateien sind betroffen
 }
 repair-nothing = Nichts zu reparieren.
+repair-elsewhere = { $path }: kein verwalteter Ordner hier. Dieser Ordner wird nur nach verschobenen Einhängepunkten durchsucht.
 repair-rolled-back = unterbrochener Vorgang rückgängig gemacht
 repair-completed = unterbrochener Vorgang abgeschlossen
 repair-returned-incomplete = zurückgelegt, aber einige Dateien gingen bei einer fehlgeschlagenen Verschiebung verloren: mit seinem Werkzeug neu installieren

@@ -336,6 +336,43 @@ fn a_scan_changes_nothing_and_reports_what_could_be_saved() {
 }
 
 #[test]
+fn repair_touches_only_the_folders_it_is_given() {
+    if !fuse_available() {
+        return;
+    }
+    let world = World::new();
+    let folders = ["shop", "blog"].map(|name| world.project(name, 24).join("node_modules"));
+    world.json(&["optimize", "--yes"]);
+    let offline = || {
+        for folder in &folders {
+            assert!(Command::new("fusermount3").arg("-u").arg(folder).status().unwrap().success());
+        }
+    };
+    let repaired = |arguments: &[&str]| -> Vec<String> {
+        let steps = world.json(&[&["repair"], arguments].concat());
+        steps.as_array().unwrap().iter().map(|step| step["path"].as_str().unwrap().to_string()).collect()
+    };
+    let [shop, blog] = folders.each_ref().map(|folder| folder.to_str().unwrap());
+
+    offline();
+    assert_eq!(repaired(&[shop]), [shop]);
+    assert!(std::fs::read_dir(blog).is_err(), "the other folder is still sealed");
+    // A folder above a managed one names it.
+    assert_eq!(repaired(&[folders[1].parent().unwrap().to_str().unwrap()]), [blog]);
+
+    offline();
+    let elsewhere = world.home().join("elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    let output = world.slimmy(&["repair", elsewhere.to_str().unwrap()]);
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    assert!(text(&output.stderr).contains("no managed directory here"), "{}", text(&output.stderr));
+    assert!(std::fs::read_dir(shop).is_err() && std::fs::read_dir(blog).is_err());
+    assert_eq!(world.slimmy(&["repair", "/no/such/folder"]).status.code(), Some(3));
+
+    assert_eq!(repaired(&[]).len(), 2);
+}
+
+#[test]
 fn optimize_asks_first_then_compresses_and_restore_gives_the_directory_back() {
     if !fuse_available() {
         return;

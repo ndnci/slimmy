@@ -321,6 +321,7 @@ verify-ok = { $path }: sağlam ({ $blocks } blok, { $size }).
 verify-damaged = { $path }: { $count } sorun bulundu.
 verify-summary-damaged = { $count } sorun bulundu; yukarıda listelenen dosyalar etkileniyor
 repair-nothing = Onarılacak bir şey yok.
+repair-elsewhere = { $path }: burada yönetilen klasör yok. Bu klasörde yalnızca taşınmış bağlama noktaları aranır.
 repair-rolled-back = yarıda kalan işlem geri alındı
 repair-completed = yarıda kalan işlem tamamlandı
 repair-returned-incomplete = yerine kondu, ancak başarısız bir taşımada bazı dosyalar kayboldu: aracıyla yeniden kurun

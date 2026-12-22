@@ -576,7 +576,9 @@ pub fn verify(ctx: &Ctx, engine: &Engine, args: &VerifyArgs) -> Result<Exit> {
     }
 }
 
-fn review_detached(ctx: &Ctx, engine: &Engine, mut rows: Vec<DetachedStore>, roots: &[PathBuf]) -> HashSet<PathBuf> {
+/// Go through the stores that `rows` lists. `roots` is where they were looked for and `scope` the
+/// directories the user asked about.
+fn review_detached(ctx: &Ctx, engine: &Engine, mut rows: Vec<DetachedStore>, roots: &[PathBuf], scope: &[PathBuf]) -> HashSet<PathBuf> {
     let mut resolved = HashSet::new();
     if roots.is_empty()
         && rows.iter().any(|entry| entry.can_relocate && entry.candidates.is_empty())
@@ -584,7 +586,10 @@ fn review_detached(ctx: &Ctx, engine: &Engine, mut rows: Vec<DetachedStore>, roo
         && !root.is_empty()
     {
         match directory(&expand_tilde(Path::new(&root))) {
-            Ok(root) => rows = engine.detached_stores(&[root]),
+            Ok(root) => {
+                rows = engine.detached_stores(&[root]);
+                rows.retain(|entry| slimmy_engine::in_scope(&entry.path, scope));
+            }
             Err(error) => ctx.warn(error.to_string()),
         }
     }
@@ -703,7 +708,9 @@ fn relocate_from_repair(ctx: &Ctx, engine: &Engine, old: &Path, new: &Path, sugg
     true
 }
 
-pub fn repair(ctx: &Ctx, engine: &Engine, roots: &[PathBuf]) -> Result<Exit> {
+/// Repair the managed directories that `folders` name, or all of them without any. A folder that
+/// names none is a place to look for moved mount points.
+pub fn repair(ctx: &Ctx, engine: &Engine, folders: &[PathBuf]) -> Result<Exit> {
     #[derive(Serialize)]
     struct Step {
         path: PathBuf,
@@ -711,7 +718,13 @@ pub fn repair(ctx: &Ctx, engine: &Engine, roots: &[PathBuf]) -> Result<Exit> {
         outcome: String,
         error: Option<slimmy_core::error::ErrorInfo>,
     }
-    let roots = roots.iter().map(|root| directory(&expand_tilde(root))).collect::<Result<Vec<_>>>()?;
+    // A managed directory may be missing or not answer: keep the path as given then.
+    let resolve = |folder: &PathBuf| {
+        let folder = expand_tilde(folder);
+        slimmy_core::paths::canonical(&folder).or_else(|_| std::path::absolute(&folder)).unwrap_or(folder)
+    };
+    let scope: Vec<PathBuf> = folders.iter().map(resolve).collect();
+    let mut known: Vec<PathBuf> = engine.managed_brief().into_iter().map(|m| m.origin.path).collect();
     let lock = engine.job_lock("slimmy repair")?;
     let mut steps = Vec::new();
     let mut failures = HashSet::new();
@@ -723,7 +736,7 @@ pub fn repair(ctx: &Ctx, engine: &Engine, roots: &[PathBuf]) -> Result<Exit> {
         }
         steps.push(Step { path: path.to_path_buf(), outcome: outcome.to_string(), error: error.map(Into::into) });
     };
-    for (path, result) in engine.recover() {
+    for (path, result) in engine.recover_within(&scope) {
         match result {
             Ok(recovered) => push(&path, recovered.outcome, None),
             Err(error) => {
@@ -733,7 +746,7 @@ pub fn repair(ctx: &Ctx, engine: &Engine, roots: &[PathBuf]) -> Result<Exit> {
             }
         }
     }
-    for (path, result) in engine.mount_all() {
+    for (path, result) in engine.mount_within(&scope) {
         match result {
             Ok(slimmy_fuse::mount::MountState::Mounted) => push(&path, "mounted", None),
             Ok(slimmy_fuse::mount::MountState::NotMounted) if recovery_failures.contains(&path) => {}
@@ -749,12 +762,25 @@ pub fn repair(ctx: &Ctx, engine: &Engine, roots: &[PathBuf]) -> Result<Exit> {
         }
     }
     drop(lock);
+    known.extend(steps.iter().map(|step| step.path.clone()));
+    let elsewhere: Vec<PathBuf> =
+        scope.iter().filter(|folder| !known.iter().any(|path| slimmy_engine::in_scope(path, std::slice::from_ref(folder)))).cloned().collect();
+    for folder in &elsewhere {
+        directory(folder)?;
+        ctx.note(ctx.f("repair-elsewhere", &[("path", show(engine, folder).as_str().into())]));
+    }
     ctx.emit(&steps)?;
-    if steps.is_empty() {
+    if steps.is_empty() && elsewhere.is_empty() {
         ctx.say(ctx.t("repair-nothing"));
-    } else if !failures.is_empty() && ctx.interactive && !ctx.json && !ctx.yes {
-        let rows = engine.detached_stores(&roots);
-        for path in review_detached(ctx, engine, rows, &roots) {
+    } else if (!failures.is_empty() || !elsewhere.is_empty()) && ctx.interactive && !ctx.json && !ctx.yes {
+        let mut rows = engine.detached_stores(&elsewhere);
+        if elsewhere.is_empty() {
+            rows.retain(|entry| slimmy_engine::in_scope(&entry.path, &scope));
+        }
+        if rows.is_empty() {
+            ctx.say(ctx.t("detached-none"));
+        }
+        for path in review_detached(ctx, engine, rows, &elsewhere, &scope) {
             failures.remove(&path);
         }
     }

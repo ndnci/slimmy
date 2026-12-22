@@ -18,6 +18,17 @@ slimmy repair
 `repair` then makes sure every managed folder is served again. It prints one line per folder:
 `rolled-back`, `completed`, `mounted`, `not-mounted`, `stale` or `failed`.
 
+Name folders to repair only those, or the managed folders under them; nothing is done to any
+other:
+
+```sh
+slimmy repair ~/work/shop/node_modules
+slimmy repair ~/work
+```
+
+A folder that holds no managed folder is only searched for
+[moved mount points](#a-managed-folder-was-moved-replaced-or-deleted), and `repair` says so.
+
 ## A managed folder says "permission denied"
 
 When a managed folder is not being served, its path holds a sealed placeholder that refuses

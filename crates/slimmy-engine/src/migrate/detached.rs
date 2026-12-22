@@ -65,6 +65,16 @@ struct Relocation {
     create_placeholder: bool,
 }
 
+/// Every path the records of a container name: where its directory is, and where an unfinished
+/// relocation takes it.
+pub(super) fn recorded_paths(container: &Path) -> Vec<PathBuf> {
+    let relocation = managed::read_json::<Relocation>(&container.join(RELOCATION)).ok();
+    let origin = managed::read_json::<Origin>(&container.join(ORIGIN_FILE)).ok();
+    let journal = Journal::load(container);
+    let moved = relocation.into_iter().flat_map(|r| [r.previous, r.origin.path]);
+    moved.chain(origin.map(|o| o.path)).chain(journal.map(|j| j.path)).collect()
+}
+
 fn absent(path: &Path) -> Result<bool> {
     match fs::symlink_metadata(path) {
         Ok(_) => Ok(false),

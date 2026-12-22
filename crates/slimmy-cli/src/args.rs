@@ -86,7 +86,12 @@ pub enum Command {
     /// Give back the space of data that managed directories no longer use
     Compact(CompactArgs),
     /// Finish or undo interrupted operations and bring managed directories back
-    Repair { roots: Vec<PathBuf> },
+    Repair {
+        /// Repair only these managed directories, or those under these folders. A folder without any
+        /// is searched for moved mount points. Without folders, everything is repaired
+        #[arg(value_name = "FOLDER")]
+        folders: Vec<PathBuf>,
+    },
     /// Tool settings that keep space from being used in the first place
     #[command(subcommand)]
     Tune(TuneCommand),

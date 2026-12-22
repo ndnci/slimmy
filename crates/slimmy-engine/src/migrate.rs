@@ -832,11 +832,15 @@ impl Context<'_> {
 
     /// Finish or undo every migration that was interrupted (crash, power cut, kill), and put
     /// back any set-aside original that lost its journal. `candidates` are paths an adoption
-    /// failed on (from the history): where such an original may belong.
-    pub fn recover(&self, candidates: &[PathBuf]) -> Vec<(PathBuf, Result<Recovered>)> {
+    /// failed on (from the history): where such an original may belong. Only the directories
+    /// that `scope` names are touched and reported ([`crate::in_scope`]).
+    pub fn recover(&self, candidates: &[PathBuf], scope: &[PathBuf]) -> Vec<(PathBuf, Result<Recovered>)> {
         let mut out = Vec::new();
         let containers = managed::containers(self.layout, self.volumes, self.uid);
         for container in &containers {
+            if !scope.is_empty() && !detached::recorded_paths(container).iter().any(|path| crate::in_scope(path, scope)) {
+                continue;
+            }
             if std::fs::symlink_metadata(container.join(detached::RELOCATION)).is_ok()
                 && let Err(error) = self.finish_relocation(container)
             {
@@ -855,6 +859,8 @@ impl Context<'_> {
                 continue;
             }
             match self.orphan_home(container, candidates) {
+                Some(path) if !crate::in_scope(&path, scope) => {}
+                None if !scope.is_empty() => {}
                 Some(path) => {
                     let group = managed::group_of_member(container);
                     let outcome =
