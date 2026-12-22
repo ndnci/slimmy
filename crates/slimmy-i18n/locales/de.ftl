@@ -43,6 +43,7 @@ count-warnings = { $count ->
 
 notice-optimized = Slimmy hat in Ihren freigegebenen Ordnern { $size } freigegeben.
 notice-compacted = Slimmy hat { $size } zurückgegeben, die gelöschte oder neu geschriebene Dateien noch belegten.
+notice-rewritten = { $path } wird ständig neu geschrieben ({ $size } am Tag). Ein gewöhnlicher Ordner passt besser: Slimmy kann ihn wiederherstellen.
 notice-action-failed = Slimmy konnte { $path } nicht optimieren. Es blieb unverändert; der Grund steht im Aktivitätsprotokoll.
 notice-mount-failed = { $path } konnte nicht eingehängt werden. Die Daten sind sicher; führen Sie „slimmy repair“ aus.
 notice-mounts-failed = { $count } verwaltete Ordner konnten nicht eingehängt werden. Die Daten sind sicher; führen Sie „slimmy repair“ aus.
@@ -146,6 +147,8 @@ status-unmeasured = { $count ->
 status-store-bigger = { $path } belegt { $disk } für { $content } an Dateien
 status-waste = Bis zu { $size } können zurückgegeben werden
 status-compact-hint = `slimmy compact --all` gibt ihn sofort zurück; der Dienst tut es von selbst, sobald es sich lohnt.
+status-rewritten = { $path } wird für einen Speicher zu oft neu geschrieben: { $written } am Tag bei { $content } an Dateien
+status-rewritten-hint = `slimmy projects restore { $path }` macht ihn wieder zu einem gewöhnlichen Ordner, den die automatische Optimierung dann in Ruhe lässt.
 status-saved-detail = Kompression { $compression }, Deduplizierung { $dedup }
 status-freed-cleanup = durch Löschen wiederherstellbarer Inhalte freigegeben: { $size }
 status-managed = { $count ->
@@ -243,6 +246,7 @@ reason-not-approved = außerhalb der freigegebenen Ordner
 reason-not-worth-it = zu wenig einzusparen
 reason-protected = von Ihnen ausgeschlossen
 reason-recently-used = kürzlich benutzt
+reason-left-alone = ausgelassen: wird für einen Speicher zu oft neu geschrieben
 reason-unsupported = auf diesem Dateisystem nicht unterstützt
 reason-compressible-content = komprimierbarer Inhalt
 reason-unused-regenerable = wiederherstellbar und unbenutzt
@@ -326,6 +330,7 @@ projects-excluded-managed = { $count ->
    *[other] { $count } Verzeichnisse darunter sind bereits verwaltet und bleiben es; stellen Sie sie mit „slimmy projects restore“ wieder her.
 }
 restore-done = { $path } ist wieder ein gewöhnliches Verzeichnis ({ $size }, { $time }).
+restore-left-alone = Die automatische Optimierung lässt ihn in Ruhe (automation.skip).
 restore-left = { $count ->
     [one] { $count } Verzeichnis ist noch verwaltet.
    *[other] { $count } Verzeichnisse sind noch verwaltet.
@@ -1142,6 +1147,8 @@ desk-compact = Verdichten
 desk-compact-detail = Gibt den Platz zurück, den gelöschte und neu geschriebene Dateien in den Speichern noch belegen. Keine Datei ändert sich, und die Ordner bleiben nutzbar.
 desk-compact-done = { $size } zurückgegeben
 desk-compact-nothing = Nichts Lohnendes zurückzugeben
+desk-rewritten-detail = Komprimierung bringt dort wenig und nutzt den Datenträger ab. Wiederhergestellt wird er ein gewöhnlicher Ordner, den die automatische Optimierung in Ruhe lässt.
+desk-left-alone = Ausgelassene Ordner
 desk-restore-all = Alles wiederherstellen
 desk-restore-all-body = Jedes verwaltete Verzeichnis wird wieder ein gewöhnliches Verzeichnis. Jedes braucht seine volle Größe an freiem Platz; Verzeichnisse in Gebrauch werden übersprungen.
 desk-fuse-missing = FUSE ist nicht verfügbar: Komprimierte Verzeichnisse können auf diesem Computer nicht bereitgestellt werden.

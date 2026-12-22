@@ -141,6 +141,12 @@ impl Shared {
         self.engine.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
+    fn reload(&self) -> Result<()> {
+        let fresh = (self.factory)()?;
+        *self.engine.write().unwrap_or_else(|e| e.into_inner()) = Arc::new(fresh);
+        Ok(())
+    }
+
     fn stopping(&self) -> bool {
         self.stop.load(Ordering::SeqCst)
     }
@@ -163,8 +169,8 @@ impl Shared {
         let i18n = I18n::new(&config.general.language);
         let shown = path.map(|p| p.display().to_string()).unwrap_or_default();
         let size = bytes.map(|b| i18n.bytes(b)).unwrap_or_default();
-        // Disk pressure is grouped per volume; everything else per kind.
-        let group = if key == "notice-disk-pressure" { format!("{key}:{shown}") } else { key.to_string() };
+        // Grouped per volume or folder where each one matters; everything else per kind.
+        let group = if matches!(key, "notice-disk-pressure" | "notice-rewritten") { format!("{key}:{shown}") } else { key.to_string() };
         (self.notifier)(&group, &i18n.t("app-name"), &i18n.get(key, &[("path", shown.as_str().into()), ("size", size.as_str().into())]));
     }
 
@@ -462,6 +468,22 @@ impl Shared {
         drop(job);
     }
 
+    /// Follow how much is written to each folder, and tell once about those that a store does
+    /// not suit. What to do about them is the user's choice.
+    fn look_at_writes(&self) {
+        let engine = self.engine();
+        let now = slimmy_platform::now();
+        let found = engine.sample_writes(now).and_then(|()| engine.rewritten_to_announce(now));
+        match found {
+            Ok(found) => {
+                for r in found {
+                    self.notify(&engine.config, engine.config.notifications.on_completion, "notice-rewritten", Some(&r.path), Some(r.bytes_a_day));
+                }
+            }
+            Err(error) => tracing::warn!(%error, "the writes to the managed folders could not be followed"),
+        }
+    }
+
     /// Give back the space that deleted and rewritten files still take in the stores. Folders
     /// stay mounted and in use; those whose process cannot do that are left alone (ADR 0017).
     fn compact_stores(&self) {
@@ -574,6 +596,7 @@ impl Shared {
             let was_pressed = std::mem::replace(&mut pressed, !self.runtime().disk_pressure.is_empty());
             if until_compaction == 0 || (pressed && !was_pressed) {
                 until_compaction = if pressed { COMPACTION_TICKS_PRESSED } else { COMPACTION_TICKS };
+                self.look_at_writes();
                 self.compact_stores();
             }
             let engine = self.engine();
@@ -672,7 +695,13 @@ impl Handler for Shared {
             Request::Managed => Ok(Response::Managed(engine.managed())),
             Request::Restore { path, assume_idle } => {
                 let _job = self.begin("restore", origin)?;
-                engine.restore(&path, assume_idle, responder, cancel).map(Response::Restore)
+                let rewritten = engine.rewritten(slimmy_platform::now()).iter().any(|r| r.path == path);
+                let report = engine.restore(&path, assume_idle, responder, cancel)?;
+                if rewritten {
+                    engine.leave_alone(&path)?;
+                    self.reload()?;
+                }
+                Ok(Response::Restore(report))
             }
             Request::History { limit, offset } => engine.history(limit.min(10_000), offset).map(Response::History),
             Request::Totals => engine.totals().map(Response::Totals),
@@ -693,8 +722,7 @@ impl Handler for Shared {
                 Ok(Response::Done)
             }
             Request::Reload => {
-                let fresh = (self.factory)()?;
-                *self.engine.write().unwrap_or_else(|e| e.into_inner()) = Arc::new(fresh);
+                self.reload()?;
                 self.broadcast_status();
                 self.wake.notify_all();
                 Ok(Response::Done)

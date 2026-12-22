@@ -410,3 +410,35 @@ fn waste_is_given_back_on_its_own_while_the_folder_is_in_use() {
     assert!(engine.history(10, 0).unwrap().iter().any(|entry| entry.kind == "compact" && entry.physical_after < entry.physical_before));
     daemon.stop().unwrap();
 }
+
+#[test]
+fn a_folder_rewritten_all_the_time_is_reported_once_and_left_alone_once_restored() {
+    if !fuse_available() {
+        return;
+    }
+    let mut world = World::new();
+    world.tweak = |config| config.automation.enabled = false;
+    let modules = world.project("shop", 4);
+    let engine = world.engine();
+    engine.adopt(&modules, &AdoptOptions::default(), &NoProgress, &CancelToken::new()).unwrap();
+    // A week of heavy writing, as earlier looks would have noted it.
+    let today = slimmy_platform::now().div_euclid(86_400);
+    let days: std::collections::BTreeMap<i64, u64> = (today - 7..today).map(|day| (day, 1 << 30)).collect();
+    let seen = serde_json::json!({ modules.to_str().unwrap(): { "counter": 0, "content": 4 << 20, "since": today - 9, "days": days } });
+    engine.set_setting("writes", &seen.to_string()).unwrap();
+
+    let daemon = world.start();
+    let told = || world.notices.lock().unwrap().iter().filter(|notice| notice.contains(modules.to_str().unwrap())).count();
+    wait_for("the notice", Duration::from_secs(60), || told() > 0);
+    std::thread::sleep(Duration::from_secs(5));
+    assert_eq!(told(), 1, "{:?}", world.notices.lock().unwrap());
+    assert_eq!(mount::state(&modules), MountState::Mounted, "nothing is done without the user");
+
+    let mut client = world.client();
+    let restored = client.ask(&Request::Restore { path: modules.clone(), assume_idle: true });
+    assert!(matches!(restored, Ok(Response::Restore(_))), "{restored:?}");
+    assert_eq!(mount::state(&modules), MountState::NotMounted);
+    let saved = Config::load_from(&engine.layout.config_file).unwrap();
+    assert_eq!(saved.automation.skip, [modules]);
+    daemon.stop().unwrap();
+}

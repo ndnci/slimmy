@@ -181,6 +181,7 @@ pub fn render(view: &View, cx: &App) -> AnyElement {
         })
         .child(stats)
         .when_some(waste_notice(view, cx), |el, c| el.child(c))
+        .children(rewritten_notices(view, cx))
         .when_some(ready_card, |el, c| el.child(c))
         .when_some(tunings(view, cx), |el, c| el.child(c))
         .child(grid().child(cell(24., cx).child(chart(view, cx))).child(cell(18., cx).child(ecosystems(view, cx))))
@@ -204,6 +205,39 @@ pub fn waste_notice(view: &View, cx: &App) -> Option<Div> {
     let compact = view.act(|s, cx| s.compact(cx));
     let action = button("compact-now", t(cx, "desk-compact")).primary().icon("bolt").disabled(view.s.busy()).on_click(compact);
     Some(ui::notice(theme(cx).warning, "alert", title, Some(t(cx, "desk-compact-detail")), cx).items_center().child(div().flex_none().child(action)))
+}
+
+/// Folders rewritten so much that a store does not suit them, each with the button that makes it
+/// an ordinary folder again.
+fn rewritten_notices(view: &View, cx: &App) -> Vec<Div> {
+    let Some(data) = view.data() else { return Vec::new() };
+    let i18n = i18n(cx);
+    let notice = |r: &slimmy_engine::Rewritten| {
+        let shown = data.show(&r.path);
+        let title = f(
+            cx,
+            "status-rewritten",
+            &[
+                ("path", shown.as_str().into()),
+                ("written", i18n.bytes(r.bytes_a_day).as_str().into()),
+                ("content", i18n.bytes(r.content_bytes).as_str().into()),
+            ],
+        );
+        let restore = view.confirm(
+            f(cx, "desk-restore-confirm-title", &[("path", shown.as_str().into())]),
+            t(cx, "desk-restore-confirm-body"),
+            t(cx, "action-restore"),
+            false,
+            {
+                let (state, path) = (view.state.clone(), r.path.clone());
+                move |cx| state.update(cx, |s, cx| s.restore(path.clone(), cx))
+            },
+        );
+        let id = SharedString::from(format!("rewritten-{}", r.path.display()));
+        let action = button(id, t(cx, "action-restore")).icon("undo").disabled(view.s.busy()).on_click(restore);
+        ui::notice(theme(cx).warning, "alert", title, Some(t(cx, "desk-rewritten-detail")), cx).items_center().child(div().flex_none().child(action))
+    };
+    data.rewritten.iter().take(3).map(notice).collect()
 }
 
 /// Cumulative measured savings over time, from the history.

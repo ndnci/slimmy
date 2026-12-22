@@ -12,6 +12,7 @@ mod lock;
 pub mod managed;
 mod migrate;
 pub mod plan;
+mod rewrites;
 mod state;
 mod tune;
 
@@ -25,6 +26,7 @@ pub use migrate::{
     AdoptOptions, Migration, MigrationReport, Recovered, choose as choose_migration, copy_needs, in_place_needs, reserve as migration_reserve,
 };
 pub use plan::PlanOptions;
+pub use rewrites::Rewritten;
 pub use state::{HistoryEntry, State, Totals};
 pub use tune::Tuning;
 
@@ -540,6 +542,32 @@ impl Engine {
     #[cfg(not(target_os = "linux"))]
     pub fn stores_in_service(&self) -> Vec<(PathBuf, slimmy_storage::store::Space)> {
         Vec::new()
+    }
+
+    /// Bytes written to each managed directory since it was mounted, for those that can tell.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn written_through_mounts(&self) -> std::collections::HashMap<PathBuf, u64> {
+        use std::collections::{BTreeMap, HashMap};
+        let mut stores: HashMap<PathBuf, BTreeMap<String, u64>> = HashMap::new();
+        let all = self.managed_brief();
+        for store in all.iter().filter(|m| m.is_store()).map(Managed::store_dir) {
+            stores.entry(store).or_insert_with_key(|store| {
+                let client = Client::connect_within(store, Some(Duration::from_secs(5))).ok().flatten();
+                client.and_then(|mut client| client.call(&Request::Written, &mut |_, _| Ok(())).ok()).unwrap_or_default()
+            });
+        }
+        all.iter()
+            .filter(|m| m.is_store())
+            .filter_map(|m| {
+                let member = m.origin.group.as_ref().map_or("", |_| m.origin.id.as_str());
+                Some((m.origin.path.clone(), *stores.get(&m.store_dir())?.get(member)?))
+            })
+            .collect()
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub(crate) fn written_through_mounts(&self) -> std::collections::HashMap<PathBuf, u64> {
+        Default::default()
     }
 
     /// Whether [`Engine::compact`] has to unmount a directory, which then must be idle.

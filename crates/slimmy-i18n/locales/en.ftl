@@ -47,6 +47,7 @@ count-warnings = { $count ->
 
 notice-optimized = Slimmy freed { $size } in your approved folders.
 notice-compacted = Slimmy gave back { $size } that deleted or rewritten files still took.
+notice-rewritten = { $path } is rewritten all the time ({ $size } a day). An ordinary folder would suit it better: Slimmy can restore it.
 notice-action-failed = Slimmy could not optimize { $path }. It was left as it was; the activity log says why.
 notice-mount-failed = { $path } could not be mounted. Its data is safe; run “slimmy repair”.
 notice-mounts-failed = { $count } managed folders could not be mounted. Their data is safe; run “slimmy repair”.
@@ -150,6 +151,8 @@ status-unmeasured = { $count ->
 status-store-bigger = { $path } takes { $disk } for { $content } of files
 status-waste = Up to { $size } can be given back
 status-compact-hint = `slimmy compact --all` gives it back now; the background service does it on its own when there is enough.
+status-rewritten = { $path } is rewritten too much for a store: { $written } a day for { $content } of files
+status-rewritten-hint = `slimmy projects restore { $path }` makes it an ordinary folder again, and automatic optimization then leaves it alone.
 status-saved-detail = compression { $compression }, deduplication { $dedup }
 status-freed-cleanup = freed by deleting regenerable content: { $size }
 status-managed = { $count ->
@@ -247,6 +250,7 @@ reason-not-approved = outside the approved folders
 reason-not-worth-it = too little to save
 reason-protected = excluded by you
 reason-recently-used = used recently
+reason-left-alone = left alone: rewritten too often for a store
 reason-unsupported = not supported on this filesystem
 reason-compressible-content = compressible content
 reason-unused-regenerable = regenerable and unused
@@ -330,6 +334,7 @@ projects-excluded-managed = { $count ->
    *[other] { $count } directories under it are already managed and stay so; restore them with “slimmy projects restore”.
 }
 restore-done = { $path } is an ordinary directory again ({ $size }, { $time }).
+restore-left-alone = Automatic optimization will leave it alone (automation.skip).
 restore-left = { $count ->
     [one] { $count } directory is still managed.
    *[other] { $count } directories are still managed.
@@ -1146,6 +1151,8 @@ desk-compact = Compact
 desk-compact-detail = Gives back the space that deleted and rewritten files still take in the stores. No file changes, and folders stay usable.
 desk-compact-done = { $size } given back
 desk-compact-nothing = Nothing worth giving back
+desk-rewritten-detail = Compression gains little there and wears the disk. Restored, it becomes an ordinary folder that automatic optimization leaves alone.
+desk-left-alone = Folders left alone
 desk-restore-all = Restore everything
 desk-restore-all-body = Every managed directory becomes an ordinary directory again. Each needs its full size free on disk, and directories in use are skipped.
 desk-fuse-missing = FUSE is not available: compressed directories cannot be served on this computer.

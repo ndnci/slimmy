@@ -79,6 +79,9 @@ pub struct Automation {
     pub enabled: bool,
     /// Only directories below these paths are ever optimized automatically.
     pub approved_paths: Vec<PathBuf>,
+    /// Folders below approved paths that automatic work leaves alone. Unlike `scan.protected`
+    /// they stay visible, and can be optimized on request.
+    pub skip: Vec<PathBuf>,
     pub compress: bool,
     pub dedup: bool,
     /// Where the filesystem cannot compress natively, automation moves idle directories into
@@ -111,6 +114,7 @@ impl Default for Automation {
         Automation {
             enabled: false,
             approved_paths: Vec::new(),
+            skip: Vec::new(),
             compress: true,
             dedup: true,
             adopt_cold: false,
@@ -409,6 +413,11 @@ impl Config {
     /// True when automation is allowed to act below `path`.
     pub fn is_approved(&self, path: &Path) -> bool {
         self.automation.approved_paths.iter().any(|p| path.starts_with(paths::expand_tilde(p)))
+    }
+
+    /// True when automatic work leaves `path` alone although its place is approved.
+    pub fn is_skipped(&self, path: &Path) -> bool {
+        self.automation.skip.iter().any(|p| path.starts_with(paths::expand_tilde(p)))
     }
 
     /// Read one value by dotted key (`compression.level_warm`).
