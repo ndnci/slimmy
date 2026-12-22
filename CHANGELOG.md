@@ -7,6 +7,46 @@ contain breaking changes; they are always called out.
 
 ## [Unreleased]
 
+### Added
+
+- **Automatic compaction.** The service gives back the space of deleted and rewritten files on
+  its own, without unmounting folders (`automation.compact`, on by default). See ADR 0017.
+- **Disk health.** `slimmy disk`, and "Disk health" in the desktop application, show how the disks
+  wear, what is written to them each day and the part of it that comes from the folders Slimmy
+  serves. `slimmy disk trim` runs the system's TRIM, which asks for the administrator password. A
+  warning when a disk wears out too fast (`notifications.on_disk_wear`). Linux only.
+- **Folders that do not belong in a store.** Slimmy points out folders that are rewritten too
+  much, and `automation.skip` lists folders that automatic work leaves alone.
+- **Old copies.** `projects discard` also accepts a folder that was made again since, and an
+  adoption that cannot finish. `projects restore <path> --to <new>` brings an old copy back in
+  another folder, and `repair` can rename what is in the way of a folder.
+- A Compact button in the desktop application.
+- `slimmy-bench idle`, `churn` and `threads`.
+
+### Changed
+
+- `slimmy compact` no longer unmounts folders, and works on folders in use. It is much faster on
+  large stores, shows its progress, can be interrupted, and also shrinks the index and the
+  metadata log. New option `--min-waste`.
+- `slimmy status` and the dashboard show what the stores save now, even when it is a loss, and the
+  space a compaction would give back.
+- `projects detached` is much faster and shows its progress.
+
+### Fixed
+
+- **Data loss:** an index rebuilt after `slimmy compact` lost the changes recorded after the first
+  removed block. Until this version is installed, do not delete the `index.db` of a store that was
+  compacted.
+- **Data loss:** a store became unreadable in part after the disk was full in the middle of a
+  write.
+- Mounted folders no longer write to the disk while nothing changes. Folders that are already
+  mounted keep the old behavior until they are mounted again: restart the computer after the
+  update.
+- A folder that cannot be mounted is no longer tried every 30 seconds for ever, `mount.log` no
+  longer grows without limit, and the same repair failure is no longer noted again and again.
+- `slimmy repair <folder>` repairs only that folder.
+- A command could report a busy machine at the moment the service finished checking its mounts.
+
 ## [0.7.0] - 2026-12-17
 
 ### Added
