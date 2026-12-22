@@ -46,6 +46,7 @@ coursier
 cpath
 cpython
 crtime
+ctxt
 davfs
 debugfs
 defmodule
@@ -255,6 +256,7 @@ slimstore
 SLMC
 slnx
 slımmy
+smaps
 smbfs
 snapfuse
 snapshotters
@@ -270,6 +272,7 @@ SUIDGID
 Swatinem
 swiftpm
 symfony
+sysconf
 sysfs
 sysimage
 Tabler

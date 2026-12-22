@@ -3,6 +3,7 @@
 mod backend;
 mod build;
 mod charts;
+mod daily;
 mod env;
 mod fixtures;
 mod fsops;
@@ -74,9 +75,32 @@ enum Command {
         #[arg(long = "workload")]
         only: Vec<String>,
     },
+    /// What mounted folders cost while nobody uses them.
+    Idle {
+        #[command(flatten)]
+        common: Common,
+        /// How many folders are mounted; 0 is the machine without Slimmy.
+        #[arg(long, value_delimiter = ',', default_value = "0,1,10,30")]
+        folders: Vec<usize>,
+        /// Length of each measurement.
+        #[arg(long, default_value_t = 30)]
+        seconds: u64,
+    },
+    /// A folder rebuilt again and again, then compacted.
+    Churn {
+        #[command(flatten)]
+        common: Common,
+        #[arg(long, default_value_t = 20)]
+        rebuilds: usize,
+    },
+    /// Reading small files with 1 to 8 threads on every backend.
+    Threads {
+        #[command(flatten)]
+        common: Common,
+    },
     /// Turn result files into CSV, a Markdown report and SVG charts.
     Report {
-        /// Directory holding `storage.json`, `fs.json` and `build.json`.
+        /// Directory holding the `.json` files the other commands wrote.
         #[arg(long)]
         results: PathBuf,
         /// Where the charts are written.
@@ -139,6 +163,22 @@ fn prepared(common: &Common) -> Result<(PathBuf, PathBuf)> {
     std::fs::create_dir_all(&common.out).map_err(|e| Error::io(common.out.display().to_string(), e))?;
     let absolute = |path: &Path| std::fs::canonicalize(path).map_err(|e| Error::io(path.display().to_string(), e));
     Ok((absolute(&common.fixtures)?, absolute(&common.out)?.join("commands.log")))
+}
+
+fn scratch(common: &Common) -> Result<PathBuf> {
+    let dir = prepared(common)?.0.join(".work");
+    std::fs::create_dir_all(&dir).map_err(|e| Error::io(dir.display().to_string(), e))?;
+    Ok(dir)
+}
+
+/// The backends that work on this machine, announced one by one.
+fn usable(backends: impl IntoIterator<Item = Backend>, say: &mut impl FnMut(&str)) -> Vec<Backend> {
+    let fuse = slimmy_platform::volumes::fuse_available();
+    let (usable, skipped): (Vec<_>, Vec<_>) = backends.into_iter().partition(|backend| fuse || backend.store.is_none());
+    for backend in skipped {
+        say(&format!("{}: skipped, FUSE mounts are not available here", backend.id));
+    }
+    usable
 }
 
 fn run(cli: Cli) -> Result<()> {
@@ -228,6 +268,50 @@ fn run(cli: Cli) -> Result<()> {
                 ));
             }
             say(&format!("wrote {}", write_results(&common, "build.json", results)?.display()));
+            Ok(())
+        }
+        Command::Idle { common, folders, seconds } => {
+            let scratch = scratch(&common)?;
+            let mut results = Vec::new();
+            for count in folders {
+                if count > 0 && !slimmy_platform::volumes::fuse_available() {
+                    say(&format!("{count} folders: skipped, FUSE mounts are not available here"));
+                    continue;
+                }
+                say(&format!("{count} folders: measuring"));
+                let result = daily::idle(count, seconds, &scratch, common.helper.as_deref(), common.repeat);
+                if let Some(error) = &result.error {
+                    say(&format!("{count} folders: {error}"));
+                }
+                results.push(result);
+            }
+            say(&format!("wrote {}", write_results(&common, "idle.json", results)?.display()));
+            Ok(())
+        }
+        Command::Churn { common, rebuilds } => {
+            let scratch = scratch(&common)?;
+            let mut results = Vec::new();
+            for backend in usable([Backend::original(), Backend::fuse("zstd", 3)], &mut say) {
+                let result = daily::churn(&backend, rebuilds, &scratch, common.helper.as_deref());
+                if let Some(error) = &result.error {
+                    say(&format!("{}: {error}", backend.id));
+                }
+                results.push(result);
+            }
+            say(&format!("wrote {}", write_results(&common, "churn.json", results)?.display()));
+            Ok(())
+        }
+        Command::Threads { common } => {
+            let scratch = scratch(&common)?;
+            let mut results = Vec::new();
+            for backend in usable(Backend::defaults(), &mut say) {
+                let measured = daily::threads(&backend, &scratch, common.helper.as_deref(), common.repeat);
+                if let Some(error) = measured.iter().find_map(|r| r.error.as_ref()) {
+                    say(&format!("{}: {error}", backend.id));
+                }
+                results.extend(measured);
+            }
+            say(&format!("wrote {}", write_results(&common, "threads.json", results)?.display()));
             Ok(())
         }
         Command::Report { results, assets } => {

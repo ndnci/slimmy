@@ -2,6 +2,7 @@
 //! every number and its conditions, and the charts.
 
 use crate::build::WorkloadResult;
+use crate::daily::{ChurnResult, IdleResult, ThreadsResult};
 use crate::charts::{self, BuildRow, StorageRow, Theme, mib};
 use crate::env::Environment;
 use crate::fsops::FsResult;
@@ -202,6 +203,83 @@ fn fs_csv(results: &[FsResult]) -> String {
         out += &csv_line(&line);
     }
     out
+}
+
+/// Column titles, then a line per row: the same cells go to CSV and to the Markdown table.
+struct Sheet {
+    titles: Vec<&'static str>,
+    rows: Vec<Vec<String>>,
+}
+
+impl Sheet {
+    fn csv(&self) -> String {
+        let titles: Vec<String> = self.titles.iter().map(|t| t.to_string()).collect();
+        std::iter::once(&titles).chain(&self.rows).map(|row| csv_line(row)).collect()
+    }
+
+    fn markdown(&self) -> String {
+        let line = |cells: Vec<&str>| format!("| {} |\n", cells.join(" | "));
+        let mut out = line(self.titles.clone()) + "|---|" + &"---:|".repeat(self.titles.len() - 1) + "\n";
+        out.extend(self.rows.iter().map(|row| line(row.iter().map(String::as_str).collect())));
+        out
+    }
+}
+
+fn failure(error: &Option<String>) -> String {
+    error.as_ref().map_or_else(String::new, |error| format!(" (failed: {})", error.replace('|', "\\|")))
+}
+
+fn idle_sheet(results: &[IdleResult]) -> Sheet {
+    Sheet {
+        titles: vec![
+            "Folders mounted",
+            "Written, KiB/s",
+            "Wake-ups per second",
+            "CPU, % of one core",
+            "Memory, MiB",
+            "Flushes of the disk per second",
+            "`fsync` of another program, µs (p50 / p95 / p99)",
+        ],
+        rows: results
+            .iter()
+            .map(|r| {
+                vec![
+                    format!("{}{}", r.folders, failure(&r.error)),
+                    spread(&r.written_kib_s, 1),
+                    spread(&r.wakeups_s, 1),
+                    spread(&r.cpu_percent, 2),
+                    spread(&r.memory_mib, 1),
+                    spread(&r.disk_flushes_s, 1),
+                    percentiles(&r.sync),
+                ]
+            })
+            .collect(),
+    }
+}
+
+fn churn_sheet(results: &[ChurnResult]) -> Sheet {
+    let mut rows = Vec::new();
+    for r in results {
+        let label = &r.backend.label;
+        for (index, rebuild) in r.rebuilds.iter().enumerate() {
+            let written = rebuild.written_bytes.map_or("—".into(), mib);
+            rows.push(vec![format!("{label}, rebuild {}", index + 1), seconds(rebuild.wall_ms), mib(rebuild.disk_bytes), written]);
+        }
+        if let Some((ms, bytes)) = r.compact_ms.zip(r.compacted_bytes) {
+            rows.push(vec![format!("{label}, `compact`"), seconds(ms), mib(bytes), "—".into()]);
+        }
+        if r.error.is_some() {
+            rows.push(vec![format!("{label}{}", failure(&r.error)), "—".into(), "—".into(), "—".into()]);
+        }
+    }
+    Sheet { titles: vec!["Step", "Duration", "On disk afterwards", "Sent to storage"], rows }
+}
+
+fn threads_sheet(results: &[ThreadsResult]) -> Sheet {
+    let rows = results.iter().map(|r| {
+        vec![format!("{}{}", r.backend.label, failure(&r.error)), r.threads.to_string(), spread(&r.first, 0), spread(&r.again, 0)]
+    });
+    Sheet { titles: vec!["Backend", "Threads", "First read, files/s", "Same files again, files/s"], rows: rows.collect() }
 }
 
 fn build_csv(workloads: &[WorkloadResult]) -> String {
@@ -485,7 +563,10 @@ pub fn generate(results: &Path, assets: &Path) -> Result<Vec<PathBuf>> {
     let storage: Option<ResultFile<Vec<CorpusResult>>> = read_results(results, "storage.json");
     let fs: Option<ResultFile<Vec<FsResult>>> = read_results(results, "fs.json");
     let build: Option<ResultFile<Vec<WorkloadResult>>> = read_results(results, "build.json");
-    if storage.is_none() && fs.is_none() && build.is_none() {
+    let idle: Option<ResultFile<Vec<IdleResult>>> = read_results(results, "idle.json");
+    let churn: Option<ResultFile<Vec<ChurnResult>>> = read_results(results, "churn.json");
+    let threads: Option<ResultFile<Vec<ThreadsResult>>> = read_results(results, "threads.json");
+    if storage.is_none() && fs.is_none() && build.is_none() && idle.is_none() && churn.is_none() && threads.is_none() {
         return Err(Error::NotFound(format!("result files in {}", results.display())));
     }
     let mut written = Vec::new();
@@ -556,6 +637,34 @@ pub fn generate(results: &Path, assets: &Path) -> Result<Vec<PathBuf>> {
             environment_table(&file.environment, file.repetitions),
             fs_markdown(&file.results)
         );
+    }
+    let mut section = |name: &str, title: &str, about: String, environment: &Environment, repetitions: usize, sheet: Sheet| -> Result<()> {
+        write(results.join(format!("{name}.csv")), &sheet.csv())?;
+        let _ = write!(report, "\n## {title}\n\n{about}\n\n{}\n{}", environment_table(environment, repetitions), sheet.markdown());
+        Ok(())
+    };
+    if let Some(file) = &idle {
+        let length = file.results.first().map_or(0, |r| r.seconds);
+        let about = format!(
+            "Mounted folders that nobody touches, each with a small store and a process of its own, {} measurement(s) of {length} s. Median (min–max), summed over the processes. The flushes are those of the whole disk, other programs included, and 0 folders shows what the machine does without Slimmy. The last column is another program that writes 4 KiB and calls `fsync` every 50 ms.",
+            file.repetitions
+        );
+        section("idle", "Folders nobody uses", about, &file.environment, file.repetitions, idle_sheet(&file.results))?;
+    }
+    if let Some(file) = &churn {
+        let (files, bytes) = file.results.first().map_or((0, 0), |r| (r.files, r.logical_bytes));
+        let about = format!(
+            "The same {files} files ({}) written again and again, each time with new content, then `compact`. This is generated text, not a real build, and the worst case: nothing of the previous build can be shared. One series per backend, whatever the repetitions.",
+            mib(bytes)
+        );
+        section("churn", "Rebuilding again and again", about, &file.environment, file.repetitions, churn_sheet(&file.results))?;
+    }
+    if let Some(file) = &threads {
+        let about = format!(
+            "The same 5,000 files of 1 to 8 KiB read by a number of threads, {} time(s), median (min–max). The folder is mounted again before each first read, so every read reaches the process that serves it. The original filesystem answers from the page cache both times.",
+            file.repetitions
+        );
+        section("threads", "Several threads reading", about, &file.environment, file.repetitions, threads_sheet(&file.results))?;
     }
     report += "\n## Not measured\n\n- Native filesystem compression (Btrfs, ZFS, NTFS, APFS): no such volume was available to this run.\n- Docker and BuildKit builds: the runner does not write to a Docker daemon's storage.\n- IDE start-up and file watching.\n- Workloads listed above as skipped.\n";
     write(results.join("REPORT.md"), &report)?;
