@@ -375,7 +375,9 @@ fn optimize_asks_first_then_compresses_and_restore_gives_the_directory_back() {
     let compacted = world.json(&["compact", "--all"]);
     assert!(compacted[0]["error"].is_null(), "{compacted}");
     assert_eq!(checksum(&modules), before, "available again after compaction");
-    assert!(world.ok(&["compact", "--min-waste", "1", modules.to_str().unwrap()]).contains("node_modules"));
+    let in_use = std::fs::File::open(&modules).unwrap();
+    assert!(world.ok(&["compact", "--min-waste", "1", modules.to_str().unwrap()]).contains("node_modules"), "in use, and compacted");
+    drop(in_use);
     assert_eq!(world.slimmy(&["compact", "--all", "--min-waste", "0"]).status.code(), Some(2), "not a percentage of waste");
 
     // Uninstalling must not strand the directory.

@@ -394,7 +394,7 @@ impl Store {
     /// Sync and mark the store as cleanly closed.
     pub fn close(mut self) -> Result<()> {
         self.sync()?;
-        if self.log_needs_checkpoint()? {
+        if self.log_exceeds(8 << 20, 4)? {
             self.checkpoint_log()?;
         }
         index::set_meta(&self.db, "clean", 1)?;
