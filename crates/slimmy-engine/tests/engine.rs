@@ -949,10 +949,14 @@ fn a_request_waits_for_the_mount_check_but_not_for_another_job() {
     let engine =
         Engine::with(Layout::under(&root.path().join("slimmy")), Config::default(), Registry::builtin(), Env::new(&home, Os::Linux)).unwrap();
 
-    // The mount check can outlast the ordinary patience while it starts a helper.
+    // The mount check can outlast the ordinary patience while it starts a helper. Its name goes
+    // from the file a moment before the lock does, which must not look like another job.
     let check = engine.try_job_lock(slimmy_engine::MOUNT_CHECK).unwrap();
+    let named = engine.layout.data_dir.join("jobs.lock");
     let releaser = std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(4));
+        fs::File::options().write(true).open(named).unwrap().set_len(0).unwrap();
+        std::thread::sleep(Duration::from_millis(300));
         drop(check);
     });
     let started = std::time::Instant::now();
