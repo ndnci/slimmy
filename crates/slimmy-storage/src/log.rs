@@ -43,7 +43,13 @@ impl LogWriter {
 
     pub fn flush(&mut self) -> Result<()> {
         if !self.buffer.is_empty() {
-            self.file.write_all(&self.buffer).ctx("log write")?;
+            let end = self.file.metadata().ctx("log write")?.len();
+            if let Err(e) = self.file.write_all(&self.buffer) {
+                // A full disk may take the beginning only. A torn record in the middle of the log
+                // would hide every later one: take it back.
+                let _ = self.file.set_len(end);
+                return Err(e).ctx("log write");
+            }
             self.buffer.clear();
         }
         Ok(())
