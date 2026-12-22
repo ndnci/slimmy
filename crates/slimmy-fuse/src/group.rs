@@ -7,7 +7,7 @@
 //! client takes as "nobody serves this store".
 
 use crate::control::{self, Reply, Request};
-use crate::fs::{MountGuard, MountSettings, SlimFs, mount_config, spawn_sync};
+use crate::fs::{MountGuard, MountSettings, SlimFs, SyncSignal, mount_config, spawn_sync};
 use fuser::{Session, SessionUnmounter};
 use slimmy_core::error::ErrorInfo;
 use slimmy_core::{Error, Result};
@@ -17,7 +17,6 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Condvar, Mutex};
 
 #[derive(Default)]
@@ -157,8 +156,8 @@ pub fn serve_group(store: Store, mounts: &[(String, PathBuf)], settings: MountSe
         changed: Condvar::new(),
         mounts: Mutex::new(HashMap::new()),
     });
-    let stopping = Arc::new(AtomicBool::new(false));
-    spawn_sync(server.store.clone(), stopping.clone(), settings.sync_interval_secs);
+    let signal = Arc::new(SyncSignal::default());
+    spawn_sync(server.store.clone(), signal.clone(), settings.sync_interval_secs);
 
     let mut first_error = None;
     for (member, path) in mounts {
@@ -170,7 +169,7 @@ pub fn serve_group(store: Store, mounts: &[(String, PathBuf)], settings: MountSe
     if server.counts().sessions == 0
         && let Some(e) = first_error
     {
-        stopping.store(true, std::sync::atomic::Ordering::Relaxed);
+        signal.stop();
         return close(&server, Err(e));
     }
 
@@ -215,7 +214,7 @@ pub fn serve_group(store: Store, mounts: &[(String, PathBuf)], settings: MountSe
         }
         counts.exiting = true;
     }
-    stopping.store(true, std::sync::atomic::Ordering::Relaxed);
+    signal.stop();
     close(&server, Ok(()))
 }
 

@@ -566,6 +566,47 @@ fn a_log_naming_removed_blocks_is_replayed_to_its_end() {
     assert_eq!(read_all(&mut store, hurt), content(3, 1000));
 }
 
+/// Total size of the store's metadata log.
+fn log_bytes(dir: &Path) -> u64 {
+    std::fs::read_dir(dir.join("store").join("log")).unwrap().map(|e| e.unwrap().metadata().unwrap().len()).sum()
+}
+
+#[test]
+fn a_store_that_did_not_change_is_not_written_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = new_store(dir.path());
+    let (a, b) = (file(&mut store, ROOT_INO, "a"), file(&mut store, ROOT_INO, "b"));
+    store.sync().unwrap();
+    let wakes = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let counter = wakes.clone();
+    store.on_change(Box::new(move || {
+        counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }));
+    let woken = || wakes.load(std::sync::atomic::Ordering::Relaxed);
+
+    let size = log_bytes(dir.path());
+    store.sync().unwrap();
+    store.fsync(a).unwrap();
+    store.read(a, 0, 10).unwrap();
+    store.tick().unwrap();
+    assert_eq!((log_bytes(dir.path()), woken()), (size, 0));
+
+    // A write that only sits in memory counts, once, until everything is durable.
+    store.open_file(a).unwrap();
+    store.open_file(b).unwrap();
+    store.write(a, 0, b"in a").unwrap();
+    store.write(b, 0, b"in b").unwrap();
+    assert_eq!(woken(), 1);
+    store.fsync(a).unwrap();
+    let after_a = log_bytes(dir.path());
+    assert!(after_a > size);
+    store.sync().unwrap();
+    assert!(log_bytes(dir.path()) > after_a, "b was still in memory only");
+    assert_eq!(woken(), 1);
+    store.unlink(ROOT_INO, b"a").unwrap();
+    assert_eq!(woken(), 2);
+}
+
 #[test]
 fn a_log_checkpoint_preserves_the_tree() {
     let dir = tempfile::tempdir().unwrap();

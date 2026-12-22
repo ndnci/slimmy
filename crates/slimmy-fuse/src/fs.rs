@@ -14,8 +14,8 @@ use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// Every change goes through the kernel, which invalidates its own caches, so attributes can be
@@ -53,7 +53,7 @@ pub struct SlimFs {
     dirs: Mutex<HashMap<u64, DirListing>>,
     next_handle: AtomicU64,
     settings: MountSettings,
-    stopping: Arc<AtomicBool>,
+    signal: Arc<SyncSignal>,
     block_size: u32,
     /// The store's entry count for statfs, and when it was taken: file managers and `df` ask
     /// often, and the answer only has to be roughly right.
@@ -113,7 +113,7 @@ impl SlimFs {
             dirs: Mutex::new(HashMap::new()),
             next_handle: AtomicU64::new(1),
             settings,
-            stopping: Arc::new(AtomicBool::new(false)),
+            signal: Arc::default(),
             block_size,
             entries: Mutex::new(None),
         }
@@ -166,25 +166,60 @@ impl SlimFs {
     }
 }
 
-/// Start the thread that makes `store` durable every `every_secs` seconds (and lets it do its
-/// small upkeep in between) until `stopping` is set or the store is closed.
-pub(crate) fn spawn_sync(store: SharedStore, stopping: Arc<AtomicBool>, every_secs: u64) {
-    let every = every_secs.max(1);
+/// Wakes the sync thread: something changed, or it must stop.
+#[derive(Default)]
+pub(crate) struct SyncSignal {
+    /// (changed, stopping)
+    state: Mutex<(bool, bool)>,
+    woken: Condvar,
+}
+
+impl SyncSignal {
+    fn set(&self, update: impl FnOnce(&mut (bool, bool))) {
+        update(&mut self.state.lock().unwrap_or_else(|e| e.into_inner()));
+        self.woken.notify_all();
+    }
+
+    pub(crate) fn stop(&self) {
+        self.set(|s| s.1 = true);
+    }
+
+    /// Sleep until something changes. False when stopping.
+    fn wait_for_change(&self) -> bool {
+        let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let mut state = self.woken.wait_while(state, |(changed, stopping)| !*changed && !*stopping).unwrap_or_else(|e| e.into_inner());
+        state.0 = false;
+        !state.1
+    }
+
+    /// Sleep for `time` whatever changes. False when stopping.
+    fn pause(&self, time: Duration) -> bool {
+        let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let (state, _) = self.woken.wait_timeout_while(state, time, |(_, stopping)| !*stopping).unwrap_or_else(|e| e.into_inner());
+        !state.1
+    }
+}
+
+/// Start the thread that makes `store` durable at most `every_secs` seconds after a change (and
+/// lets it do its small upkeep in between) until `signal` says to stop or the store is closed.
+/// It sleeps, without a single wake-up, while nothing changes.
+pub(crate) fn spawn_sync(store: SharedStore, signal: Arc<SyncSignal>, every_secs: u64) {
+    const TICK: Duration = Duration::from_millis(250);
+    let ticks = every_secs.max(1) * 4;
+    let wake = signal.clone();
+    let _ = store.with(|s| s.on_change(Box::new(move || wake.set(|state| state.0 = true))));
     let spawned = std::thread::Builder::new().name("slimmy-sync".into()).spawn(move || {
-        let mut elapsed = 0u64;
-        while !stopping.load(Ordering::Relaxed) {
-            std::thread::sleep(Duration::from_millis(250));
-            elapsed += 250;
-            let mut guard = store.lock();
-            let Some(store) = guard.as_mut() else { break };
-            let result = if elapsed >= every * 1000 {
-                elapsed = 0;
-                store.sync()
-            } else {
-                store.tick()
-            };
-            if let Err(e) = result {
-                tracing::error!(error = %e, "background sync failed");
+        let mut retry = false;
+        while retry || signal.wait_for_change() {
+            for tick in 1..=ticks {
+                if !signal.pause(TICK) {
+                    return;
+                }
+                let Ok(result) = store.with(|s| if tick == ticks { s.sync() } else { s.tick() }) else { return };
+                if let Err(e) = &result {
+                    tracing::error!(error = %e, "background sync failed");
+                }
+                retry = result.is_err();
             }
         }
     });
@@ -224,7 +259,7 @@ impl fuser::Filesystem for SlimFs {
             let _ = config.add_capabilities(wanted & !unsupported);
         }
         if self.owns_store {
-            spawn_sync(self.store.clone(), self.stopping.clone(), self.settings.sync_interval_secs);
+            spawn_sync(self.store.clone(), self.signal.clone(), self.settings.sync_interval_secs);
         }
         Ok(())
     }
@@ -233,7 +268,7 @@ impl fuser::Filesystem for SlimFs {
         if !self.owns_store {
             return;
         }
-        self.stopping.store(true, Ordering::Relaxed);
+        self.signal.stop();
         if let Some(store) = self.lock().take()
             && let Err(e) = store.close()
         {
