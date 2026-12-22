@@ -61,6 +61,8 @@ impl Backend {
 /// A directory served by one backend for the duration of a measurement.
 pub struct Served {
     pub dir: PathBuf,
+    /// The process that serves the folder, once there is one.
+    pid: std::cell::Cell<Option<u32>>,
     store: Option<(PathBuf, StoreConfig, Option<PathBuf>)>,
 }
 
@@ -69,20 +71,20 @@ impl Served {
     /// data goes to `work`, which must be on the filesystem under test.
     pub fn start(backend: &Backend, dir: &Path, work: &Path, helper: Option<&Path>) -> Result<Served> {
         std::fs::create_dir_all(dir).map_err(|e| Error::io(dir.display().to_string(), e))?;
-        let Some(config) = &backend.store else { return Ok(Served { dir: dir.to_path_buf(), store: None }) };
+        let Some(config) = &backend.store else { return Ok(Served { dir: dir.to_path_buf(), pid: Default::default(), store: None }) };
         let store_dir = work.join("store");
         if store_dir.exists() {
             std::fs::remove_dir_all(&store_dir).map_err(|e| Error::io(store_dir.display().to_string(), e))?;
         }
         Store::create(&store_dir, config.options()?)?.close()?;
-        let served = Served { dir: dir.to_path_buf(), store: Some((store_dir, config.clone(), helper.map(Path::to_path_buf))) };
+        let served = Served { dir: dir.to_path_buf(), pid: Default::default(), store: Some((store_dir, config.clone(), helper.map(Path::to_path_buf))) };
         served.mount()?;
         Ok(served)
     }
 
     fn mount(&self) -> Result<()> {
         let Some((store, config, helper)) = &self.store else { return Ok(()) };
-        mount::start(&MountRequest {
+        let pid = mount::start(&MountRequest {
             store: store.clone(),
             mount_point: self.dir.clone(),
             codec: Some(config.codec.clone()),
@@ -91,6 +93,7 @@ impl Served {
             helper: helper.clone(),
             ..Default::default()
         })?;
+        self.pid.set(Some(pid));
         Ok(())
     }
 
@@ -102,6 +105,16 @@ impl Served {
             self.mount()?;
         }
         Ok(())
+    }
+
+    pub fn pid(&self) -> Option<u32> {
+        self.pid.get()
+    }
+
+    /// Stop serving but keep the store, and say where it is, to work on it directly.
+    pub fn release(&self) -> Option<(PathBuf, StoreConfig)> {
+        self.stop();
+        self.store.as_ref().map(|(dir, config, _)| (dir.clone(), config.clone()))
     }
 
     /// Bytes the content of the directory occupies on the real disk right now.

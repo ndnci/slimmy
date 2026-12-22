@@ -29,6 +29,9 @@ slimmy-bench fetch        # check out and prepare the pinned projects
 slimmy-bench storage      # compression matrix over real folders
 slimmy-bench fs           # filesystem micro-benchmarks on every backend
 slimmy-bench build        # real builds with the managed folder on every backend
+slimmy-bench idle         # 0, 1, 10 and 30 mounted folders that nobody uses
+slimmy-bench churn        # a folder rebuilt 20 times, then compacted
+slimmy-bench threads      # small files read by 1 to 8 threads
 slimmy-bench report --results target/bench/results
 ```
 
@@ -71,6 +74,18 @@ touching a memory-mapped file; launching a program stored in the folder. On:
 * a Slimmy store without compression (the cost of FUSE alone);
 * a Slimmy store with zstd level 3 (the default for warm folders).
 
+### Day after day
+
+* **Folders nobody uses** (`idle`): with 0, 1, 10 and 30 mounted folders, what their processes
+  write, how often they wake up, their CPU time and memory, the flushes of the disk, and how long
+  the `fsync` of another program takes meanwhile. `--folders` and `--seconds` change the counts and
+  the length.
+* **Rebuilding again and again** (`churn`): the same files rewritten 20 times with new content
+  (`--rebuilds`), with the duration, the size on disk and the bytes written after each, then the
+  duration of `compact` and the size it leaves. The content is generated: it is the worst case, not
+  a real project.
+* **Several threads reading** (`threads`): the same small files read by 1, 2, 4 and 8 threads.
+
 ### Real builds
 
 Real projects at pinned versions, with the folder Slimmy would manage placed on each backend
@@ -107,4 +122,5 @@ The definitions are in
 * Results on one machine and filesystem do not carry over to another.
 * A corpus's compression ratio says nothing about another project's; that is why Slimmy
   estimates savings on your own folders before changing anything.
-* The daemon's own footprint over days of use is not covered by these runs.
+* The daemon's own footprint over days of use is not covered by these runs, nor is the wear of a
+  disk: they give the bytes written, not what they do to an SSD.

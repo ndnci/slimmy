@@ -62,6 +62,9 @@ jobs:
           $bench build $common $select
           $bench storage $common
           $bench fs $common
+          $bench idle $common
+          $bench churn $common
+          $bench threads $common
           $bench report --results target/bench/results --assets target/bench/results
       - name: Describe the run
         env:
