@@ -20,6 +20,7 @@ bkuptime
 bootout
 btrfs
 bugtracker
+busctl
 cacache
 CACHEDIR
 cachemount
@@ -47,6 +48,7 @@ cpath
 cpython
 crtime
 ctxt
+cryptsetup
 davfs
 debugfs
 defmodule
@@ -295,6 +297,7 @@ trashinfo
 truffleruby
 tzip
 ucred
+udisks
 UDZO
 ulen
 unapprove
@@ -311,6 +314,7 @@ utimensat
 vfat
 volname
 vulkaninfo
+wearout
 webdav
 WEXITSTATUS
 WIFEXITED
@@ -329,6 +333,8 @@ xfsprogs
 XFSZ
 xkbcommon
 xorshift
+ysqiiixia
+zram
 Łukasz
 файл
 файла

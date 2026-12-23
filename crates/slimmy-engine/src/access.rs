@@ -13,18 +13,26 @@ use slimmy_core::progress::CancelToken;
 use slimmy_core::{Error, Result};
 use std::path::{Path, PathBuf};
 
-/// Runs the one privileged command Slimmy ever needs. Replaced in tests: nothing privileged
+/// Runs the only two privileged commands Slimmy ever needs. Replaced in tests: nothing privileged
 /// runs there.
 pub trait Elevate: Send + Sync {
     /// Make `uid:gid` the owner of everything below each of `paths`, without following links,
     /// in one privileged command: the administrator is asked once for all of them.
     fn chown_trees(&self, paths: &[PathBuf], uid: u32, gid: u32) -> Result<()>;
+
+    /// Run the system's TRIM service, and wait for it. With `ask` off, the administrator is not
+    /// asked for.
+    fn trim(&self, ask: bool) -> Result<()>;
 }
 
 /// The system's own way to ask for the administrator.
 pub struct SystemElevate;
 
 impl Elevate for SystemElevate {
+    fn trim(&self, ask: bool) -> Result<()> {
+        slimmy_platform::disk::trim_now(ask)
+    }
+
     #[cfg(target_os = "linux")]
     fn chown_trees(&self, paths: &[PathBuf], uid: u32, gid: u32) -> Result<()> {
         let chown =

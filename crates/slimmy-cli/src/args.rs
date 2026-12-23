@@ -81,6 +81,11 @@ pub enum Command {
     Config(ConfigCommand),
     /// Check that this machine and this installation are healthy
     Doctor,
+    /// How the disks wear, and what is written to them each day
+    Disk {
+        #[command(subcommand)]
+        command: Option<DiskCommand>,
+    },
     /// Read every stored block back and check it
     Verify(VerifyArgs),
     /// Give back the space of data that managed directories no longer use
@@ -152,6 +157,12 @@ pub struct ApplyArgs {
     /// Leave these actions out
     #[arg(long, value_delimiter = ',', value_name = "N")]
     pub except: Vec<u32>,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum DiskCommand {
+    /// Tell the disks now which space was freed; the system asks for the administrator
+    Trim,
 }
 
 #[derive(Debug, Subcommand)]

@@ -305,6 +305,9 @@ pub fn result(last: &Last, state: &AppState, cx: &App) -> Option<Toast> {
             )
             .maybe_body((!damaged.is_empty()).then(|| damaged.join("\n").into()))
         }
+        Finished::Trim(announced) => {
+            Toast::new("job", Level::Success, "check", f(cx, "disk-trim-done", &[("size", i18n.bytes(*announced).as_str().into())]))
+        }
         Finished::DockerCleanup { removed, refused, freed } => Toast::new(
             "job",
             Level::Success,

@@ -14,7 +14,7 @@ use slimmy_core::model::{ScanMode, ScanReport};
 use slimmy_core::plan::{ActionKind, Outcome, Skipped};
 use slimmy_core::progress::{CancelToken, Progress, ProgressSink};
 use slimmy_core::{Error, Result};
-use slimmy_engine::{Engine, JobLock, PlanOptions};
+use slimmy_engine::{DiskAlert, Engine, JobLock, PlanOptions};
 use slimmy_fuse::mount::{self, MountState};
 use slimmy_i18n::{Arg, I18n};
 use slimmy_ipc::{DaemonStatus, Event, Handler, JobInfo, Request, Responder, Response, Server};
@@ -418,6 +418,24 @@ impl Shared {
         }
     }
 
+    /// Count what is written to the disks, and warn about one that wears out too fast.
+    fn check_disks(&self) {
+        let engine = self.engine();
+        match engine.sample_disks() {
+            Ok(alerts) => {
+                for (disk, alert) in alerts {
+                    let name = PathBuf::from(if disk.model.is_empty() { disk.name } else { disk.model });
+                    let (key, bytes) = match alert {
+                        DiskAlert::UnusualWrites { per_day, .. } => ("notice-disk-writes", Some(per_day)),
+                        DiskAlert::Worn { .. } | DiskAlert::WearingFast { .. } => ("notice-disk-wear", None),
+                    };
+                    self.notify(&engine.config, engine.config.notifications.on_disk_wear, key, Some(&name), bytes);
+                }
+            }
+            Err(error) => tracing::warn!(%error, "what was written to the disks could not be noted"),
+        }
+    }
+
     /// One automatic cycle: scan the approved places, plan what the user allowed, apply it.
     fn cycle(&self, forced: bool) {
         let engine = self.engine();
@@ -634,6 +652,7 @@ impl Shared {
         let mut until_compaction = COMPACTION_TICKS_START;
         let mut pressed = false;
         let mut looked = std::time::Instant::now();
+        let mut last_disk_check = 0;
         loop {
             if self.stopping() {
                 break;
@@ -655,6 +674,11 @@ impl Shared {
                 until_compaction = if pressed { COMPACTION_TICKS_PRESSED } else { COMPACTION_TICKS };
                 self.look_at_writes();
                 self.compact_stores();
+            }
+            // Seldom: noting the writes is itself a write.
+            if now - last_disk_check >= 3600 {
+                last_disk_check = now;
+                self.check_disks();
             }
             let engine = self.engine();
             let (due, forced) = {

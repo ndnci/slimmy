@@ -26,6 +26,7 @@ const guide = [
       { text: 'Projects', link: '/guide/projects' },
       { text: 'Automatic optimization', link: '/guide/automatic-optimization' },
       { text: 'The daemon', link: '/guide/daemon' },
+      { text: 'Disk health', link: '/guide/disks' },
       { text: 'Headless servers', link: '/guide/headless' },
     ],
   },

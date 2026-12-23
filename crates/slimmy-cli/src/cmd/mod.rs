@@ -1,4 +1,5 @@
 pub mod daemon;
+pub mod disk;
 pub mod docker;
 pub mod misc;
 pub mod optimize;

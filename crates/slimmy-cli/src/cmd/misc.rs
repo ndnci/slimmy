@@ -203,6 +203,16 @@ pub fn doctor(ctx: &Ctx) -> Result<Exit> {
             );
             add("volume", if free_percent < f64::from(engine.config.automation.disk_pressure_percent) { "warning" } else { "ok" }, detail);
         }
+        for status in engine.disks().disks {
+            let mut detail = if status.disk.model.is_empty() { status.disk.name.clone() } else { status.disk.model.clone() };
+            if let Some(wear) = status.wear {
+                detail += &format!(" — {}", ctx.f("disk-wear", &[("percent", (&ctx.i18n.percent(f64::from(wear.percent_used))).into())]));
+            }
+            if let Some(alert) = &status.alert {
+                detail += &format!(" — {}", super::disk::alert_text(ctx, alert));
+            }
+            add("disk", if status.alert.is_some() { "warning" } else { "ok" }, detail);
+        }
         let managed = engine.managed();
         let unhealthy: Vec<String> = managed
             .iter()

@@ -6,6 +6,8 @@ use crate::app::View;
 use crate::state::{f, i18n, t};
 use crate::ui::{self, button, size, theme};
 use gpui::{AnyElement, App, FontWeight, IntoElement, ParentElement, Role, SharedString, Styled, div, prelude::*, px, rems};
+use slimmy_engine::DiskAlert;
+use slimmy_platform::disk::Trim;
 use slimmy_storage::backend::{Stability, describe};
 
 pub fn render(view: &View, cx: &App) -> AnyElement {
@@ -113,6 +115,65 @@ pub fn render(view: &View, cx: &App) -> AnyElement {
         volumes = volumes.child(ui::state_view("storage", t(cx, "desk-no-volumes"), t(cx, "desk-no-volumes-detail"), None, cx));
     }
 
+    // The physical disks: nothing to show where the system keeps them to itself.
+    let state = &data.disks;
+    let mut disks = div().flex().flex_col().gap(rems(0.8));
+    for (index, status) in state.disks.iter().enumerate() {
+        let d = &status.disk;
+        let name = if d.model.is_empty() { d.name.clone() } else { d.model.clone() };
+        let trim = match d.trim {
+            Trim::Supported => "disk-trim-supported",
+            Trim::Blocked => "disk-trim-blocked",
+            Trim::Unsupported => "disk-trim-unsupported",
+        };
+        let mut lines = vec![t(cx, trim)];
+        match status.wear {
+            Some(wear) => {
+                lines.push(f(cx, "disk-wear", &[("percent", i18n.percent(f64::from(wear.percent_used)).as_str().into())]));
+                lines.extend(wear.written.map(|bytes| f(cx, "disk-lifetime-written", &[("size", i18n.bytes(bytes).as_str().into())])));
+            }
+            None if d.rotational => {}
+            None => lines.push(t(cx, "disk-wear-unknown")),
+        }
+        lines.push(match status.written_per_day {
+            Some(bytes) => f(cx, "disk-written-per-day", &[("size", i18n.bytes(bytes).as_str().into())]),
+            None => t(cx, "disk-written-unknown"),
+        });
+        let alert = status.alert.map(|alert| {
+            let key = format!("disk-alert-{}", alert.id());
+            match alert {
+                DiskAlert::Worn { percent } => f(cx, &key, &[("percent", i18n.percent(f64::from(percent)).as_str().into())]),
+                DiskAlert::WearingFast { months_left } => f(cx, &key, &[("months", i18n.number(u64::from(months_left)).as_str().into())]),
+                DiskAlert::UnusualWrites { per_day, usual } => {
+                    f(cx, &key, &[("size", i18n.bytes(per_day).as_str().into()), ("usual", i18n.bytes(usual).as_str().into())])
+                }
+            }
+        });
+        disks = disks.child(
+            ui::card(cx)
+                .id(SharedString::from(format!("disk-{index}")))
+                .role(Role::Group)
+                .aria_label(SharedString::from(name.clone()))
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap(rems(0.6))
+                        .child(ui::icon("storage", 1.2, t_.text_muted))
+                        .child(div().font_weight(FontWeight::SEMIBOLD).child(name))
+                        .child(ui::small(format!("{} · {}", d.name, i18n.bytes(d.size)), cx)),
+                )
+                .children(lines.into_iter().map(|line| ui::muted(line, cx)))
+                .when_some(alert, |el, text| el.child(ui::notice(t_.warning, "alert", text, None, cx))),
+        );
+    }
+    let mut about: Vec<SharedString> = Vec::new();
+    about.extend(state.slimmy_per_day.map(|bytes| f(cx, "disk-slimmy-per-day", &[("size", i18n.bytes(bytes).as_str().into())])));
+    about.extend(state.trim.scheduled.map(|on| t(cx, if on { "disk-schedule-on" } else { "disk-schedule-off" })));
+    about.extend(state.trim.last.map(|at| f(cx, "disk-schedule-last", &[("when", i18n.date_time(at).as_str().into())])));
+    let trim = view.act(|s, cx| s.trim(cx));
+
     // Managed directories.
     let w = [3.0, 1.3, 1.2, 1.2, 1.3];
     let mut managed = table(cx).id("managed").role(Role::Table).aria_label(t(cx, "desk-managed-title")).child(ui::header_row(
@@ -185,6 +246,34 @@ pub fn render(view: &View, cx: &App) -> AnyElement {
         .child(header(t(cx, "desk-nav-storage"), Some(t(cx, "desk-storage-subtitle")), vec![], cx))
         .when_some(super::repair::render(view, cx), |el, repair| el.child(repair))
         .child(volumes)
+        .when(!state.disks.is_empty(), |el| {
+            el.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(rems(0.7))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .justify_between()
+                            .gap(rems(0.6))
+                            .child(ui::heading(t(cx, "desk-disks-title"), 2, cx))
+                            .when(state.can_trim(), |el| {
+                                el.child(
+                                    button("trim", t(cx, "desk-trim-now"))
+                                        .icon("bolt")
+                                        .disabled(busy)
+                                        .description(t(cx, "disk-trim-password"))
+                                        .on_click(trim),
+                                )
+                            }),
+                    )
+                    .children(about.into_iter().map(|line| ui::muted(line, cx)))
+                    .child(disks),
+            )
+        })
         .child(
             div()
                 .flex()

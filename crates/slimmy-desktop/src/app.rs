@@ -1009,6 +1009,7 @@ pub fn outcome(view: &View, cx: &App) -> Option<AnyElement> {
             )
         }
         Finished::Docker(_) => return None,
+        Finished::Trim(announced) => (t_.success, "check", f(cx, "disk-trim-done", &[("size", i18n.bytes(*announced).as_str().into())]), None),
         Finished::DockerCleanup { removed, refused, freed } => (
             t_.success,
             "check",

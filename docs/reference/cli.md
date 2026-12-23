@@ -33,6 +33,8 @@ A command asks for confirmation only in a terminal; with `--json`, without a ter
 | `compression status` | Managed folders, codec and levels, what each volume supports. |
 | `dedup status` | Estimated duplicate savings and reflink support per volume. |
 | `history [--limit N] [--export csv\|json] [--clear]` | Operations with the sizes measured before and after. |
+| `disk` | How the disks wear, what is written to them each day and Slimmy's part in it, and when the system last ran TRIM. Linux only. |
+| `disk trim` | Run the system's TRIM now (`fstrim.service`). The system asks for the administrator password; without a terminal it is refused. |
 | `doctor` | Check the installation and the machine. Exit code 1 if a problem is found. |
 
 ### Optimization
