@@ -52,6 +52,18 @@ pub fn create_private_dir(dir: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Swap two directories of one filesystem in a single step.
+#[cfg(target_os = "linux")]
+pub fn exchange(a: &Path, b: &Path) -> Result<()> {
+    use rustix::fs::{CWD, RenameFlags, renameat_with};
+    renameat_with(CWD, a, CWD, b, RenameFlags::EXCHANGE).map_err(|e| Error::io(a.display().to_string(), e.into()))
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn exchange(a: &Path, _: &Path) -> Result<()> {
+    Err(Error::Unsupported(format!("{}: swapping two directories in one step", a.display())))
+}
+
 /// Make `dst` a copy-on-write clone of `src`. `dst` must not exist. Fails with `Unsupported`
 /// when the filesystem cannot clone, in which case nothing is left behind.
 pub fn reflink_file(src: &Path, dst: &Path) -> Result<()> {

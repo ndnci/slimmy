@@ -245,6 +245,14 @@ pub struct Job {
     pub started: Instant,
 }
 
+/// What the path being typed in a card of the repair screen is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RepairEdit {
+    Relocate,
+    Restore,
+    Export,
+}
+
 /// How a job ended.
 pub enum Finished {
     Scan(Box<ScanReport>, Box<Plan>),
@@ -482,7 +490,7 @@ pub struct AppState {
     pub detached: Option<Vec<DetachedStore>>,
     pub repair_roots: Vec<PathBuf>,
     pub repair_discard: HashSet<PathBuf>,
-    pub repair_edit: Option<(PathBuf, bool)>,
+    pub repair_edit: Option<(PathBuf, RepairEdit)>,
     /// The plan under review, with the user's selection.
     pub plan: Option<Plan>,
     /// Which actions the planner itself selected, to restore them when a category is re-enabled.
@@ -1136,7 +1144,7 @@ impl AppState {
     pub fn repair(&mut self, cx: &mut Context<Self>) {
         let roots = self.repair_roots.clone();
         let not_mounted = t(cx, "repair-not-mounted").to_string();
-        self.run(JobKind::Repair, cx, move |engine, _, _| {
+        self.run(JobKind::Repair, cx, move |engine, sink, cancel| {
             let lock = match engine.job_lock("slimmy desktop: repair") {
                 Ok(lock) => lock,
                 Err(e) => return Finished::Failed(e),
@@ -1152,7 +1160,7 @@ impl AppState {
                 }
             }
             drop(lock);
-            Finished::Repair(out, engine.detached_stores(&roots))
+            Finished::Repair(out, engine.find_detached(&roots, sink, cancel).unwrap_or_default())
         });
     }
 
@@ -1164,19 +1172,19 @@ impl AppState {
     pub fn find_detached(&mut self, root: PathBuf, cx: &mut Context<Self>) {
         self.repair_roots = if root.as_os_str().is_empty() { Vec::new() } else { vec![root] };
         let roots = self.repair_roots.clone();
-        self.run(JobKind::Repair, cx, move |engine, _, _| {
+        self.run(JobKind::Repair, cx, move |engine, sink, cancel| {
             for root in &roots {
                 if !root.is_dir() {
                     return Finished::Failed(Error::NotFound(root.display().to_string()));
                 }
             }
-            Finished::Repair(Vec::new(), engine.detached_stores(&roots))
+            Finished::Repair(Vec::new(), engine.find_detached(&roots, sink, cancel).unwrap_or_default())
         });
     }
 
     pub fn relocate_detached(&mut self, pairs: Vec<(PathBuf, PathBuf)>, suggested: bool, cx: &mut Context<Self>) {
         let roots = self.repair_roots.clone();
-        self.run(JobKind::Repair, cx, move |engine, _, _| {
+        self.run(JobKind::Repair, cx, move |engine, sink, cancel| {
             let results = pairs
                 .into_iter()
                 .map(|(old, new)| {
@@ -1185,13 +1193,37 @@ impl AppState {
                     (old, result)
                 })
                 .collect();
-            Finished::Repair(results, engine.detached_stores(&roots))
+            Finished::Repair(results, engine.find_detached(&roots, sink, cancel).unwrap_or_default())
+        });
+    }
+
+    /// Rename what is in the way of a managed folder and serve the folder again.
+    pub fn set_aside(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let roots = self.repair_roots.clone();
+        self.run(JobKind::Repair, cx, move |engine, sink, cancel| {
+            let result = engine.set_aside(&path).map(|_| "mounted").map_err(|e| e.to_string());
+            Finished::Repair(vec![(path, result)], engine.find_detached(&roots, sink, cancel).unwrap_or_default())
+        });
+    }
+
+    /// Bring an old copy back as an ordinary folder at another path.
+    pub fn restore_elsewhere(&mut self, old: PathBuf, new: PathBuf, cx: &mut Context<Self>) {
+        let roots = self.repair_roots.clone();
+        self.run(JobKind::Repair, cx, move |engine, sink, cancel| {
+            let result = {
+                let _lock = match engine.job_lock("slimmy desktop: restore") {
+                    Ok(lock) => lock,
+                    Err(e) => return Finished::Failed(e),
+                };
+                engine.restore_elsewhere(&old, &new, sink, cancel).map(|_| "restored").map_err(|e| e.to_string())
+            };
+            Finished::Repair(vec![(new, result)], engine.find_detached(&roots, sink, cancel).unwrap_or_default())
         });
     }
 
     pub fn discard_detached(&mut self, entries: Vec<DetachedStore>, cx: &mut Context<Self>) {
         let roots = self.repair_roots.clone();
-        self.run(JobKind::Repair, cx, move |engine, _, _| {
+        self.run(JobKind::Repair, cx, move |engine, sink, cancel| {
             let results = entries
                 .into_iter()
                 .map(|entry| {
@@ -1204,15 +1236,15 @@ impl AppState {
                     (entry.path, result)
                 })
                 .collect();
-            Finished::Repair(results, engine.detached_stores(&roots))
+            Finished::Repair(results, engine.find_detached(&roots, sink, cancel).unwrap_or_default())
         });
     }
 
     pub fn export_detached(&mut self, entry: DetachedStore, dest: PathBuf, cx: &mut Context<Self>) {
         let roots = self.repair_roots.clone();
-        self.run(JobKind::Repair, cx, move |engine, _, _| {
+        self.run(JobKind::Repair, cx, move |engine, sink, cancel| {
             let result = engine.export_detached_copy(&entry, &dest).map(|()| "exported").map_err(|e| e.to_string());
-            Finished::Repair(vec![(dest, result)], engine.detached_stores(&roots))
+            Finished::Repair(vec![(dest, result)], engine.find_detached(&roots, sink, cancel).unwrap_or_default())
         });
     }
 

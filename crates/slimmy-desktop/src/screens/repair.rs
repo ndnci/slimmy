@@ -1,7 +1,7 @@
 //! Review and resolve folders that could not be remounted.
 
 use crate::app::View;
-use crate::state::{f, i18n, t};
+use crate::state::{RepairEdit, f, i18n, t};
 use crate::ui::{self, button, theme};
 use gpui::{AnyElement, App, IntoElement, ParentElement, PathPromptOptions, SharedString, Styled, div, prelude::*, px, rems};
 use slimmy_core::paths::expand_tilde;
@@ -68,11 +68,17 @@ fn render_row(view: &View, index: usize, row: &DetachedStore, cx: &App) -> AnyEl
     let state = tr.id("detached", row.state);
     let bytes = tr.bytes(row.disk_bytes);
     let mut buttons = div().flex().flex_wrap().gap(rems(0.5));
+    if row.can_set_aside {
+        buttons = buttons.child(button("repair-set-aside", t(cx, "guided-set-aside")).disabled(busy).on_click(set_aside(view, row, cx)));
+    }
     if row.can_relocate {
-        buttons = buttons.child(button("repair-choose-path", t(cx, "guided-choose")).disabled(busy).on_click(edit(view, &row.path, false)));
+        let restore = edit(view, &row.path, RepairEdit::Restore);
+        buttons = buttons
+            .child(button("repair-restore-elsewhere", t(cx, "guided-restore-elsewhere")).disabled(busy).on_click(restore))
+            .child(button("repair-choose-path", t(cx, "guided-choose")).disabled(busy).on_click(edit(view, &row.path, RepairEdit::Relocate)));
     }
     if row.can_export {
-        buttons = buttons.child(button("repair-export", t(cx, "guided-export")).disabled(busy).on_click(edit(view, &row.path, true)));
+        buttons = buttons.child(button("repair-export", t(cx, "guided-export")).disabled(busy).on_click(edit(view, &row.path, RepairEdit::Export)));
     }
     if row.can_discard {
         let confirm = discard(view, vec![row.clone()], cx);
@@ -88,8 +94,18 @@ fn render_row(view: &View, index: usize, row: &DetachedStore, cx: &App) -> AnyEl
         .border_color(theme(cx).border)
         .rounded(px(8.))
         .child(div().child(shown.clone()))
-        .child(ui::muted(format!("{state} · {bytes}"), cx))
-        .child(buttons);
+        .child(ui::muted(format!("{state} · {bytes}"), cx));
+    if row.state == "occupied" {
+        let args = [("path", shown.as_str().into()), ("size", bytes.as_str().into())];
+        card = card.child(ui::muted(f(cx, "detached-recreated", &args), cx));
+    }
+    if row.unfinished {
+        card = card.child(ui::muted(t(cx, "detached-unfinished"), cx));
+    }
+    if let Some(original) = &row.original {
+        card = card.child(ui::muted(f(cx, "detached-original", &[("path", view.show_path(original).as_str().into())]), cx));
+    }
+    card = card.child(buttons);
     if row.can_relocate {
         for (i, candidate) in row.candidates.iter().enumerate() {
             let pair = (row.path.clone(), candidate.path.clone());
@@ -115,7 +131,7 @@ fn render_row(view: &View, index: usize, row: &DetachedStore, cx: &App) -> AnyEl
     for path in &row.trash {
         card = card.child(ui::muted(f(cx, "detached-trash-path", &[("path", view.show_path(path).as_str().into())]), cx));
     }
-    if let Some((old, export)) = &view.s.repair_edit
+    if let Some((old, purpose)) = &view.s.repair_edit
         && old == &row.path
     {
         let value = view.repair_input.read(cx).content.trim();
@@ -124,13 +140,19 @@ fn render_row(view: &View, index: usize, row: &DetachedStore, cx: &App) -> AnyEl
             s.repair_edit = None;
             cx.notify();
         });
-        let (label, action) = if *export {
-            let entry = row.clone();
-            let run = view.act(move |s, cx| s.export_detached(entry.clone(), path.clone(), cx));
-            (t(cx, "guided-export"), run)
-        } else {
-            let body = relocation_body(view, &row.path, &path, cx);
-            (t(cx, "guided-relocate"), relocate(view, vec![(row.path.clone(), path)], body, false, cx))
+        let (label, action) = match purpose {
+            RepairEdit::Export => {
+                let entry = row.clone();
+                (t(cx, "guided-export"), view.act(move |s, cx| s.export_detached(entry.clone(), path.clone(), cx)))
+            }
+            RepairEdit::Restore => {
+                let old = row.path.clone();
+                (t(cx, "action-restore"), view.act(move |s, cx| s.restore_elsewhere(old.clone(), path.clone(), cx)))
+            }
+            RepairEdit::Relocate => {
+                let body = relocation_body(view, &row.path, &path, cx);
+                (t(cx, "guided-relocate"), relocate(view, vec![(row.path.clone(), path)], body, false, cx))
+            }
         };
         card = card.child(
             div()
@@ -164,13 +186,13 @@ fn render_row(view: &View, index: usize, row: &DetachedStore, cx: &App) -> AnyEl
     card.into_any_element()
 }
 
-fn edit(view: &View, path: &Path, export: bool) -> crate::app::Click {
+fn edit(view: &View, path: &Path, purpose: RepairEdit) -> crate::app::Click {
     let path = path.to_path_buf();
     let field = view.repair_input.clone();
     view.act_with_app(move |state, cx| {
         field.update(cx, |f, cx| f.clear(cx));
         state.update(cx, |s, cx| {
-            s.repair_edit = Some((path.clone(), export));
+            s.repair_edit = Some((path.clone(), purpose));
             cx.notify();
         });
     })
@@ -187,8 +209,20 @@ fn relocate(view: &View, pairs: Vec<(PathBuf, PathBuf)>, body: SharedString, sug
     })
 }
 
+fn set_aside(view: &View, row: &DetachedStore, cx: &App) -> crate::app::Click {
+    let (state, path) = (view.state.clone(), row.path.clone());
+    let body = f(cx, "guided-set-aside-confirm", &[("path", view.show_path(&path).as_str().into())]);
+    view.confirm(t(cx, "guided-set-aside"), body, t(cx, "guided-set-aside"), false, move |cx| {
+        state.update(cx, |s, cx| s.set_aside(path.clone(), cx));
+    })
+}
+
 fn discard(view: &View, entries: Vec<DetachedStore>, cx: &App) -> crate::app::Click {
-    let paths = entries.iter().map(|entry| view.show_path(&entry.path)).collect::<Vec<_>>().join("\n");
+    let line = |entry: &DetachedStore| {
+        let left = entry.original.as_ref().map(|original| format!(" + {}", view.show_path(original))).unwrap_or_default();
+        format!("{} · {}{left}", view.show_path(&entry.path), i18n(cx).bytes(entry.disk_bytes))
+    };
+    let paths = entries.iter().map(line).collect::<Vec<_>>().join("\n");
     let body = f(cx, "guided-discard-preview", &[("paths", paths.as_str().into())]);
     let state = view.state.clone();
     view.confirm(t(cx, "guided-discard"), body, t(cx, "guided-discard"), true, move |cx| {
