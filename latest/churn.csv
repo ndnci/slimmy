@@ -1,0 +1,42 @@
+Step,Duration,On disk afterwards,Sent to storage
+"Original filesystem, rebuild 1",27 ms,62.5 MiB,62.5 MiB
+"Original filesystem, rebuild 2",202 ms,62.5 MiB,62.5 MiB
+"Original filesystem, rebuild 3",200 ms,62.5 MiB,62.5 MiB
+"Original filesystem, rebuild 4",202 ms,62.5 MiB,62.5 MiB
+"Original filesystem, rebuild 5",199 ms,62.5 MiB,62.5 MiB
+"Original filesystem, rebuild 6",202 ms,62.5 MiB,62.5 MiB
+"Original filesystem, rebuild 7",271 ms,62.5 MiB,62.5 MiB
+"Original filesystem, rebuild 8",204 ms,62.5 MiB,62.5 MiB
+"Original filesystem, rebuild 9",202 ms,62.5 MiB,62.5 MiB
+"Original filesystem, rebuild 10",260 ms,62.5 MiB,62.5 MiB
+"Original filesystem, rebuild 11",202 ms,62.5 MiB,62.5 MiB
+"Original filesystem, rebuild 12",199 ms,62.5 MiB,62.5 MiB
+"Original filesystem, rebuild 13",200 ms,62.5 MiB,62.5 MiB
+"Original filesystem, rebuild 14",208 ms,62.5 MiB,62.5 MiB
+"Original filesystem, rebuild 15",200 ms,62.5 MiB,62.5 MiB
+"Original filesystem, rebuild 16",200 ms,62.5 MiB,62.5 MiB
+"Original filesystem, rebuild 17",202 ms,62.5 MiB,62.5 MiB
+"Original filesystem, rebuild 18",201 ms,62.5 MiB,62.5 MiB
+"Original filesystem, rebuild 19",201 ms,62.5 MiB,62.5 MiB
+"Original filesystem, rebuild 20",201 ms,62.5 MiB,62.5 MiB
+"Slimmy FUSE, zstd 3, rebuild 1",312 ms,18.9 MiB,18.8 MiB
+"Slimmy FUSE, zstd 3, rebuild 2",276 ms,37.6 MiB,18.8 MiB
+"Slimmy FUSE, zstd 3, rebuild 3",275 ms,56.4 MiB,18.8 MiB
+"Slimmy FUSE, zstd 3, rebuild 4",310 ms,75.2 MiB,18.8 MiB
+"Slimmy FUSE, zstd 3, rebuild 5",282 ms,94.1 MiB,18.9 MiB
+"Slimmy FUSE, zstd 3, rebuild 6",295 ms,113 MiB,18.9 MiB
+"Slimmy FUSE, zstd 3, rebuild 7",344 ms,132 MiB,19.0 MiB
+"Slimmy FUSE, zstd 3, rebuild 8",279 ms,151 MiB,19.0 MiB
+"Slimmy FUSE, zstd 3, rebuild 9",287 ms,170 MiB,19.1 MiB
+"Slimmy FUSE, zstd 3, rebuild 10",293 ms,190 MiB,19.6 MiB
+"Slimmy FUSE, zstd 3, rebuild 11",309 ms,209 MiB,19.2 MiB
+"Slimmy FUSE, zstd 3, rebuild 12",277 ms,228 MiB,19.2 MiB
+"Slimmy FUSE, zstd 3, rebuild 13",281 ms,247 MiB,19.2 MiB
+"Slimmy FUSE, zstd 3, rebuild 14",335 ms,267 MiB,19.3 MiB
+"Slimmy FUSE, zstd 3, rebuild 15",274 ms,286 MiB,19.3 MiB
+"Slimmy FUSE, zstd 3, rebuild 16",273 ms,305 MiB,19.4 MiB
+"Slimmy FUSE, zstd 3, rebuild 17",271 ms,325 MiB,19.4 MiB
+"Slimmy FUSE, zstd 3, rebuild 18",319 ms,344 MiB,19.5 MiB
+"Slimmy FUSE, zstd 3, rebuild 19",283 ms,364 MiB,19.5 MiB
+"Slimmy FUSE, zstd 3, rebuild 20",270 ms,383 MiB,19.6 MiB
+"Slimmy FUSE, zstd 3, `compact`",198 ms,20.4 MiB,—

@@ -1,0 +1,330 @@
+{
+  "environment": {
+    "slimmy_version": "0.8.0",
+    "git_commit": "cf3185e7aff3",
+    "git_dirty": false,
+    "timestamp": 1797991458,
+    "date": "2026-12-23",
+    "os": "Ubuntu 24.04.5 LTS",
+    "kernel": "7.0.0-1020-azure",
+    "arch": "x86_64",
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "cpu_threads": 4,
+    "ram_bytes": 16760320000,
+    "disk": "ssd",
+    "disk_model": "MSFT NVMe Accelerator v1.0",
+    "filesystem": "ext4",
+    "mount_options": "rw,relatime",
+    "fuse": "fusermount3 version: 3.14.0",
+    "tools": {
+      "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+      "composer": "Composer version 2.11.3 2026-11-24 10:14:18",
+      "gcc": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+      "git": "git version 2.56.1",
+      "go": "go version go1.26.11 linux/amd64",
+      "gradle": "Gradle 9.9.3",
+      "java": "openjdk 17.0.21.1 2026-11-17",
+      "make": "GNU Make 4.3",
+      "node": "v22.23.5",
+      "npm": "10.9.9",
+      "php": "PHP 8.3.6 (cli) (built: Nov 18 2026 23:42:07) (NTS)",
+      "pnpm": "12.28.0",
+      "python3": "Python 3.12.3",
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "zstd (library)": "1.6.0"
+    },
+    "cache_conditions": "Page cache warm: the sources and package caches were read before the first measurement, and caches cannot be dropped without privileges. Where a step says \"cold cache\", the pages of the files under test were evicted with posix_fadvise(DONTNEED) and a new FUSE helper (empty block cache) served them.",
+    "load_average": [
+      1.35,
+      3.26,
+      3.64
+    ]
+  },
+  "repetitions": 3,
+  "results": [
+    {
+      "backend": {
+        "id": "original",
+        "label": "Original filesystem",
+        "store": null
+      },
+      "create_small": {
+        "n": 3,
+        "median": 45794.46611977938,
+        "min": 44733.03454708103,
+        "max": 46004.47415593314,
+        "mad": 210.0080361537548
+      },
+      "stat_small": {
+        "n": 3,
+        "median": 503018.8677347099,
+        "min": 499813.8193522913,
+        "max": 516047.4767807018,
+        "mad": 3205.0483824185794
+      },
+      "read_small": {
+        "n": 3,
+        "median": 153737.0478458903,
+        "min": 152704.09169086645,
+        "max": 155552.6816333442,
+        "mad": 1032.9561550238577
+      },
+      "read_small_parallel": {
+        "n": 3,
+        "median": 464994.2991698922,
+        "min": 428319.34428077604,
+        "max": 533043.585054993,
+        "mad": 36674.95488911617
+      },
+      "delete_small": {
+        "n": 3,
+        "median": 72211.35176603188,
+        "min": 71387.15566030685,
+        "max": 72569.88211138763,
+        "mad": 358.53034535575716
+      },
+      "sequential_write": {
+        "n": 3,
+        "median": 250.2269702794177,
+        "min": 247.61775661670822,
+        "max": 252.5471842412988,
+        "mad": 2.3202139618810804
+      },
+      "sequential_read_cold": {
+        "n": 3,
+        "median": 542.5735554040551,
+        "min": 542.4827180157413,
+        "max": 542.8026062192185,
+        "mad": 0.0908373883138438
+      },
+      "sequential_read_warm": {
+        "n": 3,
+        "median": 29183.686683939763,
+        "min": 28203.56407117125,
+        "max": 29719.25519831566,
+        "mad": 535.5685143758965
+      },
+      "random_read_cold": {
+        "samples": 15000,
+        "p50_us": 147.392,
+        "p95_us": 175.4251,
+        "p99_us": 245.00340000000003,
+        "max_us": 974.669
+      },
+      "random_read_warm": {
+        "samples": 15000,
+        "p50_us": 1.092,
+        "p95_us": 1.392,
+        "p99_us": 1.5519999999999998,
+        "max_us": 13.711
+      },
+      "mmap_random_cold": {
+        "samples": 15000,
+        "p50_us": 131.048,
+        "p95_us": 154.86495,
+        "p99_us": 231.52158,
+        "max_us": 906.0459999999999
+      },
+      "launch": {
+        "samples": 600,
+        "p50_us": 362.95799999999997,
+        "p95_us": 423.26309999999995,
+        "p99_us": 475.5362999999999,
+        "max_us": 724.653
+      },
+      "error": null
+    },
+    {
+      "backend": {
+        "id": "fuse-none",
+        "label": "Slimmy FUSE, no compression",
+        "store": {
+          "codec": "none",
+          "level": 1,
+          "block_kib": 128
+        }
+      },
+      "create_small": {
+        "n": 3,
+        "median": 6622.633009371963,
+        "min": 6042.315488237925,
+        "max": 6822.082567157748,
+        "mad": 199.44955778578424
+      },
+      "stat_small": {
+        "n": 3,
+        "median": 52008.688405057146,
+        "min": 50901.87690999749,
+        "max": 53913.858787074256,
+        "mad": 1106.8114950596573
+      },
+      "read_small": {
+        "n": 3,
+        "median": 11876.365007042994,
+        "min": 10576.513883804582,
+        "max": 12102.010499258955,
+        "mad": 225.64549221596099
+      },
+      "read_small_parallel": {
+        "n": 3,
+        "median": 27261.731377293203,
+        "min": 26400.06793899084,
+        "max": 27357.248237263066,
+        "mad": 95.51685996986271
+      },
+      "delete_small": {
+        "n": 3,
+        "median": 15626.821110665185,
+        "min": 15090.627032273605,
+        "max": 16426.692024923483,
+        "mad": 536.1940783915798
+      },
+      "sequential_write": {
+        "n": 3,
+        "median": 177.2949724181415,
+        "min": 165.4899020195056,
+        "max": 189.78774925445998,
+        "mad": 11.805070398635905
+      },
+      "sequential_read_cold": {
+        "n": 3,
+        "median": 2123.8293738710418,
+        "min": 2060.5741841478484,
+        "max": 2197.837897572993,
+        "mad": 63.255189723193325
+      },
+      "sequential_read_warm": {
+        "n": 3,
+        "median": 10824.204850106325,
+        "min": 10602.926291687,
+        "max": 12406.004525574761,
+        "mad": 221.27855841932615
+      },
+      "random_read_cold": {
+        "samples": 15000,
+        "p50_us": 44.236999999999995,
+        "p95_us": 89.765,
+        "p99_us": 101.35400000000003,
+        "max_us": 302.406
+      },
+      "random_read_warm": {
+        "samples": 15000,
+        "p50_us": 0.9420000000000001,
+        "p95_us": 1.232,
+        "p99_us": 1.372100000000002,
+        "max_us": 15.443999999999999
+      },
+      "mmap_random_cold": {
+        "samples": 15000,
+        "p50_us": 44.1015,
+        "p95_us": 88.76400000000001,
+        "p99_us": 97.18750000000001,
+        "max_us": 231.439
+      },
+      "launch": {
+        "samples": 600,
+        "p50_us": 393.13800000000003,
+        "p95_us": 439.8756999999998,
+        "p99_us": 510.0617799999999,
+        "max_us": 1861.9089999999999
+      },
+      "error": null
+    },
+    {
+      "backend": {
+        "id": "fuse-zstd-3",
+        "label": "Slimmy FUSE, zstd 3",
+        "store": {
+          "codec": "zstd",
+          "level": 3,
+          "block_kib": 128
+        }
+      },
+      "create_small": {
+        "n": 3,
+        "median": 5902.670955419885,
+        "min": 5895.537103056331,
+        "max": 5953.609727815359,
+        "mad": 7.13385236355407
+      },
+      "stat_small": {
+        "n": 3,
+        "median": 52940.60159793794,
+        "min": 50589.94656750551,
+        "max": 54130.189189233366,
+        "mad": 1189.5875912954289
+      },
+      "read_small": {
+        "n": 3,
+        "median": 10912.769178975213,
+        "min": 10878.06569264307,
+        "max": 11187.951603624371,
+        "mad": 34.703486332144166
+      },
+      "read_small_parallel": {
+        "n": 3,
+        "median": 24134.513304442487,
+        "min": 23736.931187467282,
+        "max": 24182.05563113818,
+        "mad": 47.54232669569319
+      },
+      "delete_small": {
+        "n": 3,
+        "median": 15458.45414153891,
+        "min": 15065.749582751052,
+        "max": 16042.651172083795,
+        "mad": 392.70455878785833
+      },
+      "sequential_write": {
+        "n": 3,
+        "median": 202.3878250024135,
+        "min": 199.60600737046744,
+        "max": 202.6201296519987,
+        "mad": 0.23230464958518837
+      },
+      "sequential_read_cold": {
+        "n": 3,
+        "median": 1134.1441764215137,
+        "min": 1111.9543914532057,
+        "max": 1141.6613901619194,
+        "mad": 7.517213740405623
+      },
+      "sequential_read_warm": {
+        "n": 3,
+        "median": 10410.480784062107,
+        "min": 9708.460616245295,
+        "max": 11731.931416412119,
+        "mad": 702.0201678168123
+      },
+      "random_read_cold": {
+        "samples": 15000,
+        "p50_us": 98.348,
+        "p95_us": 145.41045,
+        "p99_us": 180.8431,
+        "max_us": 529.428
+      },
+      "random_read_warm": {
+        "samples": 15000,
+        "p50_us": 1.012,
+        "p95_us": 1.3519999999999999,
+        "p99_us": 1.513,
+        "max_us": 24.157
+      },
+      "mmap_random_cold": {
+        "samples": 15000,
+        "p50_us": 98.51849999999999,
+        "p95_us": 142.04545000000002,
+        "p99_us": 158.73961000000003,
+        "max_us": 563.059
+      },
+      "launch": {
+        "samples": 600,
+        "p50_us": 400.394,
+        "p95_us": 460.84509999999995,
+        "p99_us": 535.28274,
+        "max_us": 767.4780000000001
+      },
+      "error": null
+    }
+  ]
+}

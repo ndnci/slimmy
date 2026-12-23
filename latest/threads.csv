@@ -1,0 +1,13 @@
+Backend,Threads,"First read, files/s","Same files again, files/s"
+Original filesystem,1,191756 (150886–192850),196300 (185340–196533)
+Original filesystem,2,368980 (360627–376244),374325 (357830–378659)
+Original filesystem,4,641706 (615151–658352),637012 (636937–666699)
+Original filesystem,8,446439 (422245–466639),478700 (424770–498439)
+"Slimmy FUSE, no compression",1,12290 (10805–12292),19288 (18657–19300)
+"Slimmy FUSE, no compression",2,22512 (22440–22714),39972 (39306–40990)
+"Slimmy FUSE, no compression",4,28481 (27747–28938),51262 (50613–54768)
+"Slimmy FUSE, no compression",8,28328 (28265–28579),54113 (53738–56227)
+"Slimmy FUSE, zstd 3",1,11849 (11711–11907),20271 (19478–20625)
+"Slimmy FUSE, zstd 3",2,20590 (20467–20595),38304 (37968–41161)
+"Slimmy FUSE, zstd 3",4,25334 (24722–25819),51904 (51876–53719)
+"Slimmy FUSE, zstd 3",8,25854 (25446–26325),54999 (54638–55680)

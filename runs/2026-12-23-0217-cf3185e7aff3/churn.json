@@ -1,0 +1,278 @@
+{
+  "environment": {
+    "slimmy_version": "0.8.0",
+    "git_commit": "cf3185e7aff3",
+    "git_dirty": false,
+    "timestamp": 1797992250,
+    "date": "2026-12-23",
+    "os": "Ubuntu 24.04.5 LTS",
+    "kernel": "7.0.0-1020-azure",
+    "arch": "x86_64",
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "cpu_threads": 4,
+    "ram_bytes": 16760320000,
+    "disk": "ssd",
+    "disk_model": "MSFT NVMe Accelerator v1.0",
+    "filesystem": "ext4",
+    "mount_options": "rw,relatime",
+    "fuse": "fusermount3 version: 3.14.0",
+    "tools": {
+      "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+      "composer": "Composer version 2.11.3 2026-11-24 10:14:18",
+      "gcc": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+      "git": "git version 2.56.1",
+      "go": "go version go1.26.11 linux/amd64",
+      "gradle": "Gradle 9.9.3",
+      "java": "openjdk 17.0.21.1 2026-11-17",
+      "make": "GNU Make 4.3",
+      "node": "v22.23.5",
+      "npm": "10.9.9",
+      "php": "PHP 8.3.6 (cli) (built: Nov 18 2026 23:42:07) (NTS)",
+      "pnpm": "12.28.0",
+      "python3": "Python 3.12.3",
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "zstd (library)": "1.6.0"
+    },
+    "cache_conditions": "Page cache warm: the sources and package caches were read before the first measurement, and caches cannot be dropped without privileges. Where a step says \"cold cache\", the pages of the files under test were evicted with posix_fadvise(DONTNEED) and a new FUSE helper (empty block cache) served them.",
+    "load_average": [
+      0.63,
+      0.46,
+      1.64
+    ]
+  },
+  "repetitions": 3,
+  "results": [
+    {
+      "backend": {
+        "id": "original",
+        "label": "Original filesystem",
+        "store": null
+      },
+      "files": 400,
+      "logical_bytes": 65536000,
+      "rebuilds": [
+        {
+          "wall_ms": 26.644139,
+          "disk_bytes": 65552384,
+          "written_bytes": 65536000
+        },
+        {
+          "wall_ms": 201.757494,
+          "disk_bytes": 65552384,
+          "written_bytes": 65536000
+        },
+        {
+          "wall_ms": 200.34359700000002,
+          "disk_bytes": 65552384,
+          "written_bytes": 65536000
+        },
+        {
+          "wall_ms": 201.569667,
+          "disk_bytes": 65552384,
+          "written_bytes": 65536000
+        },
+        {
+          "wall_ms": 199.330656,
+          "disk_bytes": 65552384,
+          "written_bytes": 65536000
+        },
+        {
+          "wall_ms": 201.61225299999998,
+          "disk_bytes": 65552384,
+          "written_bytes": 65536000
+        },
+        {
+          "wall_ms": 270.759562,
+          "disk_bytes": 65552384,
+          "written_bytes": 65536000
+        },
+        {
+          "wall_ms": 203.949506,
+          "disk_bytes": 65552384,
+          "written_bytes": 65536000
+        },
+        {
+          "wall_ms": 201.632083,
+          "disk_bytes": 65552384,
+          "written_bytes": 65536000
+        },
+        {
+          "wall_ms": 259.841277,
+          "disk_bytes": 65552384,
+          "written_bytes": 65536000
+        },
+        {
+          "wall_ms": 201.74176899999998,
+          "disk_bytes": 65552384,
+          "written_bytes": 65536000
+        },
+        {
+          "wall_ms": 199.33255499999999,
+          "disk_bytes": 65552384,
+          "written_bytes": 65536000
+        },
+        {
+          "wall_ms": 199.821101,
+          "disk_bytes": 65552384,
+          "written_bytes": 65536000
+        },
+        {
+          "wall_ms": 208.401575,
+          "disk_bytes": 65552384,
+          "written_bytes": 65536000
+        },
+        {
+          "wall_ms": 199.960907,
+          "disk_bytes": 65552384,
+          "written_bytes": 65536000
+        },
+        {
+          "wall_ms": 199.53971,
+          "disk_bytes": 65552384,
+          "written_bytes": 65536000
+        },
+        {
+          "wall_ms": 201.738243,
+          "disk_bytes": 65552384,
+          "written_bytes": 65536000
+        },
+        {
+          "wall_ms": 201.484347,
+          "disk_bytes": 65552384,
+          "written_bytes": 65536000
+        },
+        {
+          "wall_ms": 201.471771,
+          "disk_bytes": 65552384,
+          "written_bytes": 65536000
+        },
+        {
+          "wall_ms": 201.49008800000001,
+          "disk_bytes": 65552384,
+          "written_bytes": 65536000
+        }
+      ],
+      "compact_ms": null,
+      "compacted_bytes": null,
+      "error": null
+    },
+    {
+      "backend": {
+        "id": "fuse-zstd-3",
+        "label": "Slimmy FUSE, zstd 3",
+        "store": {
+          "codec": "zstd",
+          "level": 3,
+          "block_kib": 128
+        }
+      },
+      "files": 400,
+      "logical_bytes": 65536000,
+      "rebuilds": [
+        {
+          "wall_ms": 312.183208,
+          "disk_bytes": 19771392,
+          "written_bytes": 19681280
+        },
+        {
+          "wall_ms": 275.880156,
+          "disk_bytes": 39436288,
+          "written_bytes": 19673088
+        },
+        {
+          "wall_ms": 274.938895,
+          "disk_bytes": 59129856,
+          "written_bytes": 19701760
+        },
+        {
+          "wall_ms": 309.717474,
+          "disk_bytes": 78884864,
+          "written_bytes": 19763200
+        },
+        {
+          "wall_ms": 281.70113299999997,
+          "disk_bytes": 98676736,
+          "written_bytes": 19800064
+        },
+        {
+          "wall_ms": 295.416297,
+          "disk_bytes": 118534144,
+          "written_bytes": 19865600
+        },
+        {
+          "wall_ms": 344.247816,
+          "disk_bytes": 138440704,
+          "written_bytes": 19914752
+        },
+        {
+          "wall_ms": 278.792189,
+          "disk_bytes": 158371840,
+          "written_bytes": 19939328
+        },
+        {
+          "wall_ms": 287.04733300000004,
+          "disk_bytes": 178380800,
+          "written_bytes": 20017152
+        },
+        {
+          "wall_ms": 292.841431,
+          "disk_bytes": 198893568,
+          "written_bytes": 20529152
+        },
+        {
+          "wall_ms": 309.076794,
+          "disk_bytes": 218992640,
+          "written_bytes": 20107264
+        },
+        {
+          "wall_ms": 276.63366,
+          "disk_bytes": 239120384,
+          "written_bytes": 20135936
+        },
+        {
+          "wall_ms": 280.78956999999997,
+          "disk_bytes": 259297280,
+          "written_bytes": 20185088
+        },
+        {
+          "wall_ms": 335.242532,
+          "disk_bytes": 279535616,
+          "written_bytes": 20246528
+        },
+        {
+          "wall_ms": 274.17008799999996,
+          "disk_bytes": 299806720,
+          "written_bytes": 20279296
+        },
+        {
+          "wall_ms": 272.804734,
+          "disk_bytes": 320143360,
+          "written_bytes": 20344832
+        },
+        {
+          "wall_ms": 270.656205,
+          "disk_bytes": 340520960,
+          "written_bytes": 20385792
+        },
+        {
+          "wall_ms": 318.751332,
+          "disk_bytes": 360943616,
+          "written_bytes": 20430848
+        },
+        {
+          "wall_ms": 283.49486,
+          "disk_bytes": 381403136,
+          "written_bytes": 20467712
+        },
+        {
+          "wall_ms": 270.255736,
+          "disk_bytes": 401924096,
+          "written_bytes": 20529152
+        }
+      ],
+      "compact_ms": 197.539674,
+      "compacted_bytes": 21340160,
+      "error": null
+    }
+  ]
+}

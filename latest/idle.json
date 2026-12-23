@@ -1,0 +1,234 @@
+{
+  "environment": {
+    "slimmy_version": "0.8.0",
+    "git_commit": "cf3185e7aff3",
+    "git_dirty": false,
+    "timestamp": 1797992230,
+    "date": "2026-12-23",
+    "os": "Ubuntu 24.04.5 LTS",
+    "kernel": "7.0.0-1020-azure",
+    "arch": "x86_64",
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "cpu_threads": 4,
+    "ram_bytes": 16760320000,
+    "disk": "ssd",
+    "disk_model": "MSFT NVMe Accelerator v1.0",
+    "filesystem": "ext4",
+    "mount_options": "rw,relatime",
+    "fuse": "fusermount3 version: 3.14.0",
+    "tools": {
+      "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+      "composer": "Composer version 2.11.3 2026-11-24 10:14:18",
+      "gcc": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+      "git": "git version 2.56.1",
+      "go": "go version go1.26.11 linux/amd64",
+      "gradle": "Gradle 9.9.3",
+      "java": "openjdk 17.0.21.1 2026-11-17",
+      "make": "GNU Make 4.3",
+      "node": "v22.23.5",
+      "npm": "10.9.9",
+      "php": "PHP 8.3.6 (cli) (built: Nov 18 2026 23:42:07) (NTS)",
+      "pnpm": "12.28.0",
+      "python3": "Python 3.12.3",
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "zstd (library)": "1.6.0"
+    },
+    "cache_conditions": "Page cache warm: the sources and package caches were read before the first measurement, and caches cannot be dropped without privileges. Where a step says \"cold cache\", the pages of the files under test were evicted with posix_fadvise(DONTNEED) and a new FUSE helper (empty block cache) served them.",
+    "load_average": [
+      0.11,
+      0.35,
+      1.64
+    ]
+  },
+  "repetitions": 3,
+  "results": [
+    {
+      "folders": 0,
+      "seconds": 30,
+      "written_kib_s": {
+        "n": 3,
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "mad": 0.0
+      },
+      "wakeups_s": {
+        "n": 3,
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "mad": 0.0
+      },
+      "cpu_percent": {
+        "n": 3,
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "mad": 0.0
+      },
+      "memory_mib": {
+        "n": 3,
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "mad": 0.0
+      },
+      "disk_flushes_s": {
+        "n": 3,
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "mad": 0.0
+      },
+      "sync": {
+        "samples": 1783,
+        "p50_us": 423.08,
+        "p95_us": 504.36719999999997,
+        "p99_us": 1025.2783000000006,
+        "max_us": 30015.165
+      },
+      "error": null
+    },
+    {
+      "folders": 1,
+      "seconds": 30,
+      "written_kib_s": {
+        "n": 3,
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "mad": 0.0
+      },
+      "wakeups_s": {
+        "n": 3,
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "mad": 0.0
+      },
+      "cpu_percent": {
+        "n": 3,
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "mad": 0.0
+      },
+      "memory_mib": {
+        "n": 3,
+        "median": 5.712890625,
+        "min": 5.712890625,
+        "max": 5.712890625,
+        "mad": 0.0
+      },
+      "disk_flushes_s": {
+        "n": 3,
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "mad": 0.0
+      },
+      "sync": {
+        "samples": 1782,
+        "p50_us": 422.9185,
+        "p95_us": 501.90744999999987,
+        "p99_us": 742.978910000001,
+        "max_us": 29660.279000000002
+      },
+      "error": null
+    },
+    {
+      "folders": 10,
+      "seconds": 30,
+      "written_kib_s": {
+        "n": 3,
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "mad": 0.0
+      },
+      "wakeups_s": {
+        "n": 3,
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "mad": 0.0
+      },
+      "cpu_percent": {
+        "n": 3,
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "mad": 0.0
+      },
+      "memory_mib": {
+        "n": 3,
+        "median": 24.5546875,
+        "min": 24.5546875,
+        "max": 24.5546875,
+        "mad": 0.0
+      },
+      "disk_flushes_s": {
+        "n": 3,
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "mad": 0.0
+      },
+      "sync": {
+        "samples": 1782,
+        "p50_us": 332.1095,
+        "p95_us": 436.7564499999999,
+        "p99_us": 1026.077260000001,
+        "max_us": 111555.139
+      },
+      "error": null
+    },
+    {
+      "folders": 30,
+      "seconds": 30,
+      "written_kib_s": {
+        "n": 3,
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "mad": 0.0
+      },
+      "wakeups_s": {
+        "n": 3,
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "mad": 0.0
+      },
+      "cpu_percent": {
+        "n": 3,
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "mad": 0.0
+      },
+      "memory_mib": {
+        "n": 3,
+        "median": 65.5908203125,
+        "min": 65.5908203125,
+        "max": 65.5908203125,
+        "mad": 0.0
+      },
+      "disk_flushes_s": {
+        "n": 3,
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "mad": 0.0
+      },
+      "sync": {
+        "samples": 1784,
+        "p50_us": 345.00649999999996,
+        "p95_us": 491.46969999999993,
+        "p99_us": 1067.8627200000049,
+        "max_us": 10786.722
+      },
+      "error": null
+    }
+  ]
+}
