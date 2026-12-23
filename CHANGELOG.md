@@ -7,6 +7,8 @@ contain breaking changes; they are always called out.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-23
+
 ### Added
 
 - **Automatic compaction.** The service gives back the space of deleted and rewritten files on
@@ -307,7 +309,8 @@ support in the documentation).
 
 - SQLite is bundled at version 3.54 (rusqlite 0.41) to avoid RUSTSEC-2026-0459.
 
-[Unreleased]: https://github.com/ndnci/slimmy/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/ndnci/slimmy/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/ndnci/slimmy/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/ndnci/slimmy/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/ndnci/slimmy/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/ndnci/slimmy/compare/v0.5.0...v0.6.0
