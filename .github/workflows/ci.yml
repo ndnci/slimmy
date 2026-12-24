@@ -4,11 +4,20 @@ name: CI
 on:
   push:
     branches: [main]
-    # Text and the documentation site cannot break the code; docs.yml builds the site. Pull
-    # requests still run everything.
+    # Text, the documentation site, the funding file and the spelling dictionaries cannot break
+    # the code: a merge that changed nothing else starts no run here (docs.yml builds the site).
+    # A pull request is sorted by the `changes` job below, because its `CI ok` check has to exist.
+    # The same list is in three places, to keep in step: here, the pattern of the `changes` job,
+    # and container.yml.
     paths-ignore:
       - '**.md'
       - 'docs/**'
+      - 'scripts/screenshots/**'
+      - '.github/workflows/docs.yml'
+      - '.github/workflows/screenshots*.yml'
+      - '.github/FUNDING.yml'
+      - 'cspell.json'
+      - '.cspell/**'
   pull_request:
   workflow_dispatch:
 
@@ -28,7 +37,9 @@ env:
   LINUX_PACKAGES: libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev fuse3
 
 jobs:
-  # Documentation-only pull requests skip the build and test jobs.
+  # Sorts the files of a pull request. `code` is false when it changed only what cannot break the
+  # code: the build and test jobs are skipped, and `CI ok` passes on skipped jobs. `docs` is true
+  # when the documentation site has to be built. A push and a manual run check everything.
   changes:
     runs-on: ubuntu-latest
     permissions:
@@ -36,22 +47,40 @@ jobs:
       pull-requests: read
     outputs:
       code: ${{ steps.files.outputs.code }}
+      docs: ${{ steps.files.outputs.docs }}
     steps:
       - id: files
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
+          # Not code: text, the documentation site, the screenshot workflows, the funding file and
+          # the spelling dictionaries (the Spelling job runs on every change). The same list is in
+          # `paths-ignore` at the top of this file and in container.yml: keep the three in step.
+          NOT_CODE: '^(docs/|scripts/screenshots/|\.cspell/|cspell\.json$|\.github/FUNDING\.yml$|\.github/workflows/(docs|screenshots[^/]*)\.yml$)|\.md$'
+          # What the documentation site is built from, besides code (docs/changelog.md includes
+          # CHANGELOG.md).
+          DOCS: '^(docs/|CHANGELOG\.md$)'
         run: |
           if [ -z "$PR" ]; then
             echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "docs=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq '.[].filename' > files.txt
-          if grep -Ev '^(docs/|scripts/screenshots/|\.github/workflows/(docs|screenshots[^/]*)\.yml$)|\.md$' files.txt; then
+          # A renamed file counts under both of its names: moving code into docs/ removes code.
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" \
+            --jq '.[] | .filename, (.previous_filename // empty)' > files.txt
+          if grep -Ev "$NOT_CODE" files.txt; then
+            echo "These files are code: every job runs."
             echo "code=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Only documentation and screenshot files changed."
+            echo "docs=true" >> "$GITHUB_OUTPUT"
+          elif grep -Eq "$DOCS" files.txt; then
+            echo "Only text changed, some of it in the documentation site: the site is built."
             echo "code=false" >> "$GITHUB_OUTPUT"
+            echo "docs=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Only text changed, none of it in the documentation site."
+            echo "code=false" >> "$GITHUB_OUTPUT"
+            echo "docs=false" >> "$GITHUB_OUTPUT"
           fi
 
   fmt:
@@ -185,6 +214,8 @@ jobs:
           command: check
 
   docs:
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
     name: Documentation
     runs-on: ubuntu-24.04
     steps:

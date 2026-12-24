@@ -1,5 +1,5 @@
 # Publishes ghcr.io/ndnci/slimmy for linux/amd64 and linux/arm64:
-#   * `edge` from every change on main;
+#   * `edge` from every change on main that can change the image (not text alone);
 #   * `X.Y.Z`, `X.Y`, `X` from a version tag, and `latest` only for a stable release
 #     (never for 0.x or a version with a suffix, which are pre-releases).
 # Version tags publish from the `release` environment, which should require a reviewer.
@@ -9,6 +9,19 @@ on:
   push:
     branches: [main]
     tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+    # A change of text, of the funding file or of the spelling dictionaries builds the same
+    # image: `edge` is not published again for it. GitHub does not look at paths when a tag is
+    # pushed, so a version tag always publishes. The same list is in ci.yml, twice (its
+    # `paths-ignore` and the pattern of its `changes` job): keep the three in step.
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'scripts/screenshots/**'
+      - '.github/workflows/docs.yml'
+      - '.github/workflows/screenshots*.yml'
+      - '.github/FUNDING.yml'
+      - 'cspell.json'
+      - '.cspell/**'
 
 permissions:
   contents: read

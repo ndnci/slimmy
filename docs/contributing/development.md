@@ -218,6 +218,15 @@ documentation build, a container build that is not pushed, and an archive that i
 into a throwaway home directory and uninstalled again. Its token can only read the
 repository.
 
+A change that cannot break the code starts none of these builds: text (`*.md`), the
+documentation site (`docs/`), the funding file (`.github/FUNDING.yml`) and the spelling
+dictionaries (`cspell.json`, `.cspell/`). On a pull request, the `changes` job reads the list of
+changed files and the build and test jobs are skipped; the spelling check always runs, the
+documentation build runs when `docs/` or `CHANGELOG.md` changed, and **CI ok** passes, so the pull
+request can merge. On `main`, such a merge starts neither `ci.yml` nor the container image. The
+list is written three times, in `ci.yml` (`paths-ignore` and the pattern of the `changes` job) and
+in `container.yml`: change the three together.
+
 ## Releasing
 
 Releases are cut by a maintainer, never automatically:
@@ -235,8 +244,8 @@ Releases are cut by a maintainer, never automatically:
 4. The release then starts `.github/workflows/benchmarks.yml`, which publishes its results
    to the `benchmark-results` branch and the documentation.
 
-`.github/workflows/container.yml` publishes the container image (`edge` from `main`, the
-version tags from a release tag).
+`.github/workflows/container.yml` publishes the container image (`edge` from every change on
+`main` that is not text alone, the version tags from a release tag).
 
 macOS signing and notarization happen only when the `MACOS_CERTIFICATE`,
 `MACOS_CERTIFICATE_PASSWORD`, `MACOS_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_TEAM_ID` and
