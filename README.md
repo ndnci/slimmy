@@ -170,6 +170,9 @@ Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md), [AGENTS.md](
 the [developer guide](https://ndnci.github.io/slimmy/contributing/development) first; security
 issues go through [SECURITY.md](SECURITY.md), never public issues.
 
+You can also support the project through [GitHub Sponsors](https://github.com/sponsors/ndnci):
+give once or every month to NDNCI, the organization that makes Slimmy.
+
 ## Licence
 
 Slimmy is dual-licensed under the [MIT licence](LICENSE-MIT) or the
