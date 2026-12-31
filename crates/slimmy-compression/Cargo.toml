@@ -10,7 +10,7 @@ authors.workspace = true
 
 [dependencies]
 blake3 = "1.8.9"
-lz4_flex = "0.14.2"
+lz4_flex = "1.0.0"
 slimmy-core = { version = "0.8.0", path = "../slimmy-core" }
 zstd = "0.14.5"
 
